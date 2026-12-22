@@ -240,7 +240,19 @@ Checked on 21 December 2026 with the same 60 artists, picked at random.
 - The first time you open the app, one button opens Plex's own sign-in page in the browser. The app never sees your password.
 - The app waits for Plex to confirm, then comes back to the front and loads your library.
 - It keeps the sign-in in the Mac's Keychain, so you only do this once.
-- If your account can reach several music libraries, it uses the largest one on a server you own.
+- If your account can reach several music libraries, it starts with the largest one on a server you own. You can change it in Settings.
+
+## Settings
+
+A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 December 2026 from `mockups/settings`. **Decided.**
+
+- It lists every server with music on it, and each one's libraries. You use one library at a time.
+- Choosing another gets it ready while the old albums stay. Then the music stops, the queue empties, and Home opens on the new one. A library that was open before is there at once.
+- A library is fetched in pages, three at a time, and only once when it's opened. On 22 December 2026 a shared one with 14,657 albums and 156,926 songs took about 30 seconds the first time. Libraries of up to 1,304 albums took 5 seconds or less. Changing your mind stops the fetching.
+- A server that's off is dimmed, with the libraries it had last time. Someone else's server that has never answered isn't listed.
+- Your choice is never changed for you. If that library can't be reached, the app says so and keeps showing its saved albums.
+- Servers number their albums separately, so each library has its own folder for covers, colours and history. The first one is in the app's own folder, the others in `libraries`.
+- **Sign out** asks once, stops the music, and removes everything the app saved on the Mac, the sign-in included. Nothing changes on the server.
 
 ## When the server can't be reached
 

@@ -70,6 +70,28 @@ import SwiftUI
     override func showSignIn(_ page: URL) { NSWorkspace.shared.open(page) }
     override func signedIn() { NSApp.activate() }
     override func filled() { if !isOpen, shown == nil { fill() } }
+    /// Starts again on Home, with nothing left of the last library.
+    override func switched() {
+        words?.cancel()
+        (shown, reading, face, tracks, pick) = (nil, nil, nil, [], 0)
+        (isOpen, hushed, queueOpen, searching, query, hits) = (false, false, false, false, "", [])
+        (nowRecord, flying, fromBar, titleFlying) = (nil, nil, false, false)
+        speakers.show(false)
+        menu = nil
+        origin = nil
+        tab = .home
+        guard let w = view?.window, let old = view else { return }
+        let v = StageView(model: self)
+        view = v
+        v.frame = old.frame
+        w.contentView = v
+        v.layoutSubtreeIfNeeded()
+        fill()
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 0
+        a.duration = 0.25 * slow
+        v.layer?.add(a, forKey: "arrive")
+    }
     override func recoloured() { view?.recolour() }
     override func queueChanged(arriving: Set<Int> = [], turning: Bool = false) { view?.queue.sync(arriving: arriving, turning: turning) }
     override func leaving(_ id: Int) { flying = view?.queue.spot(id) }

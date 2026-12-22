@@ -4,6 +4,11 @@ import json,os,random,re,sys,time
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 R=json.load(open(sys.argv[1]));S,L,SONG=sys.argv[2:5];ART={f[:-4] for f in os.listdir(S)}
+PIC={}
+# A second server, whose albums have the same numbers as other albums on the first.
+if os.environ.get('AS'):
+    ids=[a['id'] for a in R['albums'][:212]];tids=iter([t['id'] for t in R['tracks']]);PIC={i:a['id'] for i,a in zip(ids,R['albums'][300:512])};new={v:k for k,v in PIC.items()}
+    R=dict(R,albums=[dict(a,id=new[a['id']]) for a in R['albums'][300:512]],tracks=[dict(t,id=next(tids),a=new[t['a']]) for t in R['tracks'] if t['a'] in new],pls=[],cols=[],views=[])
 AL={a['id']:a for a in R['albums']};AR={a['artist']:a['sort'] for a in R['albums']}
 PL={}
 for p in R['pls']:PL.setdefault(p['pid'],(p['title'],[]))[1].append(p['t'])
@@ -51,7 +56,11 @@ class H(BaseHTTPRequestHandler):
         try:s.go()
         except (BrokenPipeError,ConnectionResetError):pass
     def go(s):
-        u=urlparse(s.path);q=parse_qs(u.query);j=lambda d:s.out(json.dumps({'MediaContainer':d}).encode(),'application/json')
+        u=urlparse(s.path);q=parse_qs(u.query)
+        def j(d):
+            if 'Metadata' in d and 'X-Plex-Container-Start' in q:
+                b,n=int(q['X-Plex-Container-Start'][0]),int(q['X-Plex-Container-Size'][0]);d=dict(d,totalSize=len(d['Metadata']),Metadata=d['Metadata'][b:b+n])
+            s.out(json.dumps({'MediaContainer':d}).encode(),'application/json')
         loose=u.path.startswith('/library/parts/') or u.path.endswith('/start.mp3')
         # A stand-in for TheAudioDB. It must never be sent the token.
         if u.path.startswith('/audiodb/'):
@@ -60,10 +69,15 @@ class H(BaseHTTPRequestHandler):
             if 'i' not in q:return s.out(open(picture(n,u.path.split('/')[3]),'rb').read(),'image/png')
             return s.out(json.dumps({'artists':[dict(strGenre=p.get('kind'),strCountry=p.get('frm'),strArtistLogo=picture(n,'l.png') and at+'l.png',strArtistFanart=picture(n,'b0.jpg') and at+'b0.jpg')] if p else None}).encode(),'application/json')
         if u.path not in ('/identity','/plays','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        # A stand-in for plex.tv, with this server and the second one.
+        if u.path=='/plextv/api/v2/user':return s.out(json.dumps({'email':'sam@example.com'}).encode(),'application/json')
+        if u.path=='/plextv/api/v2/resources':
+            r=lambda i,n,own,url:dict(name=n,clientIdentifier=i,provides='server',owned=own,accessToken='test',connections=[dict(uri=url,local=True,relay=False)])
+            return s.out(json.dumps([r('fake','Home server',True,'http://'+s.headers['Host'])]+([r('cabin','Cabin',False,'http://127.0.0.1:1' if HOW.get('dark') else os.environ['OTHER'])] if 'OTHER' in os.environ else [])).encode(),'application/json')
         # For the checks: what was reported as played, plays from another device, and a server that's too busy.
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/do':
-            for k in('busy','nodb'):
+            for k in('busy','nodb','dark'):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
@@ -73,19 +87,22 @@ class H(BaseHTTPRequestHandler):
             if i not in TR:return s.out(b'','text/plain',404)
             ok=q['key']==[f'/library/metadata/{i}'] and q['offline']==['1'] and q['state']==['stopped'] and q['time']==q['duration']==[str(TR[i]['d'])]
             PLAYS.append({'track':str(i),'at':int(q['updatedAt'][0]),'when':int(time.time()),'ok':ok});heard(i,int(q['updatedAt'][0]));return j({'playbackState':'complete'})
-        if u.path=='/identity':return j({'machineIdentifier':'fake'})
+        if u.path=='/identity':return j({'machineIdentifier':os.environ.get('AS','fake')})
         if u.path=='/security/token':return j({} if os.environ.get('NOKEY') else {'token':'transient-test'})
         if m:=re.match(r'/library/metadata/(9\d{5})$',u.path):return j({'Metadata':[person(m[1])]}) if m[1] in ANAME else s.out(b'','text/plain',404)
         # Every tenth song is one Sonos can't play as it is.
         if m:=re.match(r'/library/metadata/(\d+)$',u.path):return j({'Metadata':[dict(track(TR[int(m[1])]),Media=[dict(audioCodec='flac',Part=[dict(Stream=[dict(streamType=2,samplingRate=96000 if int(m[1])%10==0 else 44100,channels=2)])])])]})
         if u.path.endswith('/start.mp3'):return s.out(b'x'*4096,'audio/mpeg')
-        if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'},{'key':'3','type':'artist'},{'key':'5','type':'artist'}]})
+        if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]})
         if re.match(r'/(playlists|library/collections)/',u.path) and random.random()<float(os.environ.get('FLAKY','0')):return self.send_error(503)
         if u.path=='/playlists':return j({'Metadata':[dict(ratingKey=str(k),title=n,leafCount=len(l)) for k,(n,l) in PL.items()]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
         if m:=re.match(r'/playlists/(\d+)/items',u.path):return j({'Metadata':[track(TR[i]) for i in PL.get(int(m[1]),('',[]))[1] if i in TR]})
         if u.path=='/library/sections/5/collections':return j({'Metadata':[dict(ratingKey=str(k),title=n) for k,(n,l) in CO.items()]})
         if m:=re.match(r'/library/collections/(\d+)/children',u.path):return j({'Metadata':[dict(ratingKey=str(i),title='') for i in CO[int(m[1])][1]]})
         if u.path.endswith('/all') and q.get('X-Plex-Container-Size')==['0']:return j({'totalSize':13 if '/3/' in u.path else len(R['albums'])})
+        if u.path=='/library/sections/3/collections':return j({'Metadata':[]})
+        if u.path=='/library/sections/3/all':
+            few={str(a['id']) for a in R['albums'][:13]};k={'9':'ratingKey','10':'parentRatingKey'}.get(q['type'][0]);return j({'Metadata':[m for m in meta(q['type'][0]) if not k or m[k] in few]})
         if u.path=='/library/sections/5/all':return j({'Metadata':meta(q['type'][0])})
         if m:=re.match(r'/library/metadata/(\d+)/nearest$',u.path):
             a=BY[int(m[1])];g=set(a.get('genres',[]))
@@ -94,7 +111,7 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/photo/:/transcode':
             i,k=q['url'][0].split('/')[3:5]
             if i in ANAME:return s.out(open(picture(ANAME[i],'b0.jpg' if k=='art' else 'p.jpg'),'rb').read(),'image/jpeg')
-            return s.out(open(f"{S if int(q['width'][0])<=320 else L}/{i}.jpg",'rb').read(),'image/jpeg')
+            return s.out(open(f"{S if int(q['width'][0])<=320 else L}/{PIC.get(int(i),i)}.jpg",'rb').read(),'image/jpeg')
         if u.path.startswith('/library/parts/'):
             b=open(SONG,'rb').read();m=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range',''))
             if not m:return s.out(b,'audio/flac',extra={'Accept-Ranges':'bytes'})

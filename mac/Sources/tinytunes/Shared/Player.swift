@@ -167,7 +167,7 @@ import SwiftUI
         }
     }
 
-    private func stop() {
+    func stop() {
         settle()
         if room != nil { drop(room!) } else { leave() }
         now.replaceCurrentItem(with: nil)

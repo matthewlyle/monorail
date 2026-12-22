@@ -5,6 +5,7 @@ import SwiftUI
 /// Draws a record's 6 by 6 colours as one small picture for macOS to stretch. Blending in Oklab keeps the middles from going grey.
 enum WashPicture {
     private static var kept: [String: CGImage] = [:]
+    static func clear() { kept = [:] }
 
     static func of(_ a: Album?, _ c: Colours) -> CGImage {
         if let a, let i = kept[a.id + c.tone] { return i }

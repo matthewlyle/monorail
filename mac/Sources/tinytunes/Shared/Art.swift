@@ -6,18 +6,27 @@ final class ArtStore {
     static let small = 320, large = 800
     let engine: Engine
     private let cache = NSCache<NSString, CGImage>()
+    private var turn = 0
 
     init(engine: Engine) {
         self.engine = engine
         cache.totalCostLimit = 160 << 20
     }
 
+    /// Another library has other covers under the same numbers.
+    func clear() {
+        turn += 1
+        cache.removeAllObjects()
+        WashPicture.clear()
+    }
+
     func ready(_ album: Album, _ size: Int) -> CGImage? { cache.object(forKey: "\(album.id)-\(size)" as NSString) }
 
     func load(_ album: Album, _ size: Int) async -> CGImage? {
         if let i = ready(album, size) { return i }
+        let mine = turn
         guard album.thumb != nil, let path: String = try? await engine.call("cover", ["album": album.id, "size": size]),
-              let i = await Self.decode(path) else { return nil }
+              let i = await Self.decode(path), mine == turn else { return nil }
         cache.setObject(i, forKey: "\(album.id)-\(size)" as NSString, cost: i.bytesPerRow * i.height)
         return i
     }

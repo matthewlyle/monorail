@@ -67,6 +67,7 @@ let settings: UserDefaults = {
         } else {
             account = Account.load()
         }
+        shelfmark = account?.library.map { Shelfmark(server: $0.id, section: $0.section) }
         player.changed = { [weak self] in self?.follow() }
         player.next = { [weak self] in self?.advance(0) }
         player.previous = { [weak self] in self?.previous() }
@@ -169,7 +170,105 @@ let settings: UserDefaults = {
         return (q, true)
     }
 
+    // MARK: Which library
+
+    /// Every library there is to choose from, as far as is known.
+    private(set) var listing = Listing()
+    private(set) var listed = false
+    /// The one being fetched. The one in use stays until it's ready.
+    private(set) var heading: Shelfmark?
+    /// Why the last one couldn't be opened.
+    private(set) var refusal: String?
+    /// The library in use.
+    private(set) var shelfmark: Shelfmark?
+    /// Changes with the library, so nothing begun for one ends up in another.
+    @ObservationIgnored private var era = 0
+
+    /// Shows what was there last time at once, then asks every server again.
+    func list() {
+        guard let a = account, stage == .ready else { return }
+        refusal = nil
+        if !listed { listing = (try? engine.now("libraries", ["account": a.token, "ask": false])) ?? Listing() }
+        Task {
+            let l: Listing? = try? await engine.call("libraries", ["account": a.token, "ask": true])
+            guard account?.token == a.token else { return }
+            if let l { listing = l }
+            listed = true
+        }
+    }
+
+    /// Changes to another library. Choosing the one in use stays there after all.
+    func change(to s: Shelfmark) {
+        guard let a = account, a.library != nil, heading != s else { return }
+        refusal = nil
+        if heading != nil { let _: Done? = try? engine.now("stop_preparing") }
+        heading = s == shelfmark ? nil : s
+        guard heading != nil else { return }
+        Task {
+            do {
+                let new: Server = try await engine.call("prepare_library", ["account": a.token, "server": s.server, "section": s.section])
+                guard heading == s, account?.token == a.token else { return }
+                leaveLibrary()
+                let _: Done? = try engine.now("open_library", ["server": s.server, "section": s.section])
+                account?.library = new
+                remember()
+                lists = Lists((try? engine.now("library")) ?? Library())
+                palettes = (try? engine.now("palettes")) ?? [:]
+                switched()
+                await update()
+            } catch {
+                guard heading == s else { return }
+                heading = nil
+                refusal = "Couldn't get that library."
+            }
+        }
+    }
+
+    /// For the checks.
+    var isUpdating: Bool { updating != nil }
+    var isEmptyLibrary: Bool { lists.library.albums.isEmpty }
+
+    func signOut() {
+        guard stage == .ready else { return }
+        leaveLibrary()
+        let _: Done? = try? engine.now("forget")
+        if !testing { Account.forget() }
+        account = nil
+        shelfmark = nil
+        listing = Listing()
+        listed = false
+        lists = Lists(Library())
+        palettes = [:]
+        stage = .signedOut
+        switched()
+    }
+
+    /// Stops the music and lets go of everything that belongs to this library.
+    private func leaveLibrary() {
+        era += 1
+        heading = nil
+        looking?.cancel()
+        (played, queue, after) = ([], [], [])
+        (seed, passed, justPlayed, turning) = (nil, [], [], false)
+        left = nil
+        player.stop()
+        // Stopping can look for something to follow. There's nothing any more.
+        (played, queue, after) = ([], [], [])
+        art.clear()
+        trouble = nil
+        updated = nil
+    }
+
+    private func remember() {
+        shelfmark = account?.library.map { Shelfmark(server: $0.id, section: $0.section) }
+        // Checks never touch the real account.
+        if !testing { account?.save() }
+    }
+
     // MARK: What each app does
+
+    /// Everything on screen belongs to a library that's gone. Another one, or nothing at all, takes its place.
+    func switched() {}
 
     /// You signed in or out.
     func staged() {}
@@ -221,10 +320,10 @@ let settings: UserDefaults = {
 
     /// Uses the server's home address when it's there, and one that works from outside when it isn't.
     private func locate() async {
-        guard let a = account, let old = a.library, !testing, let s: Server = try? await engine.call("locate", ["account": a.token]), account?.library?.id == s.id else { return }
+        guard let a = account, let old = a.library, !testing, let s: Server = try? await engine.call("locate", ["account": a.token]), account?.library?.id == s.id, account?.library?.section == s.section else { return }
         guard s.url != old.url || s.token != old.token || s.others != old.others else { return }
         account?.library = s
-        account?.save()
+        remember()
         if s.url != old.url { player.moved() }
     }
 
@@ -243,7 +342,7 @@ let settings: UserDefaults = {
                     try await Task.sleep(for: .seconds(1.5))
                     if let token: String = try await engine.call("pin_token", ["id": pin.id, "code": pin.code]) as String? {
                         account = Account(token: token, library: nil)
-                        account?.save()
+                        remember()
                         stage = .ready
                         signedIn()
                         return await update()
@@ -258,24 +357,32 @@ let settings: UserDefaults = {
     }
 
     @ObservationIgnored private var updated: ContinuousClock.Instant?
-    @ObservationIgnored private var updating = false
+    /// The era it's being done for.
+    @ObservationIgnored private var updating: Int?
 
     /// Reads the library again.
     func update() async {
-        guard !updating else { return }
-        updating = true
-        defer { updating = false }
+        let mine = era
+        guard updating != mine else { return }
+        updating = mine
+        defer { if updating == mine { updating = nil } }
         do {
             if let s = account?.library {
-                let _: Done? = try await engine.call("use_server", ["server": s.sendable])
+                let _: Done? = try engine.now("use_server", ["server": s.sendable])
                 do { let _: Done? = try await engine.call("sync") } catch {
+                    guard mine == era else { return }
                     await locate()
-                    do { let _: Done? = try await engine.call("sync") } catch { try await find() }
+                    do { let _: Done? = try await engine.call("sync") } catch {
+                        guard mine == era else { return }
+                        try await checkSignIn()
+                    }
                 }
             } else { try await find() }
+            guard mine == era else { return }
             trouble = nil
             updated = .now
             let l: Library = try await engine.call("library")
+            guard mine == era else { return }
             if l != lists.library {
                 lists = Lists(l)
                 filled()
@@ -284,26 +391,35 @@ let settings: UserDefaults = {
             let new: Int = try await engine.call("prepare_covers")
             // Artists take a while the first time, and nothing waits for them.
             Task { [engine] in let _: Done? = try? await engine.call("prepare_artists") }
-            let had = palettes.count
-            palettes = try await engine.call("palettes")
+            let had = palettes.count, all: [String: Colours] = try await engine.call("palettes")
+            guard mine == era else { return }
+            palettes = all
             guard new > 0 || palettes.count != had else { return }
             recoloured()
             filled()
         } catch let e as EngineError where e.code == "signed-out" && !testing {
-            Account.forget()
-            account = nil
-            stage = .signedOut
+            guard mine == era else { return }
+            signOut()
         } catch {
+            guard mine == era else { return }
             trouble = (error as? EngineError)?.code == "no-server" ? "There's no server with music on this account." : "Can't reach your Plex server."
         }
+    }
+
+    /// The library you chose can't be reached. It's never swapped for another one, but the sign-in may have ended.
+    private func checkSignIn() async throws {
+        guard let token = account?.token, !testing else { throw EngineError(code: "unreachable") }
+        let _: Listing = try await engine.call("libraries", ["account": token, "ask": true])
+        throw EngineError(code: "unreachable")
     }
 
     private func find() async throws {
         // Checks never touch the real account.
         guard let token = account?.token, !testing else { throw EngineError(code: "unreachable") }
         let s: Server = try await engine.call("find_server", ["account": token])
+        guard account?.token == token else { throw EngineError(code: "unreachable") }
         account?.library = s
-        account?.save()
+        remember()
         // Only plex.tv can end a sign-in. A server that says no is just out of reach.
         do { let _: Done? = try await engine.call("sync") } catch { throw EngineError(code: "unreachable") }
     }

@@ -1,7 +1,7 @@
 //! Asks the pretend speakers to play one song from the pretend server: rooms <song id>
 fn main() {
     let id = std::env::args().nth(1).unwrap();
-    let e = tinytunes::Engine::open(std::env::temp_dir().join("tinytunes-rooms").as_ref(), "engine-check");
+    let e = tinytunes::App::open(std::env::temp_dir().join("tinytunes-rooms").as_ref(), "engine-check");
     let t = |r: serde_json::Value| { let o = e.call(&r.to_string()); println!("{}: {o}", r["op"]); serde_json::from_str::<serde_json::Value>(&o).unwrap() };
     t(serde_json::json!({"op":"use_server","server":{"id":"fake","name":"Test","url":"http://127.0.0.1:32499","token":"test","section":"5"}}));
     let room = t(serde_json::json!({"op":"rooms"}))["ok"][0]["id"].clone();
