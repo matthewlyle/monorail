@@ -1,6 +1,6 @@
 # tinytunes for iPhone
 
-Status: draft for Matt to agree, 22 December 2026. Nothing is built yet. Mockups come first.
+Status: agreed by Matt, 22 December 2026. Nothing is built yet. Mockups come first.
 
 **Decided** marks Matt's choices. Everything else is a proposal. Anything not mentioned works as on the Mac (`app.md`).
 
