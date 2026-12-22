@@ -12,7 +12,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 |---|---|---|
 | The four tabs, Room, the queue, similar records, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
 | Downloads you pick. **Decided.** | | Widgets, Siri and Shortcuts, Spotlight, CarPlay |
-| Lock Screen, Dynamic Island, AirPods and AirPlay | | Lyrics, artist logos |
+| Lock Screen, Dynamic Island, AirPods and AirPlay | | Artist logos |
 | Reduce Motion, VoiceOver and larger text | | |
 
 - iPhone only, on iOS 27. **Decided.** Upright only.
@@ -26,7 +26,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Room.** One record in its cover's colours. **Decided.**
 
-- The cover fills the width, with the title and songs under it.
+- The cover fills the top of the screen edge to edge, under the clock, with the title and songs below. **Decided** 22 December 2026.
 - Scroll up and the cover shrinks into the top corner, and the title goes with it.
 - The song, its times and the controls stay at the bottom, under your thumb.
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
@@ -104,13 +104,9 @@ What the engine needs added or changed:
 
 | | Files |
 |---|---|
-| Shared as they are | `Engine`, `Lists`, `Colours`. `Account` too, with one setting so it can be read while the phone is locked. |
-| Shared after small edits | `Art`, `Filter`, and `Player`, which uses AppKit only for the Lock Screen picture and one Mac setting. The phone adds an audio session, calls and headphones being unplugged, and a Lock Screen scrubber. |
-| To be split first | `Model` (853 lines). The queue, similar records, sign-in and server logic are plain Swift, but mixed with the window, keys and pointer. The types in `Tiles` (`Record`, `Entry`) and `Queue` (`Queued`), and the colour drawing in `Layers`, need moving out too. |
+| Shared | Everything in `mac/Sources/tinytunes/Shared`. Changes only the phone needs are behind `#if os(iOS)`. |
 | Redone for touch | `Pages`, `Tiles`, `Stage`, `Queue`, `Room`, `Bar`, `Search`, `Title`, `Window`, `main` |
 | Redone with Sonos | `Speakers`: its logic is shared, its list isn't |
-
-Splitting `Model` touches files the Mac session is working in. It should be done there, as a change that leaves the Mac app behaving the same, before the iPhone app starts.
 
 **How the app is made.** The grids, tab bar and zoom use UIKit, with SwiftUI for words, buttons and glass. That's the Mac's split again, for two reasons: SwiftUI alone dropped about a quarter of frames there, and lining the zoom up on the cover is an option we only found in UIKit.
 
@@ -145,9 +141,9 @@ Not confirmed:
 ## Order
 
 1. **Mockups** of Home, Albums, Room at rest and scrolled, the queue, search, a download in progress, no connection, and the Lock Screen, with real covers at iPhone size. Then the main movements. Matt approves these before any app code. **Approved 22 December 2026**, in `../mockups/iphone/index.html`.
-2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same.
+2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same. **Done 22 December 2026:** both apps build from `mac/Sources/tinytunes/Shared`, and both tell Plex what's been played.
 3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and run on Matt's phone the same day: signing in, the library, playing while locked and the Lock Screen controls all work.
-4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets.
+4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets. **Built 22 December 2026,** not yet measured on the phone.
 5. **The queue and similar records.**
 6. **Search, sort and filters.**
 7. **Mobile data quality, downloads and no connection.**

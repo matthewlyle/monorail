@@ -1,0 +1,136 @@
+import UIKit
+
+/// One record, playlist, collection or artist on a page.
+final class TileCell: UICollectionViewCell {
+    private var covers: [CoverView] = []
+    private let box = UIView(), title = label(.round(14, .semibold)), sub = label(.round(13), grey), note = label(.round(16))
+    private let wash = UIImageView()
+    private(set) var entry: Entry?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        wash.layer.cornerRadius = 16
+        wash.layer.cornerCurve = .continuous
+        wash.clipsToBounds = true
+        for v in [wash, box, title, sub, note] { contentView.addSubview(v) }
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// What Room grows out of.
+    var source: UIView { entry?.look == .hero || entry?.look == .cover ? covers[0] : box }
+
+    override var isHighlighted: Bool {
+        didSet { if isHighlighted != oldValue { spring(0.25) { [self] in contentView.transform = isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity } } }
+    }
+
+    func show(_ e: Entry) {
+        entry = e
+        let n = switch e.look { case .mosaic: e.covers.count < 4 ? 1 : 4; case .stack: min(3, e.covers.count); default: 1 }
+        while covers.count < n { let c = CoverView(); covers.append(c) }
+        for (i, c) in covers.enumerated() {
+            guard i < n else { c.removeFromSuperview(); continue }
+            // The first cover is in front.
+            box.insertSubview(c, at: 0)
+            c.show(e.covers[i], sharp: false)
+            c.layer.cornerRadius = e.look == .mosaic && n == 4 ? 0 : coverCorner
+            c.shade = e.look == .stack ? [0, 0.3, 0.5][i] : 0
+        }
+        box.layer.cornerRadius = e.look == .mosaic ? coverCorner : 0
+        box.clipsToBounds = e.look == .mosaic
+        let hero = e.look == .hero, c = model.colours(e.covers[0])
+        wash.isHidden = !hero
+        if hero { wash.image = UIImage(cgImage: WashPicture.of(e.covers[0], c)) }
+        title.text = e.title
+        sub.text = e.sub
+        note.text = e.note
+        note.isHidden = !hero || e.note.isEmpty
+        title.font = hero ? .round(22, .bold) : .round(14, .semibold)
+        title.numberOfLines = hero ? 3 : 1
+        sub.font = .round(hero ? 16 : 13)
+        title.textColor = hero ? UIColor(c.ink) : .white
+        sub.textColor = hero ? UIColor(c.dim) : grey
+        note.textColor = sub.textColor
+        accessibilityLabel = [e.title, e.sub, hero ? e.note : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let e = entry else { return }
+        let w = contentView.bounds.width, h = contentView.bounds.height
+        if e.look == .hero {
+            wash.frame = contentView.bounds
+            box.frame = CGRect(x: 16, y: 16, width: h - 32, height: h - 32)
+            covers[0].frame = box.bounds
+            let x = box.frame.maxX + 16, tw = w - x - 16, th = min(80, title.sizeThatFits(CGSize(width: tw, height: 200)).height), all = th + 4 + 21 + (note.isHidden ? 0 : 21)
+            title.frame = CGRect(x: x, y: (h - all) / 2, width: tw, height: th)
+            sub.frame = CGRect(x: x, y: title.frame.maxY + 4, width: tw, height: 21)
+            note.frame = CGRect(x: x, y: sub.frame.maxY, width: tw, height: 21)
+            return
+        }
+        box.frame = CGRect(x: 0, y: 0, width: w, height: w)
+        switch e.look {
+        case .mosaic where e.covers.count >= 4: for i in 0..<4 { covers[i].frame = CGRect(x: CGFloat(i % 2) * w / 2, y: CGFloat(i / 2) * w / 2, width: w / 2, height: w / 2) }
+        case .stack:
+            for (i, c) in covers.prefix(e.covers.count).enumerated() {
+                let k = 1 - 0.1 * CGFloat(i), s = w * 0.8 * k
+                c.frame = CGRect(x: (w - s) / 2, y: w * (0.18 - 0.08 * CGFloat(i)) + (w * 0.8 - s) / 2 - w * 0.04 * CGFloat(i), width: s, height: s)
+            }
+        default: covers[0].frame = box.bounds
+        }
+        let small = w < 90
+        title.isHidden = small
+        sub.isHidden = small
+        title.frame = CGRect(x: 0, y: w + 7, width: w, height: 18)
+        sub.frame = CGRect(x: 0, y: w + 25, width: w, height: 17)
+    }
+}
+
+/// A page's name, how much is on it, and its round buttons.
+final class HeadCell: UICollectionReusableView {
+    private let title = label(.round(34, .bold)), count = label(.digits(20), grey), back = UIButton(type: .system), play = UIButton(type: .system)
+    var onBack: (() -> Void)?, onPlay: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        title.adjustsFontSizeToFitWidth = true
+        title.minimumScaleFactor = 0.6
+        title.accessibilityTraits = .header
+        for (b, icon, name) in [(back, "chevron.left", "Back"), (play, "play.fill", "Play")] {
+            b.configuration = .glass()
+            b.configuration?.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
+            b.configuration?.cornerStyle = .capsule
+            b.accessibilityLabel = name
+        }
+        back.addAction(UIAction { [weak self] _ in self?.onBack?() }, for: .touchUpInside)
+        play.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
+        for v in [title, count, back, play] { addSubview(v) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ t: String, _ n: Int?, deep: Bool) {
+        title.text = t
+        count.text = n?.formatted()
+        back.isHidden = !deep
+        play.isHidden = !deep
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, room = bounds.width - x - cw - 10 - (deep ? 54 : 0)
+        back.frame = CGRect(x: 0, y: 4, width: 44, height: 44)
+        play.frame = CGRect(x: bounds.width - 44, y: 4, width: 44, height: 44)
+        title.frame = CGRect(x: x, y: 4, width: min(room, title.intrinsicContentSize.width), height: 44)
+        count.frame = CGRect(x: title.frame.maxX + 10, y: 14, width: cw, height: 28)
+    }
+}
+
+final class NameCell: UICollectionReusableView {
+    let name = label(.round(22, .bold))
+    override init(frame: CGRect) { super.init(frame: frame); name.accessibilityTraits = .header; addSubview(name) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func layoutSubviews() { super.layoutSubviews(); name.frame = bounds }
+}

@@ -537,7 +537,7 @@ import SwiftUI
             MPMediaItemPropertyAlbumTitle: s.album.title, MPMediaItemPropertyPlaybackDuration: Double(s.track.ms) / 1000,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: seconds, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
         ]
-        if let i = art.ready(s.album, ArtStore.small) { info[MPMediaItemPropertyArtwork] = Device.picture(i) }
+        if let i = art.ready(s.album, ArtStore.large) ?? art.ready(s.album, ArtStore.small) { info[MPMediaItemPropertyArtwork] = Device.picture(i) }
         c.nowPlayingInfo = info
         c.playbackState = playing ? .playing : .paused
     }

@@ -1,0 +1,159 @@
+import UIKit
+
+/// Apple's own tab bar, with the playing record in its own glass above it.
+final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecognizerDelegate {
+    private let pages: [Page]
+    let bar = Bar()
+    private let notice = label(.round(13, .semibold), grey)
+
+    init(model: Model) {
+        pages = Tab.allCases.map { Page($0.name) }
+        super.init(nibName: nil, bundle: nil)
+        tabs = zip(Tab.allCases, pages).map { t, p in
+            UITab(title: t.name, image: UIImage(systemName: t.icon), identifier: t.name) { _ in
+                let n = UINavigationController(rootViewController: p)
+                n.setNavigationBarHidden(true, animated: false)
+                return n
+            }
+        }
+        delegate = self
+        tabBarMinimizeBehavior = .onScrollDown
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        notice.textAlignment = .center
+        notice.isUserInteractionEnabled = false
+        view.addSubview(notice)
+        fill()
+        showBar(model.player.song != nil)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        notice.frame = CGRect(x: 0, y: view.safeAreaInsets.top - 14, width: view.bounds.width, height: 17)
+    }
+
+    override func updateProperties() {
+        super.updateProperties()
+        // With no library at all, the page itself says so.
+        let t = model.lists.library.albums.isEmpty ? nil : model.trouble
+        if let t { notice.text = t }
+        UIView.animate(withDuration: 0.25) { [notice] in notice.alpha = t == nil ? 0 : 1 }
+    }
+
+    /// The page you're looking at.
+    var page: Page? { (selectedViewController as? UINavigationController)?.topViewController as? Page }
+
+    func showBar(_ on: Bool) {
+        guard isViewLoaded, on != (bottomAccessory != nil) else { return }
+        setBottomAccessory(on ? UITabAccessory(contentView: bar) : nil, animated: view.window != nil)
+    }
+
+    // MARK: Pages
+
+    func fill() {
+        let l = model.lists
+        fillHome()
+        let a = l.albums(.artist, hidesSingles: false), p = l.playlists(), c = l.collections()
+        pages[1].show([.init(shape: .grid, entries: a)], count: a.count)
+        pages[2].show([.init(shape: .grid, entries: p)], count: p.count)
+        pages[3].show([.init(shape: .grid, entries: c)], count: c.count)
+        pages.forEach { $0.recolour() }
+    }
+
+    private func fillHome() {
+        let now: [String: Any] = model.player.song.map { ["playing": $0.album.id] } ?? [:]
+        guard let h: HomeList = try? model.engine.now("home", now) else { return }
+        let l = model.lists.home(h)
+        pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), .init(name: "Newly added", shape: .row, entries: l.new)])
+    }
+
+    /// Home changes when you go to it, never under your finger.
+    func freshen() { fillHome() }
+
+    func push(_ name: String, _ e: [Entry], from: UIView?) {
+        guard let n = selectedViewController as? UINavigationController else { return }
+        let p = Page(name, deep: true)
+        p.show([.init(shape: .grid, entries: e)], count: e.count)
+        if from != nil { p.preferredTransition = .zoom { [weak from] _ in from } }
+        n.interactivePopGestureRecognizer?.delegate = self
+        n.pushViewController(p, animated: true)
+    }
+
+    /// Swiping back works without Apple's title bar.
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { ((selectedViewController as? UINavigationController)?.viewControllers.count ?? 0) > 1 }
+
+    func tabBarController(_ c: UITabBarController, shouldSelectTab t: UITab) -> Bool {
+        if t === selectedTab, page?.deep == false { page?.toTop() }
+        return true
+    }
+
+    func tabBarController(_ c: UITabBarController, didSelectTab t: UITab, previousTab p: UITab?) {
+        guard t !== p else { return }
+        if t.identifier == Tab.home.name { fillHome() }
+        // The new page fades in, title and all.
+        guard let v = selectedViewController?.view else { return }
+        v.alpha = 0
+        UIView.animate(withDuration: 0.15, delay: 0, options: .allowUserInteraction) { v.alpha = 1 }
+    }
+}
+
+/// The small player: cover, song, artist, play or pause, and next.
+final class Bar: UIView {
+    let cover = CoverView()
+    private let words = UIView(), title = label(.round(15, .semibold)), artist = label(.round(14), UIColor(white: 0.77, alpha: 1)), play = UIButton(type: .system), ahead = UIButton(type: .system)
+    private var id: Int?
+
+    init() {
+        super.init(frame: .zero)
+        words.addSubview(title)
+        words.addSubview(artist)
+        for (b, name) in [(play, "Play"), (ahead, "Next")] {
+            b.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 19), forImageIn: .normal)
+            b.tintColor = .white
+            b.accessibilityLabel = name
+        }
+        ahead.setImage(UIImage(systemName: "forward.fill"), for: .normal)
+        play.addAction(UIAction { _ in model.toggle() }, for: .touchUpInside)
+        ahead.addAction(UIAction { _ in model.skip(1) }, for: .touchUpInside)
+        for v in [cover, words, play, ahead] { addSubview(v) }
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(open)))
+        words.isAccessibilityElement = true
+        words.accessibilityTraits = .button
+        words.accessibilityHint = "Opens the record"
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func open() { model.openPlaying() }
+    override func accessibilityActivate() -> Bool { model.openPlaying(); return true }
+
+    override func updateProperties() {
+        super.updateProperties()
+        let p = model.player
+        play.setImage(UIImage(systemName: p.playing ? "pause.fill" : "play.fill"), for: .normal)
+        play.accessibilityLabel = p.playing ? "Pause" : "Play"
+        ahead.isHidden = traitCollection.tabAccessoryEnvironment == .inline
+        setNeedsLayout()
+        guard let s = p.song, s.id != id else { return }
+        let first = id == nil
+        id = s.id
+        cover.show(s.album)
+        words.accessibilityLabel = "\(s.track.title), \(s.artist)"
+        let f = { [self] in title.text = s.track.title; artist.text = s.artist }
+        first ? f() : UIView.transition(with: words, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction], animations: f)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let h = bounds.height, c = min(36, h - 12), right = bounds.width - 6
+        cover.frame = CGRect(x: 9, y: (h - c) / 2, width: c, height: c)
+        ahead.frame = CGRect(x: right - 44, y: (h - 44) / 2, width: 44, height: 44)
+        play.frame = ahead.isHidden ? ahead.frame : ahead.frame.offsetBy(dx: -44, dy: 0)
+        words.frame = CGRect(x: cover.frame.maxX + 11, y: (h - 36) / 2, width: max(0, play.frame.minX - cover.frame.maxX - 17), height: 36)
+        title.frame = CGRect(x: 0, y: 0, width: words.bounds.width, height: 18)
+        artist.frame = CGRect(x: 0, y: 18, width: words.bounds.width, height: 18)
+    }
+}

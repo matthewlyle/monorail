@@ -1,0 +1,204 @@
+import UIKit
+
+/// A tab, or everything in a collection or by an artist.
+final class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching {
+    struct Shelf {
+        enum Shape { case hero, row, grid }
+        var name = ""
+        let shape: Shape, entries: [Entry]
+        /// Whether it would look any different.
+        func same(_ o: Shelf) -> Bool {
+            name == o.name && shape == o.shape && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.note == $1.note && $0.covers == $1.covers }
+        }
+    }
+    let deep: Bool
+    private let name: String
+    private var shelves: [Shelf] = []
+    private var count: Int?
+    private var list: UICollectionView!
+    private let edge = Fade([.black, UIColor(white: 0, alpha: 0)], [0.55, 1]), wait = label(.round(16), grey, lines: 0)
+    /// Covers across.
+    private static var across = settings.object(forKey: "across") as? Int ?? 3
+    private var across = Page.across, laid: CGFloat = 0
+
+    init(_ name: String, deep: Bool = false) {
+        self.name = name
+        self.deep = deep
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        list = UICollectionView(frame: view.bounds, collectionViewLayout: layout())
+        list.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        list.backgroundColor = .black
+        list.showsVerticalScrollIndicator = false
+        list.alwaysBounceVertical = true
+        list.dataSource = self
+        list.delegate = self
+        list.prefetchDataSource = self
+        list.register(TileCell.self, forCellWithReuseIdentifier: "tile")
+        list.register(HeadCell.self, forSupplementaryViewOfKind: "head", withReuseIdentifier: "head")
+        list.register(NameCell.self, forSupplementaryViewOfKind: "name", withReuseIdentifier: "name")
+        list.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        wait.textAlignment = .center
+        for v in [list!, wait, edge] { view.addSubview(v) }
+        setContentScrollView(list)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if across != Self.across { across = Self.across; list.setCollectionViewLayout(layout(), animated: false) }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        edge.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + 10)
+        wait.frame = CGRect(x: 40, y: view.bounds.midY - 60, width: view.bounds.width - 80, height: 80)
+    }
+
+    /// While there's nothing to show, it says why.
+    override func updateProperties() {
+        super.updateProperties()
+        wait.text = model.trouble ?? "Reading your library"
+        wait.isHidden = !model.lists.library.albums.isEmpty
+    }
+
+    func show(_ s: [Shelf], count n: Int? = nil) {
+        loadViewIfNeeded()
+        let s = s.filter { !$0.entries.isEmpty }
+        guard s.count != shelves.count || !zip(s, shelves).allSatisfy({ $0.same($1) }) else { return }
+        shelves = s
+        count = n
+        list.reloadData()
+    }
+
+    /// Colours have arrived for covers already on screen.
+    func recolour() { if isViewLoaded { list.reloadData() } }
+
+    func toTop() { list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: true) }
+
+    // MARK: Records
+
+    private func find(_ r: Record) -> IndexPath? {
+        for (s, shelf) in shelves.enumerated() { if let i = shelf.entries.firstIndex(where: { $0.go == .record(r) }) { return IndexPath(item: i, section: s) } }
+        return nil
+    }
+
+    /// The record beside this one, for swiping in Room.
+    func beside(_ r: Record, _ by: Int) -> Record? {
+        guard let p = find(r) else { return nil }
+        let l = shelves[p.section].entries
+        // The first row carries on from the large tile above it.
+        let all = shelves[p.section].shape == .hero ? l + (shelves.dropFirst(p.section + 1).first?.entries ?? []) : p.section > 0 && shelves[p.section - 1].shape == .hero ? shelves[p.section - 1].entries + l : l
+        guard let i = all.firstIndex(where: { $0.go == .record(r) }), all.indices.contains(i + by), case .record(let to) = all[i + by].go else { return nil }
+        return to
+    }
+
+    /// The cover a record grows out of and goes back to. It's brought into view first.
+    func cover(_ r: Record) -> UIView? {
+        guard isViewLoaded, view.window != nil, let p = find(r) else { return nil }
+        let safe = list.bounds.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: view.safeAreaInsets.bottom + 40, right: 0))
+        let seen = list.cellForItem(at: p).map { safe.contains(list.convert($0.bounds, from: $0).insetBy(dx: 2, dy: 2)) } ?? false
+        if !seen {
+            list.scrollToItem(at: p, at: [.centeredVertically, .centeredHorizontally], animated: false)
+            list.layoutIfNeeded()
+        }
+        return (list.cellForItem(at: p) as? TileCell)?.source
+    }
+
+    func collectionView(_ c: UICollectionView, didSelectItemAt p: IndexPath) {
+        let e = shelves[p.section].entries[p.item]
+        switch e.go {
+        case .record(let r): model.open(r, from: self)
+        case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
+        case .artist(let a): (tabBarController as? Tabs)?.push(a, model.lists.by(a), from: (c.cellForItem(at: p) as? TileCell)?.source)
+        }
+    }
+
+    // MARK: The grid
+
+    func numberOfSections(in c: UICollectionView) -> Int { shelves.count }
+    func collectionView(_ c: UICollectionView, numberOfItemsInSection s: Int) -> Int { shelves[s].entries.count }
+
+    func collectionView(_ c: UICollectionView, cellForItemAt p: IndexPath) -> UICollectionViewCell {
+        let t = c.dequeueReusableCell(withReuseIdentifier: "tile", for: p) as! TileCell
+        t.show(shelves[p.section].entries[p.item])
+        return t
+    }
+
+    func collectionView(_ c: UICollectionView, viewForSupplementaryElementOfKind k: String, at p: IndexPath) -> UICollectionReusableView {
+        let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
+        if let n = v as? NameCell { n.name.text = shelves[p.section].name }
+        if let h = v as? HeadCell {
+            h.show(name, count, deep: deep)
+            h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
+            h.onPlay = { [weak self] in model.start(self?.shelves.first?.entries.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+        }
+        return v
+    }
+
+    func collectionView(_ c: UICollectionView, prefetchItemsAt l: [IndexPath]) {
+        for p in l where shelves.indices.contains(p.section) && shelves[p.section].entries.indices.contains(p.item) {
+            for a in shelves[p.section].entries[p.item].covers.prefix(4) where model.art.ready(a, ArtStore.small) == nil { Task { _ = await model.art.load(a, ArtStore.small) } }
+        }
+    }
+
+    private func layout() -> UICollectionViewLayout {
+        let n = across, config = UICollectionViewCompositionalLayoutConfiguration()
+        config.boundarySupplementaryItems = [NSCollectionLayoutBoundarySupplementaryItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(52)), elementKind: "head", alignment: .top)]
+        config.boundarySupplementaryItems[0].contentInsets = .init(top: 0, leading: 20, bottom: 0, trailing: 20)
+        return UICollectionViewCompositionalLayout(sectionProvider: { [weak self] i, env in
+            guard let self, shelves.indices.contains(i) else { return nil }
+            let shelf = shelves[i], w = env.container.effectiveContentSize.width
+            let size = { (w: NSCollectionLayoutDimension, h: CGFloat) in NSCollectionLayoutSize(widthDimension: w, heightDimension: .absolute(h)) }
+            let s: NSCollectionLayoutSection
+            switch shelf.shape {
+            case .hero:
+                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), 144), subitems: [.init(layoutSize: size(.fractionalWidth(1), 144))]))
+            case .row:
+                s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(124), 170), subitems: [.init(layoutSize: size(.absolute(124), 170))]))
+                s.interGroupSpacing = 14
+                s.orthogonalScrollingBehavior = .continuous
+            case .grid:
+                let gap: CGFloat = n == 4 ? 10 : 14, side = ((w - 40 - gap * CGFloat(n - 1)) / CGFloat(n)).rounded(.down), h = side + (side < 90 ? 0 : 42)
+                let g = NSCollectionLayoutGroup.horizontal(layoutSize: size(.fractionalWidth(1), h), repeatingSubitem: .init(layoutSize: size(.absolute(side), h)), count: n)
+                g.interItemSpacing = .fixed(gap)
+                s = NSCollectionLayoutSection(group: g)
+                s.interGroupSpacing = n == 4 ? 10 : 20
+            }
+            s.contentInsets = .init(top: shelf.name.isEmpty ? 14 : 2, leading: 20, bottom: 0, trailing: 20)
+            if !shelf.name.isEmpty {
+                s.contentInsets.bottom = 0
+                s.boundarySupplementaryItems = [NSCollectionLayoutBoundarySupplementaryItem(layoutSize: size(.fractionalWidth(1), 54), elementKind: "name", alignment: .top)]
+            }
+            return s
+        }, configuration: config)
+    }
+
+    /// Two, three or four across. The cover under your fingers stays put.
+    @objc private func pinched(_ g: UIPinchGestureRecognizer) {
+        guard g.state == .changed, shelves.first?.shape == .grid, g.scale > 1.28 || g.scale < 0.78 else { return }
+        let n = min(max(across + (g.scale > 1 ? -1 : 1), 2), 4)
+        g.scale = 1
+        guard n != across, let p = list.indexPathForItem(at: g.location(in: list)) ?? list.indexPathsForVisibleItems.sorted()[safe: 0], let was = list.layoutAttributesForItem(at: p) else { return }
+        across = n
+        Self.across = n
+        settings.set(n, forKey: "across")
+        UISelectionFeedbackGenerator().selectionChanged()
+        let y = was.frame.midY - list.contentOffset.y
+        spring(0.46, 0.16) { [self] in
+            list.setCollectionViewLayout(layout(), animated: false)
+            list.layoutIfNeeded()
+            if let a = list.layoutAttributesForItem(at: p) {
+                let low = -list.adjustedContentInset.top, high = max(low, list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom)
+                list.contentOffset.y = min(max(a.frame.midY - y, low), high)
+            }
+            list.layoutIfNeeded()
+        }
+    }
+}
+
+extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }

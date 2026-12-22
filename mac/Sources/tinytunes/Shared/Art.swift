@@ -3,7 +3,12 @@ import Foundation
 
 /// Covers, decoded off the main thread and kept while there's room.
 final class ArtStore {
+    #if os(iOS)
+    /// Room's cover is as wide as the screen, about 1,200 pixels.
+    static let small = 320, large = 1200
+    #else
     static let small = 320, large = 800
+    #endif
     private let engine: Engine
     private let cache = NSCache<NSString, CGImage>()
 

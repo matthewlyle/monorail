@@ -17,9 +17,13 @@ nonisolated struct Account: Codable, Sendable {
 
     func save() {
         guard let d = try? JSONEncoder().encode(self) else { return }
-        let new = [kSecValueData: d] as CFDictionary
-        if SecItemUpdate(Self.query as CFDictionary, new) == errSecItemNotFound {
-            SecItemAdd(Self.query.merging([kSecValueData: d]) { $1 } as CFDictionary, nil)
+        var new: [CFString: Any] = [kSecValueData: d]
+        #if os(iOS)
+        // Readable while the phone is locked, but only on this phone.
+        new[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #endif
+        if SecItemUpdate(Self.query as CFDictionary, new as CFDictionary) == errSecItemNotFound {
+            SecItemAdd(Self.query.merging(new) { $1 } as CFDictionary, nil)
         }
     }
 
