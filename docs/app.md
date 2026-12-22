@@ -284,4 +284,3 @@ Measured on Matt's Mac on 21 December 2026, against a stand-in server on the sam
 
 - An AirPlay button.
 - Android, once the Mac and iPhone apps are right. The queue rules move into Rust then. **Decided.**
-- Carrying on with tinytunes closed (`sonos.md`).

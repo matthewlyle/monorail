@@ -18,10 +18,18 @@ import SwiftUI
     @ObservationIgnored var next: () -> Queued? = { nil }
     @ObservationIgnored var previous: () -> Queued? = { nil }
     @ObservationIgnored var upcoming: () -> Track? = { nil }
+    /// Everything that follows, which a room is given so it can play on without the app.
+    @ObservationIgnored var ahead: () -> [Queued] = { [] }
+    /// The room went to a song in the list by itself. It returns that song, and whether it was further on.
+    @ObservationIgnored var reached: (Int) -> (Queued, Bool)? = { _ in nil }
+    /// The room came to the end of the list by itself, with all of these.
+    @ObservationIgnored var over: ([Queued]) -> Void = { _ in }
+    /// Something changed that has to be remembered, in case the app is closed while a room plays.
+    @ObservationIgnored var kept: () -> Void = {}
     @ObservationIgnored var heard: (Track) -> Void = { _ in }
     /// Enough of a song has been heard for Plex to count it as played.
     @ObservationIgnored var counted: (Track) -> Void = { _ in }
-    @ObservationIgnored private var told = false
+    @ObservationIgnored private(set) var told = false
     /// The room it plays in, or nil for this device.
     private(set) var room: Room?
     /// The room has been asked for a song and isn't playing it yet.
@@ -61,6 +69,10 @@ import SwiftUI
     /// The room doesn't have this song, so playing means sending it.
     @ObservationIgnored private var cold = true
     @ObservationIgnored private var mark: (at: Double, when: ContinuousClock.Instant) = (0, .now)
+    /// The list the room was given last. Nil when that has to be looked at again.
+    @ObservationIgnored private var given: [Int]?
+    /// The room was sent a song and hasn't been seen playing it.
+    @ObservationIgnored private var fresh = false
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var awake: (any NSObjectProtocol)?
 
@@ -161,6 +173,7 @@ import SwiftUI
         now.replaceCurrentItem(with: nil)
         song = nil
         playing = false
+        kept()
         changed()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
@@ -215,18 +228,29 @@ import SwiftUI
     /// Loads the start of whatever comes next. Called again when the queue changes.
     func prepare() {
         guard song != nil, asked == nil else { return }
+        if room != nil { return fill() }
         let t = upcoming()
         guard t?.id != nextID else { return }
-        if room != nil {
-            guard !cold, !waiting else { return }
-            nextID = t?.id
-            return order("room_next", t.map { ["song": payload($0)] } ?? [:]) { [weak self] e in if e != nil { self?.nextID = nil } }
-        }
         after.replaceCurrentItem(with: t.flatMap(item))
         nextID = t?.id
     }
 
     // MARK: Rooms
+
+    /// Gives the room everything that follows. A long list goes in parts, with other orders in between.
+    private func fill() {
+        kept()
+        guard !cold, !waiting else { return }
+        let l = ahead(), ids = l.map(\.id)
+        guard ids != given else { return }
+        given = ids
+        order("room_fill", ["songs": l.map(payload)]) { [weak self] e in
+            guard let self, let e else { return }
+            given = nil
+            // Anything else is tried again by `listen`.
+            if e == "more" { fill() }
+        }
+    }
 
     /// The music carries on somewhere else. Where it is now keeps playing until the new place is ready, so there's no silence.
     func move(to r: Room?) {
@@ -260,6 +284,7 @@ import SwiftUI
         waiting = false
         cold = true
         nextID = nil
+        given = nil
         listener?.cancel()
         if let awake { ProcessInfo.processInfo.endActivity(awake) }
         // Hidden behind other windows, macOS would slow the timers that follow the room.
@@ -303,20 +328,41 @@ import SwiftUI
         if room == nil, playing, let s = song, now.timeControlStatus != .playing { load(s, at: seconds) } else { prepare() }
     }
 
-    /// Before quitting. The room stops, and the key is taken off it.
+    /// Before quitting. A room that's playing carries on with everything that follows. One that isn't is let go of, and the key comes off it.
     func quit() {
         guard let room else { return }
         if let giving { let _: Done? = try? engine.now("room_leave", ["room": giving.id]) }
         if case .room(let r) = old { let _: Done? = try? engine.now("room_leave", ["room": r.id]) }
-        let _: Done? = try? engine.now("room_leave", ["room": room.id])
+        guard playing, !cold, !waiting, old == nil else {
+            let _: Done? = try? engine.now("room_leave", ["room": room.id])
+            self.room = nil
+            return kept()
+        }
+        kept()
+        // Whatever hasn't been sent yet goes now. A speaker that's slow to answer doesn't keep the app open.
+        let l = ahead(), end = ContinuousClock.now + .seconds(3)
+        guard busy > 0 || l.map(\.id) != given else { return }
+        while ContinuousClock.now < end, (try? engine.now("room_fill", ["room": room.id, "songs": l.map(payload)]) as Bool) == true {}
     }
 
-    private func payload(_ t: Track) -> [String: any Sendable] {
-        let a = record(t)
-        return ["id": t.id, "part": t.part, "title": t.title, "artist": t.artist ?? a?.artist ?? "", "album": a?.title ?? ""]
+    /// A room that was left playing when the app was closed.
+    func pickUp(_ r: Room, _ s: Queued, at: Double, ago: Double, told: Bool, playing on: Bool, _ now: RoomState) {
+        enter(r)
+        song = s
+        self.told = told
+        playing = on
+        cold = false
+        mark = (at, .now - .seconds(ago))
+        heard(now, after: .seconds(max(ago, 60)))
+        if song?.id == s.id, !playing || now.at < Double(s.track.ms) / 1000 { seconds = now.at }
+        publish()
+        changed()
+        prepare()
     }
-    /// The record a song is on.
-    @ObservationIgnored var record: (Track) -> Album? = { _ in nil }
+
+    private func payload(_ q: Queued) -> [String: any Sendable] {
+        ["item": q.id, "id": q.track.id, "part": q.track.part, "title": q.track.title, "artist": q.artist, "album": q.album.title]
+    }
 
     /// Sends something to the room after whatever was sent before. If the song has changed by then, it isn't sent.
     private func order(_ op: String, _ args: [String: any Sendable] = [:], then: @escaping (String?) -> Void = { _ in }) {
@@ -328,8 +374,11 @@ import SwiftUI
             defer { busy -= 1 }
             guard mine == turn else { return }
             var failed: String?
-            do { let _: Done? = try await engine.call(op, args.merging(["room": room.id]) { $1 }) } catch { failed = (error as? EngineError)?.code ?? "refused" }
-            if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil, let failed { print("  \(op): \(failed)") }
+            do {
+                let args = args.merging(["room": room.id]) { $1 }
+                if op == "room_fill" { if try await engine.call(op, args) as Bool { failed = "more" } } else { let _: Done? = try await engine.call(op, args) }
+            } catch { failed = (error as? EngineError)?.code ?? "refused" }
+            if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil, let failed, failed != "more" { print("  \(op): \(failed)") }
             if mine == turn { then(failed) }
         }
     }
@@ -339,11 +388,11 @@ import SwiftUI
         turn += 1
         aim?.cancel()
         aim = nil
-        nextID = nil
+        given = nil
         waiting = true
         cold = false
         seconds = at
-        order("room_play", ["song": payload(s.track), "at": at, "moving": moving]) { [weak self] e in
+        order("room_play", ["song": payload(s), "at": at, "moving": moving]) { [weak self] e in
             guard let self else { return }
             if let e, let o = old, let r = room {
                 drop(r)
@@ -354,6 +403,7 @@ import SwiftUI
             settle()
             if let e { return trouble(e) }
             mark = (seconds, .now)
+            fresh = true
             if asked != nil { began() } else { prepare() }
         }
     }
@@ -365,7 +415,7 @@ import SwiftUI
         aim = nil
         waiting = false
         cold = true
-        nextID = nil
+        given = nil
         release(r)
     }
 
@@ -456,10 +506,14 @@ import SwiftUI
     /// Keeps up with the room: the time, the next song, and anything done from the Sonos app.
     private func listen() {
         listener = Task { [weak self] in
-            var missed = 0, last = ContinuousClock.now, n = 0
+            var missed = 0, last = ContinuousClock.now, n = 0, tick = last, patient = last
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, let room, !Task.isCancelled else { return }
+                // After sleeping, the network takes a while to come back. The room is playing on meanwhile, so it isn't given up on.
+                if .now - tick > .seconds(10) { patient = .now + .seconds(45) }
+                tick = .now
+                if n % 20 == 19, given == nil, busy == 0 { prepare() }
                 if playing, aim == nil, let s = song, old.map({ $0 != .here }) ?? !waiting {
                     let d = ContinuousClock.now - mark.when
                     seconds = min(Double(s.track.ms) / 1000, mark.at + Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18)
@@ -474,62 +528,103 @@ import SwiftUI
                     missed = 0
                     if mine == turn, busy == 0, aim == nil, !Task.isCancelled { heard(s, after: gap) }
                 } catch {
-                    missed += 1
+                    missed += .now < patient ? 0 : 1
                     if missed > 3, mine == turn { return trouble("no-speaker") }
                 }
             }
         }
     }
 
-    private nonisolated struct RoomState: Decodable, Sendable { let state: String, track: String?, other: Bool, at: Double, lead: String? }
+    nonisolated struct RoomState: Decodable, Sendable { let state: String, track: String?, item: Int?, place: Int, other: Bool, at: Double, lead: String?
+        /// The last song is over. Stopped by a person, it stays where it was.
+        var ended: Bool { state == "stopped" && place == 1 }
+    }
+
+    /// Songs a room finished while nobody was following it. They count as played only if enough time went by for all of them,
+    /// because someone may have skipped them in the Sonos app.
+    @discardableResult private func finished(_ l: [Queued], then at: Double) -> Bool {
+        let d = ContinuousClock.now - mark.when, due = l.reduce(0) { $0 + Double($1.track.ms) / 1000 } - mark.at + at
+        guard Double(d.components.seconds) >= due - 5 else { return false }
+        for (i, s) in l.enumerated() where i > 0 || !told {
+            if i > 0 { heard(s.track) }
+            counted(s.track)
+        }
+        return true
+    }
+
+    /// The same, for a room that came to the end of everything while the app was closed.
+    func finished(_ l: [Queued], at: Double, ago: Double, told: Bool) {
+        mark = (at, .now - .seconds(ago))
+        self.told = told
+        finished(l, then: 0)
+    }
 
     private func heard(_ s: RoomState, after gap: Duration) {
+        var moved = false
         if let old = room, let id = s.lead, let new = heir(old, id) {
-            let songs = (nextID, mark)
+            let was = mark
             enter(new)
-            (nextID, mark) = songs
+            mark = was
             cold = false
             // It can't pick up a converted song partway, so it has gone on to the next one. This brings the song back.
-            if let now = song, s.track != nil, s.track == nextID, nextID != now.track.id, left > 5 { return send(now, at: seconds) }
+            if let now = song, let i = s.item, i == ahead().first?.id, left > 5 { return send(now, at: seconds) }
+            moved = true
         }
         guard let r = room, let now = song else { return }
         if s.other { return giveUp("\(r.name) is playing something else. Paused on this \(Device.name).") }
-        if let t = s.track, t == nextID, t != now.track.id {
-            // It went straight on to the next song by itself.
-            guard let n = next() else { return }
+        if s.state != "stopped", let i = s.item, i != now.id {
+            // It went to another song by itself, or someone chose one in the Sonos app.
+            let l = [now] + ahead(), n = l.firstIndex { $0.id == i } ?? 0
+            if n > 0, gap >= .seconds(20) { finished(Array(l[..<n]), then: s.at) }
+            guard let (q, on) = reached(i) else {
+                // It was just taken out of the list here.
+                return left < 5 ? skip(1) : send(now, at: seconds)
+            }
             turn += 1
-            nextID = nil
-            forward = true
+            given = n > 0 ? given.map { Array($0.dropFirst(n)) } : nil
+            fresh = false
+            forward = on
             mark = (s.at, .now)
             withAnimation(.snappy46) {
-                song = n
+                song = q
                 seconds = s.at
                 changed()
             }
             playing = s.state != "paused"
             publish()
-            heard(n.track)
+            heard(q.track)
             return prepare()
         }
         switch s.state {
         case "playing":
+            fresh = false
             // It only answers in whole seconds, so small differences are left alone.
             if !playing || abs(s.at - seconds) > 1.6 { mark = (s.at, .now); seconds = s.at; playing = true; publish() }
-        case "paused": if playing { playing = false; seconds = s.at; publish() }
+        case "paused": fresh = false; if playing { playing = false; seconds = s.at; publish() }
         case "stopped":
             // After a long silence, such as this device sleeping, nothing starts by itself.
             if playing, left < 4, gap < .seconds(20) { return withAnimation(.snappy46) { skip(1) } }
+            let d = ContinuousClock.now - mark.when
+            if fresh, playing { return d > .seconds(2) ? trouble("refused") : () }
+            // It came to the end while nobody was following it.
+            let all = [now] + ahead()
+            if playing, gap >= .seconds(20), s.ended, finished(all, then: 0) {
+                over(all)
+                return stop()
+            }
             playing = false
             cold = true
             publish()
         default: break
         }
+        if moved { prepare() }
     }
 
     /// Seconds until the next song.
     var left: Double { song.map { max(0, Double($0.track.ms) / 1000 - seconds) } ?? 0 }
 
     private func publish() {
+        kept()
         guard let s = song else { return }
         let c = MPNowPlayingInfoCenter.default()
         var info: [String: Any] = [

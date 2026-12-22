@@ -263,11 +263,11 @@ final class Bench: NSObject {
                 check("no speakers, no button", !m.bar.speakers); await still("off"); rest("end"); return NSApp.terminate(nil)
             }
             if only == "off" { return await part10() }
-            if ["rooms", "roomtrouble", "handover", "both", "handquit"].contains(only) {
+            if ["rooms", "roomtrouble", "handover", "both", "handquit", "leave", "back", "long"].contains(only) {
                 /// Two pretend Sonos rooms. See tools/fake_sonos.py.
                 let first = Int(ProcessInfo.processInfo.environment["TINYTUNES_SPEAKERS"]!.split(separator: ",")[0].split(separator: ":").last!)!, p = m.player, s = m.speakers
                 func get(_ port: Int, _ path: String) async -> Data { (try? await URLSession.shared.data(for: URLRequest(url: URL(string: "http://127.0.0.1:\(port)/\(path)")!, cachePolicy: .reloadIgnoringLocalCacheData)))?.0 ?? Data() }
-                struct Seen: Decodable { var lead = false, state = "", at = 0.0, vol = 0, mute = 0, uri = "", next = false, log: [String] = [], heard: [Int] = [] }
+                struct Seen: Decodable { var queue: [String] = [], mode = "", place = 0, lead = false, state = "", at = 0.0, vol = 0, mute = 0, uri = "", next = false, log: [String] = [], heard: [Int] = [] }
                 func seen(_ n: Int = 0) async -> Seen { (try? JSONDecoder().decode(Seen.self, from: await get(first + n, "log"))) ?? Seen() }
                 func person(_ what: String, _ n: Int = 0) async { _ = await get(first + n, "do?" + what) }
                 @MainActor func row(_ i: Int) -> CGPoint { let f = SpeakerList.frame(m); return CGPoint(x: f.minX + 200, y: f.minY + 78 + 60 * CGFloat(i)) }
@@ -277,6 +277,39 @@ final class Bench: NSObject {
                 // The pretend server says every song whose number ends in 0 is above 48 kHz.
                 let two = m.lists.library.albums.filter { $0.tracks >= 8 && $0.tracks < 30 && m.songs(Lists.record($0)).allSatisfy { !$0.id.hasSuffix("0") && $0.ms > 130_000 } }, rec = Lists.record(two[0]), other = Lists.record(two[1])
                 check("two rooms found", await until { s.rooms.count == 2 }); check("the bar has a button", m.bar.speakers); await still("button")
+                /// The songs from here in a room's queue, after the one it's on, against the app's list.
+                func level(_ n: Int = 0) async -> Bool { let x = await seen(n); return x.place > 0 && x.queue.count >= x.place && x.queue[(x.place - 1)...].map(\.self) == ([p.song!] + p.ahead()).map { "\($0.id)" } }
+                if only == "leave" {
+                    let pair = m.lists.library.albums.filter { $0.tracks >= 8 && $0.tracks < 14 }
+                    await person("own=3"); m.start([rec]); await wait(900); s.move(to: s.rooms[0].id); check("it moves", await until(8) { !p.waiting }); check("Era gets the whole list", await until(8) { await level() })
+                    var x = await seen(); check("after the 3 songs that were in its queue (\(x.queue.count), \(x.mode))", x.queue.prefix(3) == ["own", "own", "own"] && x.place == 4 && x.mode == "NORMAL")
+                    m.enqueue(song: 5, next: true); check("adding a song changes it there", await until { await level() }); m.move([m.queue[4].id], to: 1); check("moving one", await until { await level() }); m.remove([m.queue[2].id, m.queue[3].id]); check("taking two out", await until { await level() })
+                    let logs = await seen().log.count; m.skip(1); _ = await until { !p.waiting }; check("skipping", await until { await level() }); m.skip(-1); _ = await until { !p.waiting }; check("going back", await until { await level() }); x = await seen(); print("  \(x.log.dropFirst(logs))")
+                    m.start([Lists.record(pair[2]), Lists.record(pair[3])]); check("another album", await until(8) { !p.waiting && p.playing }); check("and its list", await until(8) { await level() }); await wait(600)
+                    await person("goto=\(await seen().place + 2)"); let to = p.ahead()[1].id; check("choosing a song in the Sonos app shows here", await until(5) { p.song?.id == to }); check("with the list still right", await until { await level() })
+                    await person("goto=\(await seen().place - 1)"); check("and going back there", await until(5) { p.song?.id != to && p.playing }); await wait(400); check("with the list right", await until { await level() })
+                    s.press(.join, s.rooms[1].id); await wait(1500); print("SONG \(p.song!.id) NEXT \(p.ahead().prefix(4).map { "\($0.id)" }.joined(separator: " "))"); rest("end"); return NSApp.terminate(nil)
+                }
+                if only == "back" {
+                    let want = Int(ProcessInfo.processInfo.environment["TINYTUNES_AFTER"]!)!, count = Int(ProcessInfo.processInfo.environment["TINYTUNES_COUNT"]!)!
+                    func plays() async -> Int { ((try? JSONSerialization.jsonObject(with: (try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/plays")!))?.0 ?? Data())) as? [String: [String: Any]])?["MediaContainer"]?["plays"].flatMap { ($0 as? [Any])?.count } ?? -1 }
+                    if want == 0 { await wait(4000); print("PLAYS \(await plays()) \(count)"); let x = await seen(); check("nothing to pick up, and nothing of ours left (\(x.queue))", p.song == nil && p.room == nil && x.queue == ["own", "own", "own"]); rest("end"); return NSApp.terminate(nil) }
+                    check("it finds the room and the song", await until(6) { p.room?.name == "Era" && p.song?.id == want }); check("at the same second (\(Int(p.seconds)), \(Int(await seen().at)))", abs(p.seconds - (await seen().at)) < 2 && p.playing); check("with the other room", await until { s.playing.count == 2 })
+                    check("and the list", await until { await level() }); await still("back"); m.showQueue(true); await wait(900); await still("queue"); m.showQueue(false); await wait(400); print("PLAYS \(await plays()) \(count)")
+                    m.enqueue(song: 5, next: true); check("the list can change", await until { await level() }); m.skip(1); check("and skip", await until { !p.waiting && p.playing }); check("it's level", await until { await level() })
+                    if ProcessInfo.processInfo.environment["TINYTUNES_SLEEP"] != nil {
+                        let id = p.song!.id, next = p.ahead()[1].id; print("SLEEP"); check("after sleeping it follows on", await until(40) { p.song?.id == next && next != id }); check("still in the room", p.room?.name == "Era" && p.playing && s.message == nil); check("level", await until { await level() })
+                        await person("down=1"); print("SLEEP2"); await wait(2000); _ = await until(40) { p.seconds > 25 }; await wait(6000); check("a network that's slow to wake doesn't lose the room", p.room?.name == "Era" && p.playing); await person("down=0"); await wait(3000); check("or stop it", await seen().state == "PLAYING" && p.playing)
+                    }
+                    if ProcessInfo.processInfo.environment["TINYTUNES_PAUSE"] != nil { m.toggle(); await wait(800); print("quitting while paused"); rest("end"); return NSApp.terminate(nil) }
+                    s.move(to: Speakers.here); check("back on this Mac the room has only its own songs", await until(6) { let x = await seen(); return x.queue == ["own", "own", "own"] && x.state == "STOPPED" && x.mode == "SHUFFLE" }); rest("end"); return NSApp.terminate(nil)
+                }
+                if only == "long" {
+                    let many = m.lists.library.albums.filter { $0.tracks >= 10 }.prefix(24).map { Lists.record($0) }; m.start(Array(many)); await wait(700); s.move(to: s.rooms[0].id); check("it moves", await until(8) { !p.waiting }); let t = CACurrentMediaTime()
+                    await wait(300); let u = CACurrentMediaTime(); m.toggle(); check("pausing doesn't wait for the list", await until(3) { await seen().state == "PAUSED_PLAYBACK" }); print("  paused in \(Int((CACurrentMediaTime() - u) * 1000)) ms, \(await seen().queue.count) sent"); m.toggle()
+                    check("200 of \(m.queue.count) songs", await until(20) { await level() && p.ahead().count == 200 }); print("  in \(String(format: "%.1f", CACurrentMediaTime() - t)) s"); m.skip(1); check("and one more after a skip", await until(8) { await level() })
+                    await person("nofetch=1"); m.start([rec]); check("songs it can't load say so", await until(8) { s.message != nil && !p.playing }); print("  \(s.message ?? "")"); await person("nofetch=0"); m.toggle(); check("and Play tries again", await until(6) { let x = await seen(); return x.state == "PLAYING" && p.playing && !p.waiting }); rest("end"); return NSApp.terminate(nil)
+                }
                 if only == "handquit" {
                     let era = s.rooms[0].id, den = s.rooms[1].id; m.start([rec]); await wait(1200); s.move(to: era); _ = await until { !p.waiting }; s.press(.join, den); await wait(1500)
                     s.press(.part, era); await wait(Int(ProcessInfo.processInfo.environment["TINYTUNES_AFTER"] ?? "5")!); return NSApp.terminate(nil)
