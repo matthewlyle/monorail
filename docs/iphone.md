@@ -137,15 +137,17 @@ What the engine needs added or changed:
 
 **How the app is made.** The grids, tab bar and zoom use UIKit, with SwiftUI for words, buttons and glass. That's the Mac's split again, for two reasons: SwiftUI alone dropped about a quarter of frames there, and lining the zoom up on the cover is an option we only found in UIKit.
 
-## Sonos, straight after
+## Sonos
 
-It can't simply be switched on, for three reasons.
+**Built 22 December 2026.** Only checked with pretend speakers, in the simulator. Not tried yet on a real speaker from a real phone.
 
-1. **Finding speakers.** The engine asks the whole network, which on iPhone needs a permission Apple grants by request. A developer who asked for it for this same kind of search was [refused and pointed to Bonjour](https://developer.apple.com/forums/thread/838025). Bonjour needs only a line in the app's settings file, and Matt's Mac gets answers to it from the speakers at home. The app would look that way and hand the addresses to the engine.
-2. **A locked phone.** iOS pauses an app that isn't making sound itself. The speaker has the whole list, including the similar album, so it plays on. Carrying on past that needs the app open. See "Playing on without the app" in `docs/sonos.md`.
-3. **Lock Screen controls.** Apple's normal ones belong to an app playing on the phone. For a speaker, tinytunes would show a Live Activity with its own pause and skip buttons, as [Sonos's own app does](https://support.sonos.com/en/article/control-sonos-via-ios-live-activity). It lasts up to eight hours.
-
-The temporary key also has to outlast a long queue. How long it lasts isn't known.
+- **Finding speakers.** The app looks with Bonjour, on Wi-Fi only, and hands the addresses to the engine. Every speaker says its own address there. The engine asking the whole network itself would need a permission that Apple [refused another developer](https://developer.apple.com/forums/thread/838025). iPhone asks once whether tinytunes may use the home network.
+- **The button.** Once there are speakers, the AirPlay button in Room becomes a speaker. It opens the same list as on the Mac: This iPhone, then each room. The row is the volume, plus adds a room and minus takes it out. AirPlay moved to the end of This iPhone's row. While a room plays, the button is filled and the room's name is between the times.
+- **When something goes wrong,** the list opens on any screen to say what, and stays until you close it. The song is back on the iPhone, paused.
+- **Locked, or in another app.** iOS puts the app to sleep, and the speaker plays on from its own list, which has up to 200 songs. Back in the app, it finds out where the speaker is.
+- **Lock Screen.** Apple's own controls only work for sound from the phone, so while a room plays there's a card (a Live Activity) with the cover, song, room, pause and next. It's in the Dynamic Island too. A button wakes the app, which asks the speaker what it's on before doing anything.
+- **What the card can't do.** Nobody tells it when the speaker goes on to the next song while the app sleeps. Once the song's time is up it shows the album instead, until a button is pressed or the app is opened. iOS takes it away after eight hours. Its cover is small, because everything in the card has to fit in 4 KB.
+- **Not known:** whether the buttons reach the speaker from a locked phone after the app was closed completely, and how long the temporary key lasts.
 
 ## Picking up again
 
@@ -189,7 +191,7 @@ Not confirmed:
 7. **Mobile data quality, downloads and no connection.** Settings came first, with changing library and signing out. **Built 22 December 2026.** Not yet tried away from home on a real mobile connection.
 8. **Shared listening,** on both apps.
 9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version. **Built 22 December 2026.** Touch feedback can only be felt on the phone.
-10. **Sonos.**
+10. **Sonos.** **Built 22 December 2026,** checked only with pretend speakers.
 
 ## Open risks
 

@@ -12,12 +12,13 @@ let model = Model()
 
     /// iOS remembers the scene delegate an earlier build used. The first one was SwiftUI's, which opens to black and crashes on lock, so this takes its place.
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        model.opened()
         let c = NotificationCenter.default
         c.addObserver(forName: UIScene.willConnectNotification, object: nil, queue: nil) { [weak self] n in
             nonisolated(unsafe) let s = n.object
             MainActor.assumeIsolated { if let s = s as? UIWindowScene { self?.open(s) } }
         }
-        c.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { model.returned() } }
+        c.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { model.returned(); model.lock?.changed() } }
         c.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { model.resized() } }
         return true
     }

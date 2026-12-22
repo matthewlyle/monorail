@@ -110,6 +110,8 @@ let settings: UserDefaults = {
     @ObservationIgnored private var left: Left?
     @ObservationIgnored private var file: URL!
     @ObservationIgnored private var picking = false
+    /// A room was left playing and hasn't been found yet.
+    var finding: Bool { left != nil || picking }
 
     private func keep() {
         guard let r = player.room, let s = player.song else {

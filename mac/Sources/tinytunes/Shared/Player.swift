@@ -84,6 +84,8 @@ import SwiftUI
     @ObservationIgnored private var given: [Int]?
     /// The room was sent a song and hasn't been seen playing it.
     @ObservationIgnored private var fresh = false
+    /// When the room last answered.
+    @ObservationIgnored private var word = ContinuousClock.now
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var awake: (any NSObjectProtocol)?
 
@@ -622,7 +624,18 @@ import SwiftUI
         finished(l, then: 0)
     }
 
+    /// Waits for the room's own word on what it's doing, for when the app was asleep.
+    func catchUp() async {
+        guard room != nil, !cold else { return }
+        let asked = ContinuousClock.now
+        while word < asked, .now - asked < .seconds(6) { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    /// Waits until the room has been told everything.
+    func done() async { await orders?.value }
+
     private func heard(_ s: RoomState, after gap: Duration) {
+        word = .now
         var moved = false
         if let old = room, let id = s.lead, let new = heir(old, id) {
             let was = mark
@@ -690,6 +703,10 @@ import SwiftUI
         kept()
         guard let s = song else { return }
         let c = MPNowPlayingInfoCenter.default()
+        #if !os(macOS)
+        // A phone only offers these controls for its own sound.
+        if room != nil, old == nil { return c.nowPlayingInfo = nil }
+        #endif
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: s.track.title, MPMediaItemPropertyArtist: s.track.artist ?? s.album.artist,
             MPMediaItemPropertyAlbumTitle: s.album.title, MPMediaItemPropertyPlaybackDuration: Double(s.track.ms) / 1000,
