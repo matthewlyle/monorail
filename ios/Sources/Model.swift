@@ -58,12 +58,11 @@ import SwiftUI
 
     func openPlaying() { if let r = (player.song ?? queue.first)?.record { open(r, from: nil, bar: true) } }
 
-    /// Every record by an artist. Room closes first.
+    /// An artist's page, from Room. One that's already there under Room is only uncovered.
     func openArtist(_ name: String) {
-        let e = lists.by(name)
-        guard !e.isEmpty else { return }
+        guard !lists.by(name).isEmpty else { return }
         tabs?.dismiss(animated: true)
-        tabs?.push(name, e, from: nil)
+        if (tabs?.page as? ArtistPage)?.artist != name { tabs?.push(artist: name, from: nil) }
     }
 
     /// Where Room's cover goes back to.
@@ -112,6 +111,24 @@ import SwiftUI
     }
 
     // MARK: Playing
+
+    /// Plays one song, then the rest of its record.
+    func play(_ t: Track) {
+        guard let (r, i) = home(of: t) else { return }
+        begin([r], at: i)
+    }
+
+    /// One song, ready to queue.
+    func waiting(_ t: Track) -> [Queued] {
+        guard let (r, i) = home(of: t) else { return [] }
+        return waiting(r).filter { $0.index == i }
+    }
+
+    private func home(of t: Track) -> (Record, Int)? {
+        guard let a = lists.byID[t.album] else { return nil }
+        let r = Lists.record(a)
+        return songs(r).firstIndex { $0.id == t.id }.map { (r, $0) }
+    }
 
     override func follow() {
         let was = nowRecord

@@ -10,9 +10,9 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 | In the first version | Straight after | Later |
 |---|---|---|
-| The four tabs, Room, the queue, similar records, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
+| The four tabs, Room, the queue, similar records, artist pages, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
 | Downloads you pick. **Decided.** | | Widgets, Siri and Shortcuts, Spotlight, CarPlay |
-| Lock Screen, Dynamic Island, AirPods and AirPlay | | Artist logos |
+| Lock Screen, Dynamic Island, AirPods and AirPlay | | |
 | Reduce Motion, VoiceOver and larger text | | |
 
 - iPhone only, on iOS 27. **Decided.** Upright only.
@@ -33,6 +33,14 @@ The same player, made for on the go: your whole library, downloads for when ther
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
 - Swipe down to close. The cover goes back to its place in the grid.
+
+**An artist's page.** The Mac's, laid out for a phone. Matt asked for it on 22 December 2026. Tap the artist's name in Room, or one of their covers on Home.
+
+- Their picture fills the top and ends at the logo, so the words sit on black. The top of a phone is nearly square, so a photo comes before a wide picture. With neither, it's the colours of their newest album.
+- Under the logo: where they're from, their genre, how many albums you have, two lines of bio and Play. Tap the bio to read all of it.
+- Then the songs you've played most, their albums, newest first, and similar artists you have.
+- Scroll up and the logo shrinks to sit beside the back button. Pull down and the picture grows.
+- Sorting and filtering their albums comes with step 6.
 
 **Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **Decided.** The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs. With nothing playing, adding to the queue doesn't start any sound: the small player appears with the song and a Play button.
 
@@ -145,8 +153,8 @@ Not confirmed:
 2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same. **Done 22 December 2026:** both apps build from `mac/Sources/tinytunes/Shared`, and both tell Plex what's been played.
 3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and run on Matt's phone the same day: signing in, the library, playing while locked and the Lock Screen controls all work.
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets. **Built 22 December 2026,** not yet measured on the phone.
-5. **The queue and similar records.** **Built 22 December.**
-6. **Search, sort and filters.**
+5. **The queue and similar records.** **Built 22 December.** The artist's page followed the same day, to match the Mac.
+6. **Search, sort and filters,** on the tabs and on an artist's page.
 7. **Mobile data quality, downloads and no connection.**
 8. **Shared listening,** on both apps.
 9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version.

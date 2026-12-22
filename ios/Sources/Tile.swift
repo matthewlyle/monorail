@@ -141,8 +141,21 @@ final class HeadCell: UICollectionReusableView {
 }
 
 final class NameCell: UICollectionReusableView {
-    let name = label(.round(22, .bold))
-    override init(frame: CGRect) { super.init(frame: frame); name.accessibilityTraits = .header; addSubview(name) }
+    private let name = label(.round(22, .bold)), count = label(.digits(22, .bold), grey)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        name.accessibilityTraits = .header
+        for v in [name, count] { addSubview(v) }
+    }
     required init?(coder: NSCoder) { fatalError() }
-    override func layoutSubviews() { super.layoutSubviews(); name.frame = bounds }
+    func show(_ t: String, _ n: Int?) {
+        name.text = t
+        count.text = n?.formatted()
+        setNeedsLayout()
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        name.frame = CGRect(x: 0, y: 0, width: min(bounds.width, name.intrinsicContentSize.width), height: bounds.height)
+        count.frame = CGRect(x: name.frame.maxX + 7, y: 0, width: 80, height: bounds.height)
+    }
 }

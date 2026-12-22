@@ -80,9 +80,21 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     func freshen() { fillHome() }
 
     func push(_ name: String, _ e: [Entry], from: UIView?) {
-        guard let n = selectedViewController as? UINavigationController else { return }
         let p = Page(name, deep: true)
         p.show([.init(shape: .grid, entries: e)], count: e.count)
+        push(p, from: from)
+    }
+
+    func push(artist name: String, from: UIView?) {
+        let e = model.lists.by(name)
+        guard !e.isEmpty else { return }
+        let p = ArtistPage(name)
+        p.show(e)
+        push(p, from: from)
+    }
+
+    private func push(_ p: Page, from: UIView?) {
+        guard let n = selectedViewController as? UINavigationController else { return }
         if from != nil { p.preferredTransition = .zoom { [weak from] _ in from } }
         n.interactivePopGestureRecognizer?.delegate = self
         n.pushViewController(p, animated: true)

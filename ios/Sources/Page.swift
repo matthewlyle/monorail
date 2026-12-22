@@ -1,22 +1,24 @@
 import UIKit
 
-/// A tab, or everything in a collection or by an artist.
-final class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching {
+/// A tab, or everything in a collection.
+class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching, UIGestureRecognizerDelegate {
     struct Shelf {
-        enum Shape { case hero, row, grid }
+        enum Shape { case hero, row, grid, songs, faces }
         var name = ""
-        let shape: Shape, entries: [Entry]
+        let shape: Shape
+        var entries: [Entry] = [], tracks: [Track] = [], near: [Artist.Near] = [], count: Int?
+        var size: Int { shape == .songs ? tracks.count : shape == .faces ? near.count : entries.count }
         /// Whether it would look any different.
         func same(_ o: Shelf) -> Bool {
-            name == o.name && shape == o.shape && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.note == $1.note && $0.covers == $1.covers }
+            name == o.name && shape == o.shape && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.note == $1.note && $0.covers == $1.covers }
         }
     }
     let deep: Bool
     private let name: String
     private var shelves: [Shelf] = []
     private var count: Int?
-    private var list: UICollectionView!
-    private let edge = Fade([.black, UIColor(white: 0, alpha: 0)], [0.55, 1]), wait = label(.round(16), grey, lines: 0)
+    private(set) var list: UICollectionView!
+    let edge = Fade([.black, UIColor(white: 0, alpha: 0)], [0.55, 1]), wait = label(.round(16), grey, lines: 0)
     /// Covers across.
     private static var across = settings.object(forKey: "across") as? Int ?? 3
     private var across = Page.across, laid: CGFloat = 0
@@ -40,9 +42,13 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
         list.delegate = self
         list.prefetchDataSource = self
         list.register(TileCell.self, forCellWithReuseIdentifier: "tile")
+        list.register(SongTile.self, forCellWithReuseIdentifier: "song")
+        list.register(FaceCell.self, forCellWithReuseIdentifier: "face")
         list.register(HeadCell.self, forSupplementaryViewOfKind: "head", withReuseIdentifier: "head")
         list.register(NameCell.self, forSupplementaryViewOfKind: "name", withReuseIdentifier: "name")
-        list.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        pinch.delegate = self
+        list.addGestureRecognizer(pinch)
         wait.textAlignment = .center
         for v in [list!, wait, edge] { view.addSubview(v) }
         setContentScrollView(list)
@@ -68,7 +74,7 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
 
     func show(_ s: [Shelf], count n: Int? = nil) {
         loadViewIfNeeded()
-        let s = s.filter { !$0.entries.isEmpty }
+        let s = s.filter { $0.size > 0 }
         guard s.count != shelves.count || !zip(s, shelves).allSatisfy({ $0.same($1) }) else { return }
         shelves = s
         count = n
@@ -120,44 +126,75 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
     }
 
     func collectionView(_ c: UICollectionView, didSelectItemAt p: IndexPath) {
-        let e = shelves[p.section].entries[p.item]
-        switch e.go {
+        let s = shelves[p.section]
+        if s.shape == .songs { return model.play(s.tracks[p.item]) }
+        if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face); return }
+        switch s.entries[p.item].go {
         case .record(let r): model.open(r, from: self)
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
-        case .artist(let a): (tabBarController as? Tabs)?.push(a, model.lists.by(a), from: (c.cellForItem(at: p) as? TileCell)?.source)
+        case .artist(let a): (tabBarController as? Tabs)?.push(artist: a, from: (c.cellForItem(at: p) as? TileCell)?.source)
         }
     }
 
     func collectionView(_ c: UICollectionView, contextMenuConfigurationForItemsAt l: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
         guard let p = l.first else { return nil }
-        let go = shelves[p.section].entries[p.item].go
+        let s = shelves[p.section]
+        if s.shape == .songs {
+            let t = s.tracks[p.item]
+            return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
+                Model.menu { model.play(t) } add: { next in model.add(model.waiting(t), next: next, from: (self?.list.cellForItem(at: p) as? SongTile)?.cover) }
+            }
+        }
+        let go = s.shape == .faces ? Go.artist(s.near[p.item].name) : s.entries[p.item].go
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu { model.start(go) } add: { next in model.add(model.records(go).flatMap(model.waiting), next: next, from: (self?.list.cellForItem(at: p) as? TileCell)?.source) }
+            Model.menu { model.start(go) } add: { next in model.add(model.records(go).flatMap(model.waiting), next: next, from: self?.source(p)) }
         }
     }
 
     func collectionView(_ c: UICollectionView, contextMenuConfiguration m: UIContextMenuConfiguration, highlightPreviewForItemAt p: IndexPath) -> UITargetedPreview? {
-        guard let t = c.cellForItem(at: p) as? TileCell else { return nil }
         let q = UIPreviewParameters()
+        if let t = c.cellForItem(at: p) as? SongTile {
+            q.backgroundColor = UIColor(white: 0.15, alpha: 1)
+            q.visiblePath = UIBezierPath(roundedRect: t.contentView.bounds.insetBy(dx: -8, dy: 0), cornerRadius: 14)
+            return UITargetedPreview(view: t.contentView, parameters: q)
+        }
+        guard let v = source(p) else { return nil }
         q.backgroundColor = .clear
-        q.visiblePath = UIBezierPath(roundedRect: t.source.bounds, cornerRadius: coverCorner)
-        return UITargetedPreview(view: t.source, parameters: q)
+        q.visiblePath = UIBezierPath(roundedRect: v.bounds, cornerRadius: v.layer.cornerRadius > coverCorner ? v.layer.cornerRadius : coverCorner)
+        return UITargetedPreview(view: v, parameters: q)
+    }
+
+    /// The picture in a tile.
+    private func source(_ p: IndexPath) -> UIView? {
+        let c = list.cellForItem(at: p)
+        return (c as? TileCell)?.source ?? (c as? FaceCell)?.face
     }
 
     // MARK: The grid
 
     func numberOfSections(in c: UICollectionView) -> Int { shelves.count }
-    func collectionView(_ c: UICollectionView, numberOfItemsInSection s: Int) -> Int { shelves[s].entries.count }
+    func collectionView(_ c: UICollectionView, numberOfItemsInSection s: Int) -> Int { shelves[s].size }
 
     func collectionView(_ c: UICollectionView, cellForItemAt p: IndexPath) -> UICollectionViewCell {
+        let s = shelves[p.section]
+        if s.shape == .songs {
+            let t = c.dequeueReusableCell(withReuseIdentifier: "song", for: p) as! SongTile
+            t.show(s.tracks[p.item])
+            return t
+        }
+        if s.shape == .faces {
+            let t = c.dequeueReusableCell(withReuseIdentifier: "face", for: p) as! FaceCell
+            t.show(s.near[p.item])
+            return t
+        }
         let t = c.dequeueReusableCell(withReuseIdentifier: "tile", for: p) as! TileCell
-        t.show(shelves[p.section].entries[p.item])
+        t.show(s.entries[p.item])
         return t
     }
 
     func collectionView(_ c: UICollectionView, viewForSupplementaryElementOfKind k: String, at p: IndexPath) -> UICollectionReusableView {
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
-        if let n = v as? NameCell { n.name.text = shelves[p.section].name }
+        if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count) }
         if let h = v as? HeadCell {
             h.show(name, count, deep: deep)
             h.away = titleAway
@@ -173,9 +210,21 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
         }
     }
 
+    /// What's above everything else, and how tall it is.
+    var lead: (kind: String, height: CGFloat) { ("head", 52) }
+
+    /// What's above has another height now. The page doesn't scroll to make up for it.
+    func relay() {
+        let y = list.contentOffset.y
+        list.setCollectionViewLayout(layout(), animated: false)
+        list.layoutIfNeeded()
+        let low = -list.adjustedContentInset.top
+        list.contentOffset.y = min(max(y, low), max(low, list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom))
+    }
+
     private func layout() -> UICollectionViewLayout {
-        let n = across, config = UICollectionViewCompositionalLayoutConfiguration()
-        config.boundarySupplementaryItems = [NSCollectionLayoutBoundarySupplementaryItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(52)), elementKind: "head", alignment: .top)]
+        let n = across, lead = lead, config = UICollectionViewCompositionalLayoutConfiguration()
+        config.boundarySupplementaryItems = [NSCollectionLayoutBoundarySupplementaryItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(lead.height)), elementKind: lead.kind, alignment: .top)]
         config.boundarySupplementaryItems[0].contentInsets = .init(top: 0, leading: 20, bottom: 0, trailing: 20)
         return UICollectionViewCompositionalLayout(sectionProvider: { [weak self] i, env in
             guard let self, shelves.indices.contains(i) else { return nil }
@@ -188,6 +237,12 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
             case .row:
                 s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(124), 170), subitems: [.init(layoutSize: size(.absolute(124), 170))]))
                 s.interGroupSpacing = 14
+                s.orthogonalScrollingBehavior = .continuous
+            case .songs:
+                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), 58), subitems: [.init(layoutSize: size(.fractionalWidth(1), 58))]))
+            case .faces:
+                s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(FaceCell.side), 134), subitems: [.init(layoutSize: size(.absolute(FaceCell.side), 134))]))
+                s.interGroupSpacing = 16
                 s.orthogonalScrollingBehavior = .continuous
             case .grid:
                 let gap: CGFloat = n == 4 ? 10 : 14, side = ((w - 40 - gap * CGFloat(n - 1)) / CGFloat(n)).rounded(.down), h = side + (side < 90 ? 0 : 42)
@@ -205,12 +260,19 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
         }, configuration: config)
     }
 
+    /// Two fingers moving at a slant start a scroll first, and the pinch takes over from it.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { o == list.panGestureRecognizer }
+
     /// Two, three or four across. The cover under your fingers stays put.
     @objc private func pinched(_ g: UIPinchGestureRecognizer) {
-        guard g.state == .changed, shelves.first?.shape == .grid, g.scale > 1.28 || g.scale < 0.78 else { return }
+        if g.state == .began {
+            list.panGestureRecognizer.isEnabled = false
+            list.panGestureRecognizer.isEnabled = true
+        }
+        guard g.state == .changed, g.scale > 1.28 || g.scale < 0.78 else { return }
         let n = min(max(across + (g.scale > 1 ? -1 : 1), 2), 4)
         g.scale = 1
-        guard n != across, let p = list.indexPathForItem(at: g.location(in: list)) ?? list.indexPathsForVisibleItems.sorted()[safe: 0], let was = list.layoutAttributesForItem(at: p) else { return }
+        guard n != across, let p = ([list.indexPathForItem(at: g.location(in: list))].compactMap { $0 } + list.indexPathsForVisibleItems.sorted()).first(where: { shelves[$0.section].shape == .grid }), let was = list.layoutAttributesForItem(at: p) else { return }
         across = n
         Self.across = n
         settings.set(n, forKey: "across")
