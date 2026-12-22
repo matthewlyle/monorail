@@ -11,6 +11,8 @@ struct Controls: View {
 
     /// Where your finger is on the time bar.
     @State private var drag: Double?
+    @State private var back = 0
+    @State private var ahead = 0
 
     var body: some View {
         let p = model.player, open = state.queue, here = state.here || (open && p.song != nil), c = open ? .plain : state.face.map { model.colours($0) } ?? .plain
@@ -49,7 +51,7 @@ struct Controls: View {
                 Rectangle().fill(c.ink.opacity(0.24))
                 Rectangle().fill(c.ink).frame(width: long > 0 ? w * at / long : 0)
             }
-            .frame(height: drag == nil ? 4 : 14).clipShape(.capsule).frame(height: 26).contentShape(.rect)
+            .frame(height: drag == nil ? 6 : 14).clipShape(.capsule).frame(height: 26).contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                 if on { if drag == nil { Touch.step() }; drag = long * min(max(v.location.x / w, 0), 1) }
             }.onEnded { _ in
@@ -101,19 +103,18 @@ struct Controls: View {
             }
             // Previous and Next come out of the Play button once the record plays.
             Group {
-                key("backward.fill", "Previous", 24) { Touch.tap(); model.skip(-1) }.offset(x: here ? -74 : 0)
-                key("forward.fill", "Next", 24) { Touch.tap(); model.skip(1) }.offset(x: here ? 74 : 0)
+                key("backward.fill", "Previous", 30, back) { back += 1; Touch.tap(); model.skip(-1) }.offset(x: here ? -82 : 0)
+                key("forward.fill", "Next", 30, ahead) { ahead += 1; Touch.tap(); model.skip(1) }.offset(x: here ? 82 : 0)
             }
             .scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
-            key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 30) { Touch.tap(); here ? model.toggle() : model.begin([state.record], at: state.pick, from: state.from) }
+            key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 44) { Touch.tap(); here ? model.toggle() : model.begin([state.record], at: state.pick, from: state.from) }
                 .opacity(here || model.can(state.record) ? 1 : 0.4).disabled(!here && !model.can(state.record))
-                .background { Circle().fill(c.ink.opacity(0.16)).scaleEffect(here ? 0.6 : 1).opacity(here ? 0 : 1) }
         }
         .frame(height: 60).buttonStyle(Press())
     }
 
-    private func key(_ icon: String, _ name: String, _ size: CGFloat, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { Image(systemName: icon).font(.system(size: size)).contentTransition(.symbolEffect(.replace)).frame(width: 60, height: 60).contentShape(.rect) }.accessibilityLabel(name)
+    private func key(_ icon: String, _ name: String, _ size: CGFloat, _ bounce: Int = 0, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: icon).font(.system(size: size)).contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.down, options: .speed(1.4), value: model.calm ? 0 : bounce).frame(width: 66, height: 60).contentShape(.rect) }.accessibilityLabel(name)
     }
 }
 

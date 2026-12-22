@@ -38,6 +38,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - Scroll up and the cover shrinks into the top corner, and the title goes with it.
 - The song, its times and the controls stay at the bottom, under your thumb.
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
+- The controls are plain, large symbols with no circle behind them, like Apple Music and the Mac. Previous and Next come out of Play when the music starts, and bounce when pressed. The time bar thickens while you drag it, and the song moves when you let go. **Decided** 22 December 2026.
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
 - The cover glows in its own colours. Black parts give no light, and on a pale background the glow is weaker.
 - Swipe down to close, or tap the back button at the top left. It stays there when you scroll, with the small cover beside it. The cover goes back to its place in the grid. **Decided** 22 December 2026, in place of a down arrow at the top right.
