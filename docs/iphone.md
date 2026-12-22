@@ -22,7 +22,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **The bar.** Apple's own tab bar, in glass, with the four tabs and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there.
 
-**Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit two across to start with, and pinching changes that. Tapping the tab you're on goes to its top. Sort and filter are round buttons at the top.
+**Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top. Sort and filter are round buttons at the top.
 
 **Room.** One record in its cover's colours. **Decided.**
 
@@ -33,7 +33,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
 - Swipe down to close. The cover goes back to its place in the grid.
 
-**Queue.** The button is at the bottom right of Room. The black shape grows up from it until it fills the screen above the controls, which stay. Swipe down and it shrinks back into the button. **Decided.** The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs.
+**Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **To review**, with the mockup. The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs.
 
 **Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room.
 
@@ -52,14 +52,17 @@ The rule stays: things turn into other things. The springs in `app.md` carry ove
 | The search button opening into search | Apple |
 | The room's colours changing with the record | Us, as on the Mac |
 | The cover shrinking into the corner as the songs come up | Us, tied to your scrolling |
-| The queue growing from its button | Us |
+| The queue growing from its button, and the cover flying to the playing song | Us |
+| Colour filling a cover as it downloads | Us |
+| Covers finding new places when you sort, filter or pinch | Us, as on the Mac |
+| Colour leaving the covers that can't play when the connection goes, and coming back | Us |
 | Letters travelling between page titles | Us, moved over from the Mac. Try it in a mockup first: titles may be too short-lived on a phone to be worth it. |
 
 A light tap you can feel marks adding to the queue, picking up a song to move it, and a swipe reaching the next record. With Reduce Motion on, movement becomes a short fade.
 
 ## Downloads
 
-- A round arrow button in Room downloads the record or playlist. It fills as it goes and ends as a tick. Tap the tick to remove the download.
+- A round arrow button in Room downloads the record or playlist. The cover goes grey, then its colour rises from the bottom as the songs arrive, and each song lights up in the list. When it's done, the ring becomes a tick and a ring of light crosses the room. **To review.** Tap the tick to remove the download.
 - Original files. **Decided.** They're exact copies from the server.
 - Downloading carries on in the background. If the address changes on the way, such as when you leave home, it starts again at the new one.
 - A playlist that changes in Plex gets its new songs the next time the app is open on Wi-Fi.
