@@ -567,6 +567,8 @@ final class Bench: NSObject {
                 await click(p.look.words.place.margin + 18, 66); check("the back button leaves", !v.pages.isDeep)
                 p = await visit("LUCKI", "photo"); check("only a photo: it sits at the right, with the name in letters", p.look.kind == .side && !p.look.logo); m.back(); await wait(500)
                 p = await visit("Lil Wayne", "bare"); check("nothing at all: the newest cover's colours", p.look.kind == .wash && !p.look.logo && p.look.words.lines == 0); m.back(); await wait(500)
+                for (x, y) in [(756, 804), (900, 700), (1000, 740), (1100, 740)] { w.setContentSize(NSSize(width: x, height: y)); await wait(400); p = await visit("Charli xcx", "size-\(x)"); let l = p.look.words.place; check("\(x) wide: the words start under the picture, and Play is above the bar", l.from + l.mark.height + 18 >= l.hero && l.from + l.mark.height + 18 + 24 + l.bio + 64 < CGFloat(y) - 90); m.back(); await wait(400) }
+                w.setContentSize(NSSize(width: 756, height: 804)); await wait(400); for n in ["Mogwai", "LUCKI", "Lil Wayne"] { _ = await visit(n, "small-\(n.prefix(3))"); m.back(); await wait(400) }
                 w.setContentSize(NSSize(width: 720, height: 560)); await wait(500); p = await visit("Charli xcx", "narrow"); p.scroll(to: 380); await wait(200); await still("narrow-scrolled"); m.back(); await wait(500); p = await visit("LUCKI", "narrow-photo"); m.back(); await wait(500)
                 rest("end"); return NSApp.terminate(nil)
             }

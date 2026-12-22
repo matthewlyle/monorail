@@ -10,17 +10,19 @@ struct ArtistPlace {
 
     init(_ size: CGSize, logo: CGSize?, name: CGSize, lines: Int, open: Bool, songs: Int) {
         margin = (size.width * 0.05).rounded()
-        hero = min(620, max(420, size.height * 0.76)).rounded()
+        // As tall as it can be with Play still above the bar.
+        hero = max(230, min(size.width * 0.5, size.height - 330, 700)).rounded()
         let room = size.width - 2 * margin
         if let l = logo, l.height > 0 {
             // Every logo gets the same area, so a wide one and a tall one look the same size.
             let a = l.width / l.height, w = min((34_000 * a).squareRoot(), room, 430, 132 * a)
             mark = CGSize(width: w, height: w / a)
         } else {
-            let k = min(1, room / max(1, name.width))
-            mark = CGSize(width: name.width * k, height: name.height * k)
+            let fit = min(1, room / max(1, name.width))
+            mark = CGSize(width: name.width * fit, height: name.height * fit)
         }
-        from = max(96, size.height * 0.64 - (lines > 0 ? 168 : 110) - mark.height).rounded()
+        // The logo sits across the picture's bottom edge, and everything under it is on black.
+        from = max(96, hero - mark.height * 0.6).rounded()
         columns = max(1, min(3, Int((room + 24) / 274)))
         bio = lines == 0 ? 0 : 10 + Self.line * CGFloat(open ? lines : min(2, lines))
         let rows = CGFloat((songs + columns - 1) / columns)
@@ -56,7 +58,7 @@ final class ArtistPage: Page {
     let name: String
     let shelf: Shelf
     private let words = ArtistWords(), stage = Clear(), above = Clear(), pic = CALayer(), scene = CALayer(), mark = CALayer(), lettering: CATextLayer
-    private let fades = [CAGradientLayer(), CAGradientLayer(), CAGradientLayer()]
+    private let fades = [CAGradientLayer(), CAGradientLayer()]
     private var foot: NSHostingView<AnyView>!, back: NSHostingView<AnyView>!
     private var backdrop: Backdrop?, all: [Entry] = [], hadMenu = false, logo: CGImage?, nameSize = CGSize.zero, settled = false, task: Task<Void, Never>?
     override var shelves: [Shelf] { [shelf] }
@@ -91,12 +93,8 @@ final class ArtistPage: Page {
         // The page is black, so darkening the picture is the same as fading it out.
         func black(_ l: [CGFloat]) -> [CGColor] { l.map { CGColor(gray: 0, alpha: $0) } }
         fades[0].colors = black([0, 0, 0.2, 0.6, 0.87, 1])
-        fades[0].locations = [0, 0.38, 0.55, 0.74, 0.9, 1]
-        fades[1].colors = black([0.66, 0.34, 0])
-        fades[1].locations = [0, 0.34, 0.62]
-        fades[1].startPoint = CGPoint(x: 0, y: 0.5)
-        fades[1].endPoint = CGPoint(x: 1, y: 0.5)
-        fades[2].colors = black([0.4, 0])
+        fades[0].locations = [0, 0.42, 0.62, 0.78, 0.9, 1]
+        fades[1].colors = black([0.4, 0])
 
         paper.addSubview(shelf, positioned: .below, relativeTo: head)
         head.rootView = AnyView(ArtistLead(words: words).environment(model))
@@ -264,8 +262,8 @@ final class ArtistPage: Page {
         back.frame = CGRect(x: place.margin, y: ArtistPlace.mid - 18, width: 36, height: 36)
         quietly {
             scene.bounds = stage.bounds
-            for f in fades.prefix(2) { f.frame = scene.bounds }
-            fades[2].frame = CGRect(x: 0, y: 0, width: bounds.width, height: 90)
+            fades[0].frame = scene.bounds
+            fades[1].frame = CGRect(x: 0, y: 0, width: bounds.width, height: 90)
             scenery()
             mark.bounds = CGRect(origin: .zero, size: place.mark)
             let k = place.mark.width / max(1, nameSize.width)

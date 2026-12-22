@@ -73,6 +73,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 ## An artist's page
 
 - At the top, their picture and logo. Without a wide picture, their square photo sits at the right and melts into black. With neither, the newest album's colours. Without a logo, their name in letters.
+- The picture ends at the logo, so the words under it always sit on black. It is at most half as tall as the window is wide, and leaves Play above the tab bar. **Decided.**
 - Under it: where they're from, one genre and how many albums you have. Then two lines of their bio, at most 500 points wide. Click it to read all of it.
 - "Your most played" shows up to six songs, once you've played at least three. Click one to play it.
 - Albums are a grid, newest first each time you open the page. From four albums up, they have the same filter and sort buttons as the Albums tab. What you choose here doesn't change that tab, and Play plays only what's shown.
