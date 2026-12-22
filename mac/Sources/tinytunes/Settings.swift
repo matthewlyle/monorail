@@ -15,7 +15,8 @@ final class SettingsWindow: NSWindow {
         model.flight?.end()
         if let open { return open.makeKeyAndOrderFront(nil) }
         model.list()
-        let w = SettingsWindow(contentViewController: NSHostingController(rootView: SettingsPage().environment(model)))
+        let keys = Keys(), w = SettingsWindow(contentViewController: NSHostingController(rootView: SettingsPage().environment(model).environment(keys)))
+        w.keys = keys
         w.model = model
         w.styleMask = [.titled, .closable, .fullSizeContentView]
         w.title = "Settings"
@@ -35,15 +36,23 @@ final class SettingsWindow: NSWindow {
 
     /// The main window, while this one is finding its size.
     private var over: CGRect?
-    private var fresh = true
+    private(set) var keys = Keys()
 
-    /// Nothing is chosen until you press Tab.
-    override func becomeKey() {
-        super.becomeKey()
-        guard fresh else { return }
-        fresh = false
-        makeFirstResponder(nil)
-        DispatchQueue.main.async { [weak self] in _ = self?.makeFirstResponder(nil) }
+    /// The arrows and Tab go through the list, and Return chooses.
+    override func sendEvent(_ e: NSEvent) {
+        guard e.type == .keyDown, e.modifierFlags.isDisjoint(with: [.command, .control, .option]) else {
+            if e.type == .leftMouseDown { keys.at = nil }
+            return super.sendEvent(e)
+        }
+        guard model.flight == nil else { model.flight?.end(); return }
+        switch e.keyCode {
+        case 125, 124: keys.move(1, model)
+        case 126, 123: keys.move(-1, model)
+        case 48: keys.move(e.modifierFlags.contains(.shift) ? -1 : 1, model)
+        case 36, 76, 49: if !e.isARepeat { keys.press(model) }
+        case 53: if keys.asking { keys.asking = false; keys.at = .out } else { close() }
+        default: break
+        }
     }
 
     /// It opens over the middle of the main window. After that its top stays where it is.
@@ -55,7 +64,6 @@ final class SettingsWindow: NSWindow {
         super.setFrame(r, display: display)
     }
 
-    override func cancelOperation(_ sender: Any?) { close() }
     override func close() {
         super.close()
         guard Self.open === self else { return }
@@ -65,13 +73,46 @@ final class SettingsWindow: NSWindow {
     }
 }
 
+/// What the keyboard is on.
+@Observable final class Keys {
+    enum Spot: Hashable { case library(Shelfmark), cancel, out }
+    /// Nothing, until a key is pressed.
+    var at: Spot?
+    var asking = false
+
+    func move(_ by: Int, _ model: Model) {
+        let all = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } } + (asking ? [.cancel, .out] : [.out])
+        guard let i = (at ?? model.shelfmark.map { .library($0) }).flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
+        at = all[min(max(0, i + by), all.count - 1)]
+    }
+
+    func press(_ model: Model) {
+        switch at {
+        case .library(let m): model.change(to: m)
+        case .cancel: (asking, at) = (false, .out)
+        case .out:
+            let was = asking
+            signOut(model)
+            // Pressing Return twice doesn't sign you out.
+            if !was { at = .cancel }
+        case nil: break
+        }
+    }
+
+    func signOut(_ model: Model) {
+        guard asking else { return asking = true }
+        SettingsWindow.open?.close()
+        model.signOut()
+    }
+}
+
 private struct SettingsPage: View {
     @Environment(Model.self) private var model
-    @State private var asking = false
+    @Environment(Keys.self) private var keys
     @State private var tall: CGFloat = 200
 
     var body: some View {
-        let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
+        let l = model.listing, asking = keys.asking, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
         ScrollViewReader { reader in ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if l.servers.isEmpty {
@@ -93,14 +134,10 @@ private struct SettingsPage: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if asking { Button("Cancel") { asking = false }.buttonStyle(PillLook(on: false)) }
-                    Button("Sign out") {
-                        guard asking else { return asking = true }
-                        SettingsWindow.open?.close()
-                        model.signOut()
-                    }
-                    .buttonStyle(PillLook(on: asking))
+                    if asking { Button("Cancel") { keys.asking = false }.buttonStyle(PillLook(on: false)).overlay { Ring(on: keys.at == .cancel, in: .capsule) } }
+                    Button("Sign out") { keys.signOut(model) }.buttonStyle(PillLook(on: asking)).overlay { Ring(on: keys.at == .out, in: .capsule) }
                 }
+                .id("out")
                 .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 54).background(Color(white: 0.11), in: .rect(cornerRadius: 12))
             }
             .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 22)
@@ -110,6 +147,10 @@ private struct SettingsPage: View {
         // Rows go under the window's title, not through it.
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.02)], startPoint: .top, endPoint: .bottom) }
         // The library in use may be far down the list.
+        .onChange(of: keys.at) { _, at in
+            guard let at else { return }
+            withAnimation(model.calm ? nil : .snappy(duration: 0.2)) { if case .library(let m) = at { reader.scrollTo(m) } else { reader.scrollTo("out") } }
+        }
         .onChange(of: tall) { if model.heading == nil, let m = model.shelfmark { reader.scrollTo(m) } }
         .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(.snappy(duration: 0.4)) { reader.scrollTo(m) } } }
         }
@@ -119,9 +160,16 @@ private struct SettingsPage: View {
             await model.piles.grow(m, albums: n)
         }
         .frame(width: 440, height: min(tall, 660))
-        .foregroundStyle(.white).background(.black).preferredColorScheme(.dark)
+        .foregroundStyle(.white).background(.black).preferredColorScheme(.dark).focusEffectDisabled()
         .animation(model.calm ? nil : .snappy(duration: 0.25), value: asking)
     }
+}
+
+/// Where the keyboard is.
+private struct Ring<S: InsettableShape>: View {
+    let on: Bool, shape: S
+    init(on: Bool, in shape: S) { (self.on, self.shape) = (on, shape) }
+    var body: some View { shape.inset(by: -3).strokeBorder(.white, lineWidth: 2).opacity(on ? 1 : 0).allowsHitTesting(false) }
 }
 
 private let muted = Color(white: 0.67), quietFont = Font.system(size: 14, design: .rounded)
@@ -141,6 +189,7 @@ private struct GroupName: View {
 
 private struct ServerGroup: View {
     @Environment(Model.self) private var model
+    @Environment(Keys.self) private var keys
     let server: Listing.Server
 
     var body: some View {
@@ -175,7 +224,12 @@ private struct ServerGroup: View {
             }
             .padding(.leading, big ? 32 : 13).padding(.trailing, 14).frame(maxWidth: .infinity, minHeight: big ? 176 : 66).contentShape(.rect)
         }
-        .buttonStyle(RowLook(top: first ? 14 : 0, bottom: last ? 14 : 0)).disabled(!server.reached).opacity(server.reached ? 1 : 0.45)
+        .buttonStyle(RowLook(top: first ? 14 : 0, bottom: last ? 14 : 0))
+        .overlay {
+            let t: CGFloat = first ? 14 : 0, b: CGFloat = last ? 14 : 0
+            if keys.at == .library(mark) { UnevenRoundedRectangle(topLeadingRadius: max(t, 5), bottomLeadingRadius: max(b, 5), bottomTrailingRadius: max(b, 5), topTrailingRadius: max(t, 5)).strokeBorder(.white, lineWidth: 2).allowsHitTesting(false) }
+        }
+        .disabled(!server.reached).opacity(server.reached ? 1 : 0.45)
         .zIndex(big ? 1 : 0).id(mark)
         .animation(model.calm ? nil : .spring(duration: 0.45 * slow, bounce: 0.22), value: big)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(l.title), \(coming ? "getting " : "")\(count)")

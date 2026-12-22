@@ -263,6 +263,7 @@ A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 Decem
 - From one artist to a similar one, the round photo opens out into the picture at the top, and stands in there until the real picture has loaded. Going back closes it into its circle again.
 - An artist's page opened from anywhere else starts with the colours of their newest album, never with black.
 - On 22 December 2026 every change of page was filmed against a slow stand-in server. `TINYTUNES_PART=film` does it again.
+- In Settings, the arrows and Tab move a white ring through the libraries and Sign out. Return or Space chooses, and Escape closes. Signing out asks first, with the ring on Cancel.
 - While Settings is open, the main window goes soft and dark behind it. A click or a key there closes Settings. With Reduce Transparency on, it only goes dark.
 
 ## When the server can't be reached
