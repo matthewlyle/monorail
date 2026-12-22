@@ -69,9 +69,9 @@ let settings: UserDefaults = {
         }
         shelfmark = account?.library.map { Shelfmark(server: $0.id, section: $0.section) }
         player.changed = { [weak self] in self?.follow() }
-        player.next = { [weak self] in self?.advance(0) }
+        player.next = { [weak self] in self?.advance() }
         player.previous = { [weak self] in self?.previous() }
-        player.upcoming = { [weak self] in self.flatMap { ($0.queue.first ?? $0.after.first)?.track } }
+        player.upcoming = { [weak self] in self.flatMap { s in (s.queue.first { s.canPlay($0.track) } ?? s.after.first { s.canPlay($0.track) })?.track } }
         player.heard = { [weak self, engine] t in self?.justPlayed.insert(t.album); Task { let _: Done? = try? await engine.call("heard", ["album": t.album, "track": t.id]) } }
         player.counted = { [engine] t in Task { let _: Done? = try? await engine.call("played", ["track": t.id, "ms": t.ms]) } }
         player.ahead = { [weak self] in self.map { Array(($0.queue + $0.after).prefix(200)) } ?? [] }
@@ -278,6 +278,12 @@ let settings: UserDefaults = {
     func signedIn() {}
     /// The library is new or different.
     func filled() {}
+    /// The server is at another address, or wants another key.
+    func relocated() {}
+    /// Without a connection, only some songs can.
+    func canPlay(_ t: Track) -> Bool { true }
+    /// The only albums something similar may come from, or nil for all of them.
+    var within: [String]? { nil }
     func recoloured() {}
     /// The list of songs is different. `arriving` are new in it, and `turning` means they take the place of others.
     func queueChanged(arriving: Set<Int> = [], turning: Bool = false) {}
@@ -324,6 +330,7 @@ let settings: UserDefaults = {
         guard s.url != old.url || s.token != old.token || s.others != old.others else { return }
         account?.library = s
         remember()
+        relocated()
         if s.url != old.url { player.moved() }
     }
 
@@ -438,8 +445,8 @@ let settings: UserDefaults = {
 
     /// Plays a song, then the rest of what it's in. Songs you added yourself stay, after those.
     func begin(_ l: [Record], at i: Int) {
-        let all = l.flatMap(waiting), at = min(i, max(0, all.count - 1))
-        guard all.indices.contains(at) else { return }
+        let all = l.flatMap(waiting), from = min(i, max(0, all.count - 1))
+        guard let at = all.indices.dropFirst(from).first(where: { canPlay(all[$0].track) }) else { return }
         leave(for: all[at])
         queue = Array(all[(at + 1)...]) + queue.filter(\.mine)
         withAnimation(.snappy46) { player.play(all[at]) }
@@ -510,6 +517,7 @@ let settings: UserDefaults = {
         let l = line
         guard l.indices.contains(i) else { return }
         if l[i] == player.song { return toggle() }
+        guard canPlay(l[i].track) else { return }
         let back = i < played.count
         guard let s = back ? rewind(i) : advance(i - played.count - (player.song == nil ? 0 : 1)) else { return }
         withAnimation(.snappy46) { player.play(s, forward: !back) }
@@ -532,21 +540,22 @@ let settings: UserDefaults = {
 
     /// What Previous plays: the song before on the same record, or else the last one played.
     private func previous() -> Queued? {
-        if let s = player.song, !s.mine, s.index > 0, played.last?.record != s.record, let q = waiting(s.record).last(where: { $0.index < s.index }) {
+        if let s = player.song, !s.mine, s.index > 0, played.last?.record != s.record, let q = waiting(s.record).last(where: { $0.index < s.index && canPlay($0.track) }) {
             queue.insert(s, at: 0)
             return q
         }
-        return rewind(played.count - 1)
+        return rewind(played.lastIndex { canPlay($0.track) } ?? -1)
     }
 
-    private func advance(_ i: Int) -> Queued? {
+    /// What Next plays, or the one at `i` after what's playing.
+    private func advance(_ i: Int? = nil) -> Queued? {
         // Skipping again before the server has answered still gets something, from what's saved.
         if similar, queue.isEmpty, after.isEmpty, let s = lastAlbum {
             looking?.cancel()
-            follow(with: (try? engine.now("similar", ["album": s, "not": taken, "ask": false])) ?? nil)
+            follow(with: (try? engine.now("similar", wish(s, ask: false))) ?? nil)
         }
         let l = queue + after
-        guard l.indices.contains(i) else { leave(); return nil }
+        guard let i = i ?? l.firstIndex(where: { canPlay($0.track) }), l.indices.contains(i) else { leave(); return nil }
         leaving(l[i].id)
         leave()
         if i < queue.count { queue.removeFirst(i + 1) } else {
@@ -562,6 +571,20 @@ let settings: UserDefaults = {
 
     private var taken: [String] { Array(Set((played + queue + (player.song.map { [$0] } ?? [])).map(\.album.id)).union(passed)) }
 
+    private func wish(_ s: String, ask: Bool) -> [String: any Sendable] {
+        var w: [String: any Sendable] = ["album": s, "not": taken, "ask": ask && within == nil]
+        if let within { w["only"] = within }
+        return w
+    }
+
+    /// What follows can't be played any more, so something else does.
+    func rethink() {
+        guard after.contains(where: { !canPlay($0.track) }) || after.isEmpty else { return player.prepare() }
+        seed = nil
+        lookAhead()
+        player.prepare()
+    }
+
     /// Finds what follows as soon as the end of the queue changes, long before it's needed.
     func lookAhead() {
         let s = similar ? lastAlbum : nil
@@ -570,7 +593,7 @@ let settings: UserDefaults = {
         looking?.cancel()
         guard let s else { after = []; return }
         looking = Task {
-            let id: String? = try? await engine.call("similar", ["album": s, "not": taken, "ask": true]) as String?
+            let id: String? = try? await engine.call("similar", wish(s, ask: true)) as String?
             guard !Task.isCancelled else { return }
             let turn = turning
             // The new cover is there before the old one turns over, unless it's slow to come.
@@ -617,6 +640,7 @@ let settings: UserDefaults = {
     /// With nothing playing, Play starts the queue, or goes back to the last song.
     func toggle() {
         if player.song != nil { return withAnimation(.snappy46) { player.toggle() } }
-        jump(queue.isEmpty && after.isEmpty ? played.count - 1 : played.count)
+        let l = line
+        jump(l.indices.dropFirst(played.count).first { canPlay(l[$0].track) } ?? played.count - 1)
     }
 }

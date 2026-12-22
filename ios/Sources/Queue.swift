@@ -237,6 +237,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             }
             rows[id]!.alpha = l.part == .now || held ? 1 : under(y + l.height)
             rows[id]!.say(l.part == .now ? "Now playing" : l.part == .played ? "Played" : l.part == .after ? "Similar" : "Up next", l.part == .now ? "" : times[id] ?? "")
+            rows[id]!.title.alpha = l.part == .now || model.canPlay(l.song.track) ? 1 : 0.45
             rows[id]!.bars.moving = l.part == .now && model.player.playing
         }
         for r in runs {

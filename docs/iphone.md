@@ -60,7 +60,8 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 - It lists every server with music and its libraries. Choosing another gets it ready while the old one stays, then the music stops and the sheet fades into the new Home.
 - Signing out asks once, then goes back to the first screen.
-- Mobile data quality, downloading on mobile data and how much space downloads use join it with step 7.
+- It has switches for smaller songs and for downloading on mobile data, and shows how much space downloads use, with "Remove all".
+- Signing out removes every download. Changing library keeps them.
 - Downloads belong to one library, because servers reuse the same album numbers.
 
 ## Movements
@@ -75,7 +76,7 @@ The rule stays: things turn into other things. The springs in `app.md` carry ove
 | The room's colours changing with the record | Us, as on the Mac |
 | The cover shrinking into the corner as the songs come up | Us, tied to your scrolling |
 | The queue growing from its button, and the cover flying to the playing song | Us |
-| Colour filling a cover as it downloads | Us |
+| The download button filling, then shrinking to a tick | Us |
 | Covers finding new places when you sort, filter or pinch | Us, as on the Mac |
 | Colour leaving the covers that can't play when the connection goes, and coming back | Us |
 | Page titles when you change tab | The letters both names share travel, and the count rolls, as on the Mac |
@@ -84,7 +85,11 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 
 ## Downloads
 
-- A round arrow button in Room downloads the record or playlist. The cover goes grey, then its colour rises from the bottom as the songs arrive, and each song lights up in the list. When it's done, the ring becomes a tick and a ring of light crosses the room. **Decided.** Tap the tick to remove the download.
+- A "Download" button on the artist's line in Room downloads the album or playlist. It fills from left to right and counts "6 of 14", says "Downloaded", then shrinks to a tick. **Decided 22 December 2026,** from `mockups/iphone/download.html`. It replaces the round arrow and the cover that went grey.
+- Each song's number is a small spinner while it downloads, and its row lights up when it lands. At the end a ring of light spreads from the button and a shine crosses the cover, which keeps its colour throughout.
+- Scrolled up, the button is a small circle beside the close arrow.
+- Tapping it while it downloads offers "Stop Downloading", and tapping the tick offers "Remove Download". Holding a cover offers the same.
+- With nothing it may use, it says "Waiting for Wi-Fi". When a song can't be fetched, it says "Try again".
 - Original files. **Decided.** They're exact copies from the server.
 - Downloading carries on in the background. If the address changes on the way, such as when you leave home, it starts again at the new one.
 - A playlist that changes in Plex gets its new songs the next time the app is open on Wi-Fi.
@@ -170,7 +175,7 @@ Not confirmed:
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets. **Built 22 December 2026,** not yet measured on the phone.
 5. **The queue and similar records.** **Built 22 December.** The artist's page followed the same day, to match the Mac.
 6. **Search, sort and filters,** on the tabs and on an artist's page. **Built 22 December 2026.**
-7. **Mobile data quality, downloads and no connection.** Settings came first, with changing library and signing out.
+7. **Mobile data quality, downloads and no connection.** Settings came first, with changing library and signing out. **Built 22 December 2026.** Not yet tried away from home on a real mobile connection.
 8. **Shared listening,** on both apps.
 9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version.
 10. **Sonos.**

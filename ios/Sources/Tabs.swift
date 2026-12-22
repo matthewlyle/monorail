@@ -8,6 +8,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     /// A picture of the page you're leaving, for the next one to fade in over.
     private var pageWas: UIView?
     private let notice = label(.round(13, .semibold), grey)
+    private var said = false
 
     init(model: Model) {
         pages = Tab.allCases.map { t in
@@ -42,6 +43,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         view.backgroundColor = .black
         notice.textAlignment = .center
         notice.isUserInteractionEnabled = false
+        notice.alpha = 0
         view.addSubview(notice)
         view.layer.addSublayer(flight.layer)
         flight.layer.zPosition = 10
@@ -52,15 +54,36 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        notice.frame = CGRect(x: 0, y: view.safeAreaInsets.top - 14, width: view.bounds.width, height: 17)
+        notice.bounds.size = CGSize(width: view.bounds.width, height: 17)
+        notice.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top - 5.5)
     }
+
+    /// Lights up why something can't be opened.
+    func point() {
+        UIView.transition(with: notice, duration: 0.1, options: .transitionCrossDissolve) { self.notice.textColor = .white } completion: { _ in
+            UIView.transition(with: self.notice, duration: 0.6, options: .transitionCrossDissolve) { self.notice.textColor = grey }
+        }
+        if !model.calm { notice.layer.spring("transform.scale", 1.25, 1, time: 0.6, bounce: 0.3) }
+    }
+
+    /// Something was downloaded or removed, which a filter may care about.
+    func kept() { pages[1].fill() }
 
     override func updateProperties() {
         super.updateProperties()
         // With no library at all, the page itself says so.
-        let t = model.lists.library.albums.isEmpty ? nil : model.trouble
-        if let t { notice.text = t }
-        UIView.animate(withDuration: 0.25) { [notice] in notice.alpha = t == nil ? 0 : 1 }
+        let off = model.offline, t = off ? "Offline" : model.lists.library.albums.isEmpty ? nil : model.trouble
+        if let t {
+            let s = NSMutableAttributedString(string: off ? "\u{2009} \(t)" : t)
+            if off, let i = UIImage(systemName: "wifi.slash", withConfiguration: UIImage.SymbolConfiguration(font: .round(11, .bold)))?.withRenderingMode(.alwaysTemplate) { s.insert(NSAttributedString(attachment: NSTextAttachment(image: i)), at: 0) }
+            notice.attributedText = s
+        }
+        // It drops out from under the clock.
+        guard (t != nil) != said else { return }
+        said = t != nil
+        let away = model.calm ? CGAffineTransform.identity : CGAffineTransform(translationX: 0, y: -14).scaledBy(x: 0.7, y: 0.7)
+        if said { UIView.performWithoutAnimation { notice.transform = away } }
+        spring(0.5, said ? 0.25 : 0) { [notice, said] in notice.alpha = said ? 1 : 0; notice.transform = said ? .identity : away }
     }
 
     /// The page you're looking at.
@@ -93,7 +116,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     }
 
     /// Home changes when you go to it, never under your finger.
-    func freshen() { fillHome() }
+    func freshen() { fillHome(); kept() }
 
     func push(_ name: String, _ e: [Entry], from: UIView?) {
         let p = Page(name, deep: true, sift: Sift { _, _ in e })

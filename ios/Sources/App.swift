@@ -21,6 +21,8 @@ let model = Model()
         return true
     }
 
+    func application(_ a: UIApplication, handleEventsForBackgroundURLSession id: String, completionHandler done: @escaping () -> Void) { model.downloads.woken(done) }
+
     private func open(_ s: UIWindowScene) {
         s.delegate = self
         let w = UIWindow(windowScene: s)

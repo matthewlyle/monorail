@@ -6,6 +6,8 @@ final class TileCell: UICollectionViewCell {
     private let box = UIView(), title = label(.round(14, .semibold)), sub = label(.round(13), grey), note = label(.round(16))
     private let wash = UIImageView()
     private(set) var entry: Entry?
+    /// Nil until it's known, so a tile that has just come into view doesn't move.
+    private var dimmed: Bool?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -49,7 +51,18 @@ final class TileCell: UICollectionViewCell {
         sub.textColor = hero ? UIColor(c.dim) : grey
         note.textColor = sub.textColor
         accessibilityLabel = [e.title, e.sub, hero ? e.note : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        dimmed = nil
+        setNeedsUpdateProperties()
         setNeedsLayout()
+    }
+
+    override func updateProperties() {
+        super.updateProperties()
+        guard let e = entry else { return }
+        let on = !model.can(e.go)
+        guard on != dimmed else { return }
+        contentView.dim(on, [wash, box, title, sub, note], covers: covers, moving: dimmed != nil)
+        dimmed = on
     }
 
     override func layoutSubviews() {

@@ -315,6 +315,18 @@ final class SongTile: UICollectionViewCell {
         title.text = t.title
         album.text = a?.title
         accessibilityLabel = [t.title, a?.title ?? ""].joined(separator: ", ")
+        (track, dimmed) = (t, nil)
+        setNeedsUpdateProperties()
+    }
+
+    private var track: Track?, dimmed: Bool?
+    override func updateProperties() {
+        super.updateProperties()
+        guard let track else { return }
+        let on = model.offline && !model.downloads.has(track)
+        guard on != dimmed else { return }
+        contentView.dim(on, [cover, title, album], covers: [cover], moving: dimmed != nil)
+        dimmed = on
     }
 
     override func layoutSubviews() {

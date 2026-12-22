@@ -90,6 +90,7 @@ struct Controls: View {
             }
             .scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
             key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 30) { here ? model.toggle() : model.begin([state.record], at: state.pick) }
+                .opacity(here || model.can(state.record) ? 1 : 0.4).disabled(!here && !model.can(state.record))
                 .background { Circle().fill(c.ink.opacity(0.16)).scaleEffect(here ? 0.6 : 1).opacity(here ? 0 : 1) }
         }
         .frame(height: 60).buttonStyle(Press())

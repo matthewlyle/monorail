@@ -1,0 +1,258 @@
+import UIKit
+
+/// Downloads what Room shows. It says how far it is and fills as songs arrive, then shrinks to a tick.
+final class KeepButton: UIButton {
+    static let high: CGFloat = 32
+    private let pill = UIView(), under = Words(), fill = UIView(), over = Words()
+    private var record: Record?, seen: Downloads.State?, short = false, shrinking: Task<Void, Never>?
+    private var amount: CGFloat = 0 { didSet { if amount != oldValue { setNeedsLayout() } } }
+    /// How wide it is with its words.
+    private(set) var wide = KeepButton.high
+    /// From 0, with its words, to 1, only its icon.
+    var small: CGFloat = 0 { didSet { if small != oldValue { setNeedsLayout() } } }
+    /// It needs another width.
+    var grew: () -> Void = {}
+    /// Everything has just arrived.
+    var arrived: () -> Void = {}
+
+    init() {
+        super.init(frame: .zero)
+        pill.isUserInteractionEnabled = false
+        pill.clipsToBounds = true
+        pill.layer.cornerRadius = Self.high / 2
+        fill.clipsToBounds = true
+        for v in [under, fill] { pill.addSubview(v) }
+        fill.addSubview(over)
+        addSubview(pill)
+        addAction(UIAction { [weak self] _ in
+            guard let r = self?.record, model.downloads.state(r) == .none else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            model.downloads.keep(r)
+        }, for: .touchUpInside)
+        configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.pill.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity } }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ r: Record, _ c: Colours) {
+        let ink = UIColor(c.ink)
+        pill.backgroundColor = ink.withAlphaComponent(0.16)
+        fill.backgroundColor = ink
+        under.colour = ink
+        over.colour = c.tone == "light" ? .white : .black
+        if record != r {
+            record = r
+            seen = nil
+            shrinking?.cancel()
+        }
+        update()
+    }
+
+    override func updateProperties() { super.updateProperties(); update() }
+
+    private func update() {
+        guard let r = record else { return }
+        let s = model.downloads.state(r), first = seen == nil, new = seen != s, was = seen
+        seen = s
+        let p: CGFloat = switch s { case .none: 0; case .done: 1; default: model.downloads.progress(r) }
+        if first { UIView.performWithoutAnimation { amount = p; layoutIfNeeded() } } else if p != amount {
+            UIView.animate(withDuration: p < amount || model.calm ? 0.2 : 0.3, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) { self.amount = p; self.layoutIfNeeded() }
+        }
+        guard new else { return }
+        shrinking?.cancel()
+        short = s == .done && first
+        write(s, moving: !first)
+        menu = s == .none ? nil : UIMenu(children: Model.keeping(r))
+        showsMenuAsPrimaryAction = s != .none
+        accessibilityLabel = switch s { case .none: "Download"; case .done: "Downloaded"; case .going: "Downloading"; case .waiting: "Waiting for Wi-Fi"; case .stuck: "Some songs couldn't be downloaded"; case .full: "No space left" }
+        accessibilityValue = if case .going = s { "\(Int(p * 100)) percent" } else { nil }
+        guard s == .done, !first, was != Downloads.State.none else { return }
+        if !model.calm { pill.layer.spring("transform.scale", 0.86, 1, time: 0.55, bounce: 0.45) }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        arrived()
+        shrinking = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.9 * slow))
+            guard !Task.isCancelled, let self else { return }
+            short = true
+            write(.done, moving: true)
+        }
+    }
+
+    private func write(_ s: Downloads.State, moving: Bool) {
+        let (icon, text): (String, String) = switch s {
+        case .none: ("arrow.down", "Download")
+        case .going(let n, let all): ("arrow.down", "\(min(n + 1, all).formatted()) of \(all.formatted())")
+        case .waiting: model.downloads.roams ? ("wifi.slash", "Waiting") : ("wifi", "Waiting for Wi-Fi")
+        case .stuck: ("arrow.clockwise", "Try again")
+        case .full: ("exclamationmark", "No space left")
+        case .done: ("checkmark", short ? "" : "Downloaded")
+        }
+        // Counting up never changes the width.
+        let longest = if case .going(_, let all) = s { Words.width("\(all.formatted()) of \(all.formatted())".map { $0.isNumber ? "0" : String($0) }.joined()) } else { Words.width(text) }
+        let w = text.isEmpty ? Self.high : longest + 48
+        for l in [under, over] { l.put(icon, text, moving: moving) }
+        guard w != wide else { return }
+        wide = w
+        if moving, window != nil { spring(0.42, 0.16) { self.grew(); self.layoutIfNeeded() } } else { grew() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let b = CGRect(x: 0, y: 0, width: bounds.width, height: Self.high)
+        pill.bounds = b
+        pill.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        fill.frame = CGRect(x: 0, y: 0, width: b.width * amount, height: b.height)
+        for l in [under, over] {
+            l.small = small
+            l.frame = b
+        }
+    }
+
+    override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { bounds.insetBy(dx: -6, dy: -2).contains(p) }
+
+    /// An icon and what's beside it. There are two: one on the button, and one on the part that's filled.
+    private final class Words: UIView {
+        private static let font = UIFont.digits(15, .semibold)
+        private let row = UIView()
+        private var icon = UIImageView(), text = label(Words.font)
+        private var shown = ""
+        var small: CGFloat = 0 { didSet { if small != oldValue { setNeedsLayout() } } }
+        var colour = UIColor.white { didSet { icon.tintColor = colour; text.textColor = colour } }
+
+        init() {
+            super.init(frame: .zero)
+            addSubview(row)
+            for v in [icon, text] { row.addSubview(v) }
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        static func width(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: font]).width.rounded(.up) }
+
+        func put(_ i: String, _ t: String, moving: Bool) {
+            let image = UIImage(systemName: i, withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)), new = i != shown
+            shown = i
+            guard moving, new else {
+                icon.image = image
+                let f = { [self] in text.text = t }
+                if moving { UIView.transition(with: text, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction], animations: f) } else { f() }
+                return setNeedsLayout()
+            }
+            // The new ones start where they belong, so only the button's width moves them.
+            let old: [UIView] = [icon, text]
+            (icon, text) = (UIImageView(image: image), label(Words.font))
+            text.text = t
+            (icon.tintColor, text.textColor) = (colour, colour)
+            UIView.performWithoutAnimation {
+                for v in [icon, text] { row.addSubview(v) }
+                layoutSubviews()
+            }
+            for v in [icon, text] { v.layer.fade(from: 0, to: 1, 0.2, after: 0.1) }
+            if !model.calm { icon.layer.spring("transform.scale", 0.4, 1, time: 0.4, bounce: 0.4, after: 0.1) }
+            UIView.animate(withDuration: 0.1 * slow) { for v in old { v.alpha = 0 } } completion: { _ in for v in old { v.removeFromSuperview() } }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let t = text.text ?? "", w = t.isEmpty ? 0 : Words.width(t), all = w == 0 ? 16 : 22 + w, h = bounds.height
+            row.frame = bounds
+            // Shrinking, the icon ends up in the middle and the words are gone.
+            let x = (bounds.width - all) / 2 * (1 - small) + (bounds.width - 16) / 2 * small, size = icon.image?.size ?? .zero
+            icon.bounds.size = size
+            icon.center = CGPoint(x: x + 8, y: h / 2)
+            text.frame = CGRect(x: x + 22, y: 0, width: w, height: h)
+            text.alpha = max(0, 1 - small * 2)
+        }
+    }
+}
+
+/// A small ring that turns while a song arrives.
+final class Spinner: UIView {
+    private let ring = CAShapeLayer(), arc = CAShapeLayer()
+    var colour = UIColor.white { didSet { ring.strokeColor = colour.withAlphaComponent(0.25).cgColor; arc.strokeColor = colour.cgColor } }
+
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 17, height: 17))
+        isUserInteractionEnabled = false
+        for (l, end) in [(ring, 1.0), (arc, 0.25)] {
+            l.frame = bounds
+            l.path = UIBezierPath(ovalIn: bounds.insetBy(dx: 1.7, dy: 1.7)).cgPath
+            l.fillColor = nil
+            l.lineWidth = 2.4
+            l.lineCap = .round
+            l.strokeEnd = end
+            layer.addSublayer(l)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Leaving the screen removes the movement, so it starts again on return.
+    override func didMoveToWindow() { super.didMoveToWindow(); go() }
+    override var isHidden: Bool { didSet { if isHidden != oldValue { go() } } }
+
+    private func go() {
+        arc.removeAnimation(forKey: "turn")
+        guard window != nil, !isHidden, !model.calm else { return }
+        let a = CABasicAnimation(keyPath: "transform.rotation.z")
+        a.toValue = 2 * Double.pi
+        a.duration = 0.9
+        a.repeatCount = .infinity
+        arc.add(a, forKey: "turn")
+    }
+}
+
+extension UIView {
+    /// A ring of light that spreads out from a point, under `above`.
+    func ripple(from p: CGPoint, _ ink: UIColor, under above: UIView) {
+        guard !model.calm else { return }
+        let g = CAGradientLayer()
+        g.type = .radial
+        g.colors = [UIColor.clear, .clear, ink, .clear].map { $0 === UIColor.clear ? ink.withAlphaComponent(0).cgColor : $0.cgColor }
+        g.locations = [0, 0.66, 0.88, 1]
+        g.startPoint = CGPoint(x: 0.5, y: 0.5)
+        g.endPoint = CGPoint(x: 1, y: 1)
+        g.bounds = CGRect(x: 0, y: 0, width: 260, height: 260)
+        g.position = p
+        g.opacity = 0
+        layer.insertSublayer(g, below: above.layer)
+        let grow = CABasicAnimation(keyPath: "transform.scale"), go = CABasicAnimation(keyPath: "opacity"), both = CAAnimationGroup()
+        (grow.fromValue, grow.toValue) = (0.1, 4.4)
+        (go.fromValue, go.toValue) = (0.55, 0)
+        both.animations = [grow, go]
+        both.duration = 1.1 * slow
+        both.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.6, 0.3, 1)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { g.removeFromSuperlayer() }
+        g.add(both, forKey: "spread")
+        CATransaction.commit()
+    }
+
+    /// A shine that crosses it once.
+    func shine() {
+        guard !model.calm else { return }
+        let g = CAGradientLayer(), w = bounds.width, move = CABasicAnimation(keyPath: "position.x")
+        g.colors = [0, 0.69, 0].map { UIColor(white: 1, alpha: $0).cgColor }
+        g.locations = [0.42, 0.5, 0.58]
+        g.startPoint = CGPoint(x: 0, y: 0.3)
+        g.endPoint = CGPoint(x: 1, y: 0.7)
+        g.bounds = CGRect(x: 0, y: 0, width: w * 1.8, height: bounds.height)
+        g.position = CGPoint(x: -w, y: bounds.midY)
+        layer.addSublayer(g)
+        (move.fromValue, move.toValue) = (-w * 0.6, w * 1.6)
+        move.duration = 0.8 * slow
+        move.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { g.removeFromSuperlayer() }
+        g.add(move, forKey: "shine")
+        CATransaction.commit()
+    }
+}
+
+/// Something in a list that dims when it can't play without a connection.
+extension UIView {
+    /// Colour leaves in a wave from the top corner, and comes back the same way.
+    func dim(_ on: Bool, _ views: [UIView], covers: [CoverView] = [], moving: Bool) {
+        let f = { for v in views { v.alpha = on ? 0.38 : 1 }; for c in covers { c.drained = on } }
+        guard moving, let window else { return UIView.performWithoutAnimation(f) }
+        let p = convert(CGPoint.zero, to: window), wait = model.calm ? 0 : max(0, p.y + p.x * 0.5) * 0.00055 * slow
+        UIView.animate(withDuration: (model.calm ? 0.16 : 0.45) * slow, delay: wait, options: [.beginFromCurrentState, .allowUserInteraction], animations: f)
+    }
+}

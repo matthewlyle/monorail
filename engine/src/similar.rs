@@ -6,10 +6,10 @@ const WEEK: u64 = 7 * 24 * 3600;
 
 /// The closest whole record by someone else that hasn't been played this week. `near` is what the server says
 /// sounds closest, best first. After those come records that share the most genres. Only a library with nothing
-/// else left gets something played recently.
-pub(crate) fn choose(l: &Library, heard: &HashMap<String, Heard>, now: u64, seed: &str, not: &HashSet<String>, near: &[String]) -> Option<String> {
+/// else left gets something played recently. With `only`, nothing else is looked at, for playing without a connection.
+pub(crate) fn choose(l: &Library, heard: &HashMap<String, Heard>, now: u64, seed: &str, not: &HashSet<String>, near: &[String], only: Option<&HashSet<String>>) -> Option<String> {
     let from = l.albums.iter().find(|a| a.id == seed)?;
-    let ok = |a: &Album| a.id != seed && a.artist != from.artist && !not.contains(&a.id) && l.tracks.get(&a.id).is_some_and(|t| t.len() > 3);
+    let ok = |a: &Album| a.id != seed && a.artist != from.artist && !not.contains(&a.id) && only.is_none_or(|o| o.contains(&a.id)) && l.tracks.get(&a.id).is_some_and(|t| t.len() > 3);
     let fresh = |a: &Album| last_played(a, heard).is_none_or(|at| at + WEEK < now);
     let shared = |a: &Album| a.genres.iter().filter(|g| from.genres.contains(g)).count();
     let known: HashMap<&str, &Album> = l.albums.iter().map(|a| (a.id.as_str(), a)).collect();
@@ -31,7 +31,7 @@ mod tests {
     const NOW: u64 = 100 * 24 * 3600;
 
     fn library(all: &[(&str, &str, u32, &[&str], usize)]) -> Library {
-        let track = |i: usize| Track { plays: 0, id: i.to_string(), album: String::new(), title: String::new(), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: None };
+        let track = |i: usize| Track { plays: 0, kbps: None, bytes: None, id: i.to_string(), album: String::new(), title: String::new(), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: None };
         Library {
             albums: all.iter().map(|(id, artist, year, genres, _)| Album { id: id.to_string(), title: id.to_string(), artist: artist.to_string(), year: Some(*year), added: 0, played: None, thumb: None, letter: String::new(), genres: genres.iter().map(|g| g.to_string()).collect(), lossless: false }).collect(),
             tracks: all.iter().map(|a| (a.0.to_string(), (0..a.4).map(track).collect())).collect(),
@@ -43,7 +43,7 @@ mod tests {
     }
     fn pick(l: &Library, heard: &[(&str, u64)], not: &[&str], near: &[&str]) -> Option<String> {
         let heard = heard.iter().map(|(a, at)| (a.to_string(), Heard { at: *at, track: String::new() })).collect();
-        choose(l, &heard, NOW, "seed", &not.iter().map(|s| s.to_string()).collect(), &near.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        choose(l, &heard, NOW, "seed", &not.iter().map(|s| s.to_string()).collect(), &near.iter().map(|s| s.to_string()).collect::<Vec<_>>(), None)
     }
 
     #[test]
@@ -69,5 +69,12 @@ mod tests {
         let l = library(&[("seed", "x", 2000, &["Rock"], 9), ("rock", "z", 1980, &["Rock"], 9)]);
         assert_eq!(pick(&l, &[("rock", NOW)], &[], &["rock"]).as_deref(), Some("rock"));
         assert_eq!(pick(&l, &[], &["rock"], &["rock"]), None);
+    }
+
+    #[test]
+    fn without_a_connection_only_what_is_on_the_phone() {
+        let only = |l: &[&str]| choose(&some(), &HashMap::new(), NOW, "seed", &HashSet::new(), &[], Some(&l.iter().map(|s| s.to_string()).collect()));
+        assert_eq!(only(&["jazz", "rock"]).as_deref(), Some("rock"));
+        assert_eq!(only(&["seed", "same"]), None);
     }
 }

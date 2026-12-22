@@ -27,6 +27,9 @@ final class SettingsSheet: UIHostingController<SettingsPage> {
 struct SettingsPage: View {
     var grew: (CGFloat) -> Void = { _ in }, close: () -> Void = {}
     @State private var asking = false
+    @State private var clearing = false
+    /// What downloads take up, in every library.
+    @State private var used = 0
 
     var body: some View {
         let l = model.listing
@@ -52,6 +55,14 @@ struct SettingsPage: View {
                         Text(model.refusal ?? "Changing library stops the music and empties the queue.").font(small).foregroundStyle(muted)
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
                     }
+                    GroupName(name: "Mobile data").padding(.top, 14)
+                    VStack(spacing: 0) {
+                        choice("Send smaller songs", "Your server makes them 320 kbps. On Wi-Fi you get the original files.", Bindable(model).savesData)
+                        Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 14)
+                        choice("Download on mobile data", "Otherwise downloads wait for Wi-Fi.", Bindable(model.downloads).roams)
+                    }
+                    .background(panel).clipShape(.rect(cornerRadius: 18))
+                    if used > 0 { kept }
                     GroupName(name: "Plex").padding(.top, 14)
                     account(l.who)
                 }
@@ -62,6 +73,40 @@ struct SettingsPage: View {
         }
         .foregroundStyle(.white)
         .animation(model.calm ? nil : .snappy(duration: 0.25), value: asking)
+        .animation(model.calm ? nil : .snappy(duration: 0.25), value: clearing)
+        .animation(model.calm ? nil : .snappy(duration: 0.25), value: used > 0)
+        .task(id: model.downloads.bytes) { used = await model.downloads.measure() }
+    }
+
+    private func choice(_ t: String, _ why: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t).font(strong)
+                Text(why).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .toggleStyle(Switch()).padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64)
+    }
+
+    @ViewBuilder private var kept: some View {
+        GroupName(name: "Downloads").padding(.top, 14)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(clearing ? "Remove every download?" : Int64(used).formatted(.byteCount(style: .file))).font(strong).monospacedDigit()
+                    Text(clearing ? "This covers all your libraries. Nothing on your server changes." : "Used on this iPhone").font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !clearing { pill("Remove all", on: false) { clearing = true }.fixedSize() }
+            }
+            if clearing {
+                HStack(spacing: 10) {
+                    pill("Cancel", on: false) { clearing = false }
+                    pill("Remove all", on: true) { model.downloads.clear(); used = 0; clearing = false }
+                }
+            }
+        }
+        .padding(14).frame(minHeight: 64).background(panel, in: .rect(cornerRadius: 18))
     }
 
     private func account(_ who: String) -> some View {
@@ -70,7 +115,7 @@ struct SettingsPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(asking ? "Sign out of Plex?" : "Signed in").font(strong)
                     if asking || !who.isEmpty {
-                        Text(asking ? "The music stops. Nothing on your server changes." : who).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                        Text(asking ? used > 0 ? "The music stops and your downloads are removed. Nothing on your server changes." : "The music stops. Nothing on your server changes." : who).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -100,6 +145,22 @@ private let muted = Color(white: 0.67), panel = Color(white: 0.15), small = Font
 private struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.6 : 1).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// White when it's on, like everything else that's chosen.
+private struct Switch: ToggleStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        Button { c.isOn.toggle() } label: {
+            HStack(spacing: 14) {
+                c.label.frame(maxWidth: .infinity, alignment: .leading)
+                Capsule().fill(c.isOn ? .white : Color(white: 0.3)).frame(width: 52, height: 30)
+                    .overlay(alignment: c.isOn ? .trailing : .leading) { Circle().fill(c.isOn ? .black : .white).frame(width: 24, height: 24).padding(3) }
+                    .animation(model.calm ? nil : .spring(duration: 0.3, bounce: 0.15), value: c.isOn)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
     }
 }
 

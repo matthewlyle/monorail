@@ -142,7 +142,7 @@ mod tests {
     fn index(rows: &[(&str, &str, &[&str])]) -> Index {
         let mut l = Library::default();
         for (artist, title, songs) in rows {
-            let t = |(i, s): (usize, &&str)| Track { plays: 0, id: format!("{title}{i}"), album: title.to_string(), title: s.to_string(), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: None };
+            let t = |(i, s): (usize, &&str)| Track { plays: 0, kbps: None, bytes: None, id: format!("{title}{i}"), album: title.to_string(), title: s.to_string(), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: None };
             l.tracks.insert(title.to_string(), songs.iter().enumerate().map(t).collect());
             l.albums.push(Album { id: title.to_string(), title: title.to_string(), artist: artist.to_string(), year: None, added: 0, played: None, thumb: None, letter: String::new(), genres: vec![], lossless: false });
         }

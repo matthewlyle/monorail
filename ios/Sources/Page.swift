@@ -215,10 +215,10 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     func collectionView(_ c: UICollectionView, didSelectItemAt p: IndexPath) {
         let s = shelves[p.section]
         if s.isNone { return }
-        if s.shape == .songs { return model.play(s.tracks[p.item]) }
+        if s.shape == .songs { return model.canPlay(s.tracks[p.item]) ? model.play(s.tracks[p.item]) : model.refuse(c.cellForItem(at: p)) }
         if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face); return }
         switch s.entries[p.item].go {
-        case .record(let r): model.open(r, from: self)
+        case .record(let r): if model.can(r) || model.player.song?.record == r { model.open(r, from: self) } else { model.refuse(c.cellForItem(at: p)) }
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .artist(let a): (tabBarController as? Tabs)?.push(artist: a, from: (c.cellForItem(at: p) as? TileCell)?.source)
         }
@@ -230,13 +230,17 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         if s.isNone { return nil }
         if s.shape == .songs {
             let t = s.tracks[p.item]
+            guard model.canPlay(t) else { return nil }
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
                 Model.menu { model.play(t) } add: { next in model.add(model.waiting(t), next: next, from: (self?.list.cellForItem(at: p) as? SongTile)?.cover) }
             }
         }
         let go = s.shape == .faces ? Go.artist(s.near[p.item].name) : s.entries[p.item].go
+        guard model.can(go) else { return nil }
+        var record: Record?
+        if case .record(let r) = go { record = r }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu { model.start(go) } add: { next in model.add(model.records(go).flatMap(model.waiting), next: next, from: self?.source(p)) }
+            Model.menu(keep: record) { model.start(go) } add: { next in model.add(model.records(go).flatMap(model.waiting), next: next, from: self?.source(p)) }
         }
     }
 

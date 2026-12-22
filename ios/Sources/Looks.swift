@@ -40,6 +40,9 @@ final class CoverView: UIImageView {
     /// How dark it is, for the ones behind in a stack.
     var shade: CGFloat = 0 { didSet { dark.opacity = Float(shade) } }
     private let dark = CALayer()
+    /// It has no colour, because it can't play now.
+    var drained = false { didSet { if drained != oldValue { drain.alpha = drained ? 1 : 0 } } }
+    private let drain = UIView()
     /// The holding colour. As the view's own background, Apple's zoom would stretch it down the whole page.
     private let base = CALayer()
 
@@ -53,6 +56,11 @@ final class CoverView: UIImageView {
         dark.backgroundColor = UIColor.black.cgColor
         dark.opacity = 0
         layer.addSublayer(base)
+        drain.backgroundColor = .gray
+        drain.layer.compositingFilter = "saturationBlendMode"
+        drain.alpha = 0
+        drain.isUserInteractionEnabled = false
+        addSubview(drain)
         layer.addSublayer(dark)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -89,6 +97,7 @@ final class CoverView: UIImageView {
     override func layoutSubviews() {
         super.layoutSubviews()
         name.frame = bounds.insetBy(dx: 8, dy: 8)
+        drain.frame = bounds
         quietly { base.frame = bounds; dark.frame = bounds }
     }
 }

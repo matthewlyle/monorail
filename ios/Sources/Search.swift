@@ -86,6 +86,8 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
 
     func tableView(_ t: UITableView, didSelectRowAt p: IndexPath) {
         guard let f = found(hits[p.row]) else { return }
+        let can = switch f { case .go(.record(let r)): model.can(r); case .song(let r, let i): model.songs(r)[safe: i].map(model.canPlay) ?? false; default: true }
+        guard can else { return model.refuse(t.cellForRow(at: p)) }
         chosen = p
         search.searchBar.endEditing(true)
         let cover = (t.cellForRow(at: p) as? HitCell)?.cover, tabs = tabBarController as? Tabs
@@ -99,8 +101,13 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
 
     func tableView(_ t: UITableView, contextMenuConfigurationForRowAt p: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
         guard let f = found(hits[p.row]) else { return nil }
+        var record: Record?
+        switch f {
+        case .go(let g): guard model.can(g) else { return nil }; if case .record(let r) = g { record = r }
+        case .song(let r, let i): guard model.songs(r)[safe: i].map(model.canPlay) ?? false else { return nil }
+        }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu {
+            Model.menu(keep: record) {
                 switch f {
                 case .go(let g): model.start(g)
                 case .song(let r, let i): model.begin([r], at: i)
@@ -175,7 +182,30 @@ private final class HitCell: UITableViewCell {
         }
         kind.text = h.kind == .record ? "Album" : h.kind.rawValue.capitalized
         accessibilityLabel = [h.title, sub.text!, kind.text!].joined(separator: ", ")
+        (hit, dimmed) = (h, nil)
+        setNeedsUpdateProperties()
         setNeedsLayout()
+    }
+
+    private var hit: Hit?, dimmed: Bool?
+    override func updateProperties() {
+        super.updateProperties()
+        guard let h = hit else { return }
+        let on = !can(h)
+        guard on != dimmed else { return }
+        contentView.dim(on, [cover, title, sub, kind], covers: [cover], moving: dimmed != nil)
+        dimmed = on
+    }
+
+    private func can(_ h: Hit) -> Bool {
+        guard model.offline, let a = model.lists.byID[h.album] else { return true }
+        return switch h.kind {
+        case .artist: model.can(.artist(h.source))
+        case .record: model.can(Lists.record(a))
+        case .song: model.songs(Lists.record(a))[safe: h.n].map(model.downloads.has) ?? false
+        case .playlist: model.lists.library.playlists.first { $0.id == h.source }.map { model.can(model.lists.record($0)) } ?? false
+        case .collection: model.lists.library.collections.first { $0.id == h.source }.map { model.can(.collection($0)) } ?? false
+        }
     }
 
     override func layoutSubviews() {

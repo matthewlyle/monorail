@@ -58,6 +58,16 @@ pub struct Track {
     /// How many times.
     #[serde(default)]
     pub plays: u32,
+    /// How much a second of its own file takes, and all of it.
+    #[serde(default)]
+    pub kbps: Option<u32>,
+    #[serde(default)]
+    pub bytes: Option<u64>,
+}
+
+/// A song's own file: where it is, and how large.
+fn file(media: Vec<plex::Media>) -> Option<(String, Option<u32>, Option<u64>)> {
+    media.into_iter().flat_map(|m| m.parts.into_iter().map(move |p| (p.key, m.bitrate, p.size))).find(|p| !p.0.is_empty())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -142,7 +152,8 @@ enum Request {
     Sync,
     Search { text: String, limit: usize },
     /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
-    Similar { album: String, not: HashSet<String>, ask: bool },
+    /// With `only`, it's one of those.
+    Similar { album: String, not: HashSet<String>, ask: bool, #[serde(default)] only: Option<HashSet<String>> },
     /// An artist's page. Without `ask` it answers from what's saved, without the server.
     Artist { name: String, ask: bool },
     /// Finds out about every artist, slowly, so their pages open complete.
@@ -154,6 +165,8 @@ enum Request {
     /// Gets every cover that isn't stored yet, and its colours.
     PrepareCovers,
     Stream { part: String },
+    /// A song the server makes smaller as it sends it, from a given second. It can't be moved around in.
+    SmallStream { track: String, at: f64 },
     /// The Sonos rooms at home. The calls after it are about one of them.
     Rooms,
     /// `moving` when the song is still playing somewhere else and should come out in step with it.
@@ -210,10 +223,10 @@ fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Alb
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
     let mut by_album: HashMap<String, Vec<Track>> = HashMap::new();
     for t in tracks {
-        let Some(part) = t.media.into_iter().flat_map(|m| m.parts).map(|p| p.key).find(|k| !k.is_empty()) else { continue };
+        let Some((part, kbps, bytes)) = file(t.media) else { continue };
         let album = t.parent_rating_key;
         by_album.entry(album.clone()).or_default().push(Track {
-            id: t.rating_key, album, title: t.title, artist: t.original_title, disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), part, played: t.last_viewed_at, plays: t.view_count,
+            id: t.rating_key, album, title: t.title, artist: t.original_title, disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), part, played: t.last_viewed_at, plays: t.view_count, kbps, bytes,
         });
     }
     for l in by_album.values_mut() {
@@ -304,9 +317,8 @@ impl Engine {
         let old = self.library.read().unwrap();
         let mut p: Vec<Playlist> = playlists.into_iter().zip(&mut inside).filter_map(|(p, items)| {
             let Some(items) = items else { return old.playlists.iter().find(|o| o.id == p.rating_key).cloned() };
-            Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| Some(Track {
-                part: t.media.into_iter().flat_map(|m| m.parts).map(|p| p.key).find(|k| !k.is_empty())?,
-                id: t.rating_key, album: t.parent_rating_key, title: t.title, artist: Some(t.original_title.unwrap_or(t.grandparent_title)),
+            Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| file(t.media).map(|(part, kbps, bytes)| Track {
+                part, kbps, bytes, id: t.rating_key, album: t.parent_rating_key, title: t.title, artist: Some(t.original_title.unwrap_or(t.grandparent_title)),
                 disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at, plays: t.view_count,
             })).collect() })
         }).filter(|p| !p.tracks.is_empty()).collect();
@@ -502,11 +514,11 @@ impl Engine {
                 Ok(Value::Null)
             }
             Request::Search { text, limit } => v(serde_json::to_value(self.index.read().unwrap().find(&text, limit))),
-            Request::Similar { album, not, ask } => {
+            Request::Similar { album, not, ask, only } => {
                 let known = self.library.read().unwrap().albums.iter().any(|a| a.id == album);
                 // A server that can't say leaves it to the genres.
                 let near = if ask && known { self.server().and_then(|s| self.client.nearest(&s, &album)).unwrap_or_default() } else { vec![] };
-                Ok(json!(similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), &album, &not, &near)))
+                Ok(json!(similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), &album, &not, &near, only.as_ref())))
             }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
             Request::Artist { name, ask } => self.artist(&name, ask),
@@ -530,6 +542,14 @@ impl Engine {
                 let s = self.server()?;
                 if !part.starts_with('/') { return Err("bad part".into()) }
                 Ok(json!({ "url": format!("{}{part}", s.url), "token": s.token }))
+            }
+            Request::SmallStream { track, at } => {
+                let s = self.server()?;
+                if !track.bytes().all(|b| b.is_ascii_digit()) { return Err("bad track".into()) }
+                // Each has its own session, or asking for the next song would end this one.
+                let session = format!("tinytunes-{track}-{}", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+                let path = self.client.converted(&track, at.max(0.0), &session);
+                Ok(json!({ "url": format!("{}{}", s.url, path.trim_end_matches('&')), "token": s.token }))
             }
             _ => Err("not here".into()),
         }

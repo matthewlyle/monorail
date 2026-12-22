@@ -17,6 +17,7 @@ final class Sift {
         sort = kept ? settings.string(forKey: "sort").flatMap(Sort.init) ?? first : first
         hides = kept && settings.bool(forKey: "hidesSingles")
         filter.isPlayed = { model.isPlayed($0) }
+        filter.isDownloaded = { model.downloads.whole.contains($0.id) }
         filter.changed = { [weak self] in self?.changed() }
         for b in [filterButton, sortButton] { b.showsMenuAsPrimaryAction = true }
     }
@@ -78,6 +79,7 @@ final class Sift {
         let genres = part("Genre", f.genreList.map(\.id).filter(f.genres.contains), f.genreList.map { g in item(g.id, g.count, f.genres.contains(g.id)) { f.toggle(genre: g.id) } })
         let decades = part("Decade", f.decadeList.filter { f.decades.contains($0.decade) }.map(\.id), f.decadeList.map { d in item(d.id, d.count, f.decades.contains(d.decade)) { f.toggle(decade: d.decade) } })
         let only = UIMenu(title: "Only show", identifier: .init("only"), options: .displayInline, children: [
+            item("Downloaded", f.downloadedCount, f.downloaded) { f.toggleDownloaded() },
             item("Not played", f.unplayedCount, f.unplayed) { f.toggleUnplayed() }, item("Lossless", f.losslessCount, f.lossless) { f.toggleLossless() }])
         let clear = UIAction(title: "Clear filters", image: UIImage(systemName: "xmark"), attributes: f.isOn ? [] : .disabled) { _ in f.clear() }
         return UIMenu(identifier: .init("filter"), children: genres + decades + [only, clear])

@@ -40,6 +40,14 @@ import SwiftUI
     @ObservationIgnored var parted: (Room) -> Void = { _ in }
     /// The Sonos app took the first room out, and another carries on: which one was it, and which is it now?
     @ObservationIgnored var heir: (Room, String) -> Room? = { _, _ in nil }
+    /// Another way to get a song than its own file on the server, from a given second. `from` is where its clock starts, for one that can only be played through.
+    /// `plain` asks for one that isn't made smaller, because that didn't work.
+    @ObservationIgnored var source: (_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, from: Double?)? = { _, _, _ in nil }
+    /// Where the song's own clock starts, when it can only be played through. To jump in it, it's asked for again.
+    @ObservationIgnored private var base: Double?
+    @ObservationIgnored private var nextBase: Double?
+    /// Songs that couldn't be made smaller.
+    @ObservationIgnored private var plain: Set<String> = []
     /// This device's own volume. A room has its own.
     @ObservationIgnored var volume: Float { didSet { now.volume = volume; after.volume = volume; settings.set(volume, forKey: "volume") } }
     @ObservationIgnored private let engine: Engine
@@ -98,8 +106,10 @@ import SwiftUI
         leave()
         if nextID == s.track.id {
             swap(&now, &after)
-        } else if let item = item(s.track) {
+            base = nextBase
+        } else if let (item, from) = item(s.track) {
             now.replaceCurrentItem(with: item)
+            base = from
         }
         after.replaceCurrentItem(with: nil)
         nextID = nil
@@ -161,6 +171,7 @@ import SwiftUI
     }
 
     private func jump(_ to: Double) {
+        if base != nil, let s = song { return load(s, at: to) }
         jumping += 1
         now.seek(to: CMTime(seconds: to, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             DispatchQueue.main.async { self?.jumping -= 1 }
@@ -179,11 +190,12 @@ import SwiftUI
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
 
-    private func item(_ t: Track) -> AVPlayerItem? {
+    private func item(_ t: Track, at: Double = 0) -> (AVPlayerItem, Double?)? {
+        if let s = source(t, at, plain.contains(t.id)) { return s }
         nonisolated struct Stream: Decodable, Sendable { let url: URL, token: String }
         guard let s: Stream = try? engine.now("stream", ["part": t.part]) else { return nil }
         // The token goes in a header, never in the address.
-        return AVPlayerItem(asset: AVURLAsset(url: s.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["X-Plex-Token": s.token]]))
+        return (AVPlayerItem(asset: AVURLAsset(url: s.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["X-Plex-Token": s.token]])), nil)
     }
 
     private func leave() {
@@ -197,15 +209,41 @@ import SwiftUI
 
     private func follow() {
         ticker = now.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 2), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { if let self, self.playing, self.jumping == 0 { self.seconds = max(0, t.seconds) } }
+            MainActor.assumeIsolated { if let self, self.playing, self.jumping == 0 { self.seconds = max(0, t.seconds + (self.base ?? 0)) } }
         }
         ending = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: now.currentItem, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.skip(1) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // The server stopped sending it partway.
+                if self.base != nil, self.left > 8 { self.unmake() } else { self.skip(1) }
+            }
         }
         watch = [now.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] p, _ in
             let started = p.timeControlStatus == .playing
             DispatchQueue.main.async { if started { self?.began() } }
         }]
+        guard base != nil, let item = now.currentItem else { return }
+        watch.append(item.observe(\.status, options: [.initial, .new]) { [weak self] i, _ in
+            let failed = i.status == .failed
+            DispatchQueue.main.async { if failed, let self, self.now.currentItem === i { self.unmake() } }
+        })
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            guard let self, now.currentItem === item, playing, item.currentTime().seconds < 0.1 else { return }
+            unmake()
+        }
+    }
+
+    /// The server couldn't make this song smaller, so its own file plays instead.
+    private func unmake() {
+        guard let s = song, plain.insert(s.track.id).inserted else { return skip(1) }
+        load(s, at: seconds)
+    }
+
+    /// Whether the next song is already loaded nearly to its end, so it plays without a connection.
+    func holds(_ t: Track) -> Bool {
+        guard nextID == t.id, let i = after.currentItem, let r = i.loadedTimeRanges.first?.timeRangeValue else { return false }
+        return r.end.seconds > Double(t.ms) / 1000 * 0.9
     }
 
     private func began() {
@@ -231,7 +269,9 @@ import SwiftUI
         if room != nil { return fill() }
         let t = upcoming()
         guard t?.id != nextID else { return }
-        after.replaceCurrentItem(with: t.flatMap(item))
+        let i = t.flatMap { item($0) }
+        after.replaceCurrentItem(with: i?.0)
+        nextBase = i?.1
         nextID = t?.id
     }
 
@@ -265,7 +305,7 @@ import SwiftUI
             if !over { settle() }
         } else {
             // A jump that hasn't landed yet still counts.
-            if room == nil, song != nil, now.currentItem != nil, jumping == 0 { seconds = max(0, now.currentTime().seconds) }
+            if room == nil, song != nil, now.currentItem != nil, jumping == 0 { seconds = max(0, now.currentTime().seconds + (base ?? 0)) }
             old = room.map(Place.room) ?? .here
             if !over { settle() }
         }
@@ -315,8 +355,10 @@ import SwiftUI
 
     private func load(_ s: Queued, at: Double) {
         leave()
-        now.replaceCurrentItem(with: item(s.track))
-        jump(at)
+        let i = item(s.track, at: at)
+        now.replaceCurrentItem(with: i?.0)
+        base = i?.1
+        if base == nil { jump(at) }
         follow()
         if playing { now.playImmediately(atRate: 1) }
         prepare()
