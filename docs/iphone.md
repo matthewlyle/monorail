@@ -22,7 +22,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **The bar.** Apple's own tab bar, in glass, with the four tabs and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there.
 
-**Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top. 
+**Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top.
 
 **Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter.
 
@@ -56,7 +56,12 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Holding a cover or a song** opens Play, Play Next, Add to Queue and, for a record or playlist, Download.
 
-**Settings** is one short page: mobile data quality, downloading on mobile data, how much space downloads use, and signing out. It opens from a small button at the top of Home.
+**Settings** opens from a round button at the top of Home, which grows into a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's.
+
+- It lists every server with music and its libraries. Choosing another gets it ready while the old one stays, then the music stops and the sheet fades into the new Home.
+- Signing out asks once, then goes back to the first screen.
+- Mobile data quality, downloading on mobile data and how much space downloads use join it with step 7.
+- Downloads belong to one library, because servers reuse the same album numbers.
 
 ## Movements
 
@@ -149,6 +154,8 @@ Confirmed in Apple's documentation or the iOS 27.1 SDK:
 - **Downloads** can carry on while the app is paused, and can be left out of backups.
 - **Signing:** a free account's apps stop after 7 days.
 
+A very large library, on 22 December 2026, in the simulator with a pretend server on the same Mac: 14,520 albums and 168,000 songs took about 20 seconds to open the first time and well under a second after that. The app used up to 460 MB. Sorting and search kept up.
+
 Not confirmed:
 
 - That a paid account's app lasts a year. That comes from [Expo](https://expo.dev/blog/apple-developer-program-explained-free-vs-paid), not from an Apple page we could read.
@@ -163,7 +170,7 @@ Not confirmed:
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets. **Built 22 December 2026,** not yet measured on the phone.
 5. **The queue and similar records.** **Built 22 December.** The artist's page followed the same day, to match the Mac.
 6. **Search, sort and filters,** on the tabs and on an artist's page. **Built 22 December 2026.**
-7. **Mobile data quality, downloads and no connection.**
+7. **Mobile data quality, downloads and no connection.** Settings came first, with changing library and signing out.
 8. **Shared listening,** on both apps.
 9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version.
 10. **Sonos.**

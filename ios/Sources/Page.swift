@@ -21,6 +21,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     private var shelves: [Shelf] = []
     private(set) var count: Int?
     let sift: Sift?
+    /// Round buttons a page without sorting or filters has.
+    var buttons: [UIButton] = []
     private(set) var list: UICollectionView!
     let edge = Fade([.black, UIColor(white: 0, alpha: 0)], [0.55, 1]), wait = label(.round(16), grey, lines: 0)
     /// Covers across.
@@ -293,7 +295,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
         if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : []) }
         if let h = v as? HeadCell {
-            h.show(name, count, sift?.buttons ?? [], deep: deep)
+            h.show(name, count, sift?.buttons ?? buttons, deep: deep)
             h.away = titleAway
             h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
             h.onPlay = { [weak self] in model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }

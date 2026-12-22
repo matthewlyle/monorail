@@ -14,6 +14,14 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
             Page(t.name, sift: t == .albums ? Sift(Sort.allCases, kept: true) { model.lists.albums($0, hidesSingles: $1) } : nil)
         }
         super.init(nibName: nil, bundle: nil)
+        let gear = UIButton.round("gearshape.fill", "Settings")
+        gear.addAction(UIAction { [weak self, weak gear] _ in
+            model.list()
+            let s = SettingsSheet()
+            s.preferredTransition = .zoom { _ in gear }
+            self?.present(s, animated: true)
+        }, for: .touchUpInside)
+        pages[0].buttons = [gear]
         let find = UISearchTab { _ in UINavigationController(rootViewController: SearchPage()) }
         // The round button opens straight into typing, and closing it goes back to the tab you were on.
         find.automaticallyActivatesSearch = true

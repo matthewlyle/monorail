@@ -40,8 +40,29 @@ import SwiftUI
             window.rootViewController = t
         } else if !(window.rootViewController is UIHostingController<SignIn>) {
             tabs = nil
-            window.rootViewController = UIHostingController(rootView: SignIn(model: self))
+            replace(UIHostingController(rootView: SignIn(model: self)))
         }
+    }
+
+    /// Starts again on Home, with nothing left of the last library.
+    override func switched() {
+        (nowRecord, interrupted, broken) = (nil, false, false)
+        guard stage == .ready else { return }
+        let t = Tabs(model: self)
+        tabs = t
+        replace(t)
+    }
+
+    /// Everything on screen, sheets too, fades into something new.
+    private func replace(_ c: UIViewController) {
+        guard let window else { return }
+        let was = window.snapshotView(afterScreenUpdates: false)
+        room = nil
+        window.rootViewController?.dismiss(animated: false)
+        window.rootViewController = c
+        guard let was else { return }
+        window.addSubview(was)
+        UIView.animate(withDuration: 0.3 * slow) { was.alpha = 0 } completion: { _ in was.removeFromSuperview() }
     }
 
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
