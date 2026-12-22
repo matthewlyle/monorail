@@ -17,6 +17,10 @@ mkdir -p "$app/Contents/MacOS"
 rm -f "$app/Contents/MacOS/tinytunes"
 cp "$bin/tinytunes" "$app/Contents/MacOS/"
 cp Info.plist "$app/Contents/"
+# The icon, light, dark and tinted. The iPhone app uses the same file.
+mkdir -p "$app/Contents/Resources"
+xcrun actool ../icon/AppIcon.icon --compile "$app/Contents/Resources" --app-icon AppIcon --platform macosx --target-device mac \
+  --minimum-deployment-target 26.0 --output-partial-info-plist /dev/null --errors --output-format human-readable-text >/dev/null
 # Matt's personal team. A steady signature keeps the Keychain from asking again after every build.
 codesign --force --options runtime --sign 9D7DE72FA740EBF56474417B6401A308F95B9E1F "$app"
 if [ "${1:-}" = run ]; then open "$app"; fi
