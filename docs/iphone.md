@@ -76,7 +76,7 @@ The rule stays: things turn into other things. The springs in `app.md` carry ove
 | The room's colours changing with the record | Us, as on the Mac |
 | The cover shrinking into the corner as the songs come up | Us, tied to your scrolling |
 | The queue growing from its button, and the cover flying to the playing song | Us |
-| The download button filling, then shrinking to a tick | Us |
+| The download button filling, with a tick when it's done | Us |
 | Covers finding new places when you sort, filter or pinch | Us, as on the Mac |
 | Colour leaving the covers that can't play when the connection goes, and coming back | Us |
 | Page titles when you change tab | The letters both names share travel, and the count rolls, as on the Mac |
@@ -85,17 +85,17 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 
 ## Downloads
 
-- A "Download" button on the artist's line in Room downloads the album or playlist. It fills from left to right and counts "6 of 14", says "Downloaded", then shrinks to a tick. **Decided 22 December 2026,** from `mockups/iphone/download.html`. It replaces the round arrow and the cover that went grey.
+- A "Download" button on the artist's line in Room downloads the album or playlist. It fills from left to right and counts "6 of 14", and then stays full and says "Downloaded", with a tick for a moment as it finishes. Scrolled, only its arrow shows, on solid white. At first it shrank to a tick, which didn't say enough. **Decided 22 December 2026,** from `mockups/iphone/download.html`. It replaces the round arrow and the cover that went grey.
 - Each song's number is a small spinner while it downloads, and its row lights up when it lands. At the end a ring of light spreads from the button and a shine crosses the cover, which keeps its colour throughout.
 - Scrolled up, the button is a small circle beside the close arrow.
-- Tapping it while it downloads offers "Stop Downloading", and tapping the tick offers "Remove Download". Holding a cover offers the same.
+- Tapping it while it downloads offers "Stop Downloading", and tapping "Downloaded" offers "Remove Download". Holding a cover offers the same.
 - With nothing it may use, it says "Waiting for Wi-Fi". When a song can't be fetched, it says "Try again".
 - Original files. **Decided.** They're exact copies from the server.
 - Downloading carries on in the background. If the address changes on the way, such as when you leave home, it starts again at the new one.
 - A playlist that changes in Plex gets its new songs the next time the app is open on Wi-Fi.
 - Downloads only use Wi-Fi, unless you turn on "Download on mobile data" in Settings. The app doesn't ask each time.
 - They're left out of iCloud backup, because they can be fetched again.
-- With no connection, every record stays in place and the ones that can't play are dimmed. The filter has a Downloaded choice. **Decided.**
+- With no connection, only what's on the phone shows, on every tab, on artist pages and in search. The rest comes back with the connection. Home shows a Downloaded row in place of Newly added. In an album that's only partly downloaded, the missing songs are dimmed. **Changed 22 December 2026:** at first, everything stayed in place and was dimmed.
 - When the queue runs out with no connection, a downloaded record of a similar genre follows. **Decided.**
 
 ## Streaming
@@ -147,6 +147,17 @@ It can't simply be switched on, for three reasons.
 
 The temporary key also has to outlast a long queue. How long it lasts isn't known.
 
+## Picking up again
+
+The large album on Home shows a pause sign, the time you stopped at and the song. Playing it carries on from that second. The time is saved when you pause, every ten seconds, and when something else starts. In a song's last ten seconds it counts as finished.
+
+## Accessibility
+
+- **Larger text:** everything follows the iPhone's text size, up to about twice as large. At the largest sizes covers sit two across, names get two lines, and song lengths make way. Round buttons keep their size, and holding one shows it larger.
+- **VoiceOver:** everything has a name, and pages are read from the top. In the queue, actions move a song up or down or take it out. On an album's name, actions go to the next or previous album.
+- **Reduce Motion:** screens fade instead of growing out of a cover, and nothing flies, springs or shines.
+- **Touch:** a light tap when music starts, stops or skips, and when something lands. A softer one when Room or the queue opens or closes. A small tick for each place a song moves, and where letting go would remove it.
+
 ## What was checked
 
 Confirmed in Apple's documentation or the iOS 27.1 SDK:
@@ -177,7 +188,7 @@ Not confirmed:
 6. **Search, sort and filters,** on the tabs and on an artist's page. **Built 22 December 2026.**
 7. **Mobile data quality, downloads and no connection.** Settings came first, with changing library and signing out. **Built 22 December 2026.** Not yet tried away from home on a real mobile connection.
 8. **Shared listening,** on both apps.
-9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version.
+9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version. **Built 22 December 2026.** Touch feedback can only be felt on the phone.
 10. **Sonos.**
 
 ## Open risks

@@ -7,19 +7,25 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     private var titleWas: TitleFlight.Shown?
     /// A picture of the page you're leaving, for the next one to fade in over.
     private var pageWas: UIView?
-    private let notice = label(.round(13, .semibold), grey)
-    private var said = false
+    private let notice = label(.round(13, .semibold, upTo: 17), grey)
+    private var said = false, wasOff = model.offline
 
     init(model: Model) {
         pages = Tab.allCases.map { t in
-            Page(t.name, sift: t == .albums ? Sift(Sort.allCases, kept: true) { model.lists.albums($0, hidesSingles: $1) } : nil)
+            let sift: Sift? = switch t {
+            case .home: nil
+            case .albums: Sift(Sort.allCases, kept: true) { model.lists.albums($0, hidesSingles: $1) }
+            case .playlists: Sift(least: .max) { _, _ in model.lists.playlists() }
+            case .collections: Sift(least: .max) { _, _ in model.lists.collections() }
+            }
+            return Page(t.name, sift: sift)
         }
         super.init(nibName: nil, bundle: nil)
         let gear = UIButton.round("gearshape.fill", "Settings")
         gear.addAction(UIAction { [weak self, weak gear] _ in
             model.list()
             let s = SettingsSheet()
-            s.preferredTransition = .zoom { _ in gear }
+            if !model.calm { s.preferredTransition = .zoom { _ in gear } }
             self?.present(s, animated: true)
         }, for: .touchUpInside)
         pages[0].buttons = [gear]
@@ -54,7 +60,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        notice.bounds.size = CGSize(width: view.bounds.width, height: 17)
+        notice.bounds.size = CGSize(width: view.bounds.width, height: 21)
         notice.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top - 5.5)
     }
 
@@ -66,25 +72,39 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         if !model.calm { notice.layer.spring("transform.scale", 1.25, 1, time: 0.6, bounce: 0.3) }
     }
 
-    /// Something was downloaded or removed, which a filter may care about.
-    func kept() { pages[1].fill() }
+    /// Something was downloaded or removed. A filter may care, and without a connection every page does.
+    func kept() { if model.offline { regather() } else { pages[1].fill() } }
+
+    /// The connection came or went, so there's more or less to show.
+    private func regather() {
+        pages[0].refill { self.fillHome() }
+        for p in pages.dropFirst() { p.regather() }
+        for case let n as UINavigationController in tabs.compactMap(\.viewController) { for case let p as Page in n.viewControllers.dropFirst() { p.regather() } }
+    }
 
     override func updateProperties() {
         super.updateProperties()
         // With no library at all, the page itself says so.
-        let off = model.offline, t = off ? "Offline" : model.lists.library.albums.isEmpty ? nil : model.trouble
+        let off = model.offline
+        if off != wasOff { wasOff = off; regather() }
+        let t = off ? "Offline" : model.lists.library.albums.isEmpty ? nil : model.trouble
         if let t {
             let s = NSMutableAttributedString(string: off ? "\u{2009} \(t)" : t)
-            if off, let i = UIImage(systemName: "wifi.slash", withConfiguration: UIImage.SymbolConfiguration(font: .round(11, .bold)))?.withRenderingMode(.alwaysTemplate) { s.insert(NSAttributedString(attachment: NSTextAttachment(image: i)), at: 0) }
+            if off, let i = UIImage(systemName: "wifi.slash", withConfiguration: UIImage.SymbolConfiguration(font: .round(11, .bold, upTo: 14)))?.withRenderingMode(.alwaysTemplate) { s.insert(NSAttributedString(attachment: NSTextAttachment(image: i)), at: 0) }
             notice.attributedText = s
+            notice.accessibilityLabel = t
         }
         // It drops out from under the clock.
         guard (t != nil) != said else { return }
         said = t != nil
+        if said, let t { announce(t) }
         let away = model.calm ? CGAffineTransform.identity : CGAffineTransform(translationX: 0, y: -14).scaledBy(x: 0.7, y: 0.7)
         if said { UIView.performWithoutAnimation { notice.transform = away } }
         spring(0.5, said ? 0.25 : 0) { [notice, said] in notice.alpha = said ? 1 : 0; notice.transform = said ? .identity : away }
     }
+
+    /// Goes to the tab another one of these is on.
+    func select(_ o: Tabs) { if let t = tabs.first(where: { $0.identifier == o.selectedTab?.identifier }) { selectedTab = t } }
 
     /// The page you're looking at.
     var page: Page? { covers as? Page }
@@ -98,20 +118,20 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     // MARK: Pages
 
     func fill() {
-        let l = model.lists
         fillHome()
-        let p = l.playlists(), c = l.collections()
-        pages[1].fill()
-        pages[2].show([.init(shape: .grid, entries: p)], count: p.count)
-        pages[3].show([.init(shape: .grid, entries: c)], count: c.count)
+        for p in pages.dropFirst() { p.fill() }
         pages.forEach { $0.recolour() }
-        TitleFlight.warm([(Tab.home.name, nil), (Tab.albums.name, pages[1].count), (Tab.playlists.name, p.count), (Tab.collections.name, c.count)])
+        TitleFlight.warm(pages.map { ($0.name, $0.count) })
     }
 
     private func fillHome() {
         let now: [String: Any] = model.player.song.map { ["playing": $0.album.id] } ?? [:]
         guard let h: HomeList = try? model.engine.now("home", now) else { return }
-        let l = model.lists.home(h)
+        var l = model.lists.home(h)
+        l.again = model.here(l.again)
+        // The first one stays large, even when it wasn't first before.
+        if let f = l.again.first { l.again[0] = Entry(go: f.go, title: f.title, sub: f.sub, covers: f.covers, look: .hero, paused: f.paused) }
+        if model.offline { return pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), .init(name: "Downloaded", shape: .row, entries: model.here(model.lists.albums(.added, hidesSingles: false)))]) }
         pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), .init(name: "Newly added", shape: .row, entries: l.new)])
     }
 
@@ -134,7 +154,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
 
     private func push(_ p: Page, from: UIView?) {
         guard let n = selectedViewController as? UINavigationController else { return }
-        if from != nil { p.preferredTransition = .zoom { [weak from] _ in from } }
+        p.preferredTransition = model.calm ? .crossDissolve : from.map { f in .zoom { [weak f] _ in f } }
         n.interactivePopGestureRecognizer?.delegate = self
         n.pushViewController(p, animated: true)
     }
@@ -173,7 +193,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
 /// The small player: cover, song, artist, play or pause, and next.
 final class Bar: UIView {
     let cover = CoverView()
-    private let words = UIView(), title = label(.round(15, .semibold)), artist = label(.round(14), UIColor(white: 0.77, alpha: 1)), play = UIButton(type: .system), ahead = UIButton(type: .system)
+    private let words = UIView(), title = label(.round(15, .semibold, upTo: 23)), artist = label(.round(14, upTo: 17), UIColor(white: 0.77, alpha: 1)), play = UIButton(type: .system), ahead = UIButton(type: .system)
     private var id: Int?
 
     init() {
@@ -186,8 +206,8 @@ final class Bar: UIView {
             b.accessibilityLabel = name
         }
         ahead.setImage(UIImage(systemName: "forward.fill"), for: .normal)
-        play.addAction(UIAction { _ in model.toggle() }, for: .touchUpInside)
-        ahead.addAction(UIAction { _ in model.skip(1) }, for: .touchUpInside)
+        play.addAction(UIAction { _ in Touch.tap(); model.toggle() }, for: .touchUpInside)
+        ahead.addAction(UIAction { _ in Touch.tap(); model.skip(1) }, for: .touchUpInside)
         for v in [cover, words, play, ahead] { addSubview(v) }
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(open)))
         words.isAccessibilityElement = true
@@ -223,7 +243,9 @@ final class Bar: UIView {
         ahead.frame = CGRect(x: right - 44, y: (h - 44) / 2, width: 44, height: 44)
         play.frame = ahead.isHidden ? ahead.frame : ahead.frame.offsetBy(dx: -44, dy: 0)
         words.frame = CGRect(x: cover.frame.maxX + 11, y: (h - 36) / 2, width: max(0, play.frame.minX - cover.frame.maxX - 17), height: 36)
-        title.frame = CGRect(x: 0, y: 0, width: words.bounds.width, height: 18)
+        // Apple's bar never gets taller, so large text keeps only the song's name.
+        artist.isHidden = Type.isLarge
+        title.frame = CGRect(x: 0, y: 0, width: words.bounds.width, height: artist.isHidden ? 36 : 18)
         artist.frame = CGRect(x: 0, y: 18, width: words.bounds.width, height: 18)
     }
 }

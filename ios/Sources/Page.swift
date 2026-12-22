@@ -13,11 +13,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         var size: Int { shape == .songs ? tracks.count : shape == .faces ? near.count : isNone ? 1 : entries.count }
         /// Whether it would look any different.
         func same(_ o: Shelf) -> Bool {
-            name == o.name && shape == o.shape && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.note == $1.note && $0.covers == $1.covers }
+            name == o.name && shape == o.shape && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.paused == $1.paused && $0.from == $1.from && $0.covers == $1.covers }
         }
     }
     let deep: Bool
-    private let name: String
+    let name: String
     private var shelves: [Shelf] = []
     private(set) var count: Int?
     let sift: Sift?
@@ -27,7 +27,9 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     let edge = Fade([.black, UIColor(white: 0, alpha: 0)], [0.55, 1]), wait = label(.round(16), grey, lines: 0)
     /// Covers across.
     private static var across = settings.object(forKey: "across") as? Int ?? 3
-    private var across = Page.across, laid: CGFloat = 0
+    private var across = Page.fitting, laid: CGFloat = 0
+    /// Large text needs wide covers.
+    private static var fitting: Int { Type.isLarge ? 2 : across }
     /// The grid as it was before a pinch, while it fades.
     private weak var old: UIView?
 
@@ -69,20 +71,30 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         super.viewWillAppear(animated)
         // Search has Apple's bar, and what's opened from it doesn't.
         navigationController?.setNavigationBarHidden(true, animated: false)
-        if across != Self.across { across = Self.across; list.setCollectionViewLayout(layout(), animated: false) }
+        if across != Self.fitting { across = Self.fitting; list.setCollectionViewLayout(layout(), animated: false) }
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         edge.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + 10)
-        wait.frame = CGRect(x: 40, y: view.bounds.midY - 60, width: view.bounds.width - 80, height: 80)
+        wait.frame = CGRect(x: 40, y: view.bounds.midY - 100, width: view.bounds.width - 80, height: 160)
     }
 
     /// While there's nothing to show, it says why.
     override func updateProperties() {
         super.updateProperties()
-        wait.text = model.trouble ?? "Reading your library"
-        wait.isHidden = !model.lists.library.albums.isEmpty
+        let none = model.lists.library.albums.isEmpty
+        wait.text = none ? model.trouble ?? "Reading your library" : bareWords
+        wait.isHidden = !none && (!model.offline || !shelves.isEmpty)
+    }
+
+    /// What it says without a connection, when nothing it shows is on this phone.
+    var bareWords: String? {
+        switch name {
+        case Tab.playlists.name: "Playlists you download show here when you're offline."
+        case Tab.collections.name: "Collections with a downloaded album show here when you're offline."
+        default: "Albums you download show here when you're offline."
+        }
     }
 
     func show(_ s: [Shelf], count n: Int? = nil) {
@@ -92,12 +104,25 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         shelves = s
         count = n
         list.reloadData()
+        setNeedsUpdateProperties()
     }
 
     /// Shows everything the filters let through, in order.
     func fill() {
         guard let e = sift?.entries() else { return }
         show([Shelf(shape: .grid, entries: e, stays: sift!.isNarrow)], count: e.count)
+    }
+
+    /// There's more or less to show, because the connection came or went.
+    func regather() {
+        guard let sift, !shelves.isEmpty, view.window != nil, !(sift.entries().isEmpty && !sift.isNarrow) else { return refill { self.fill() } }
+        resift()
+    }
+
+    /// Everything on it fades into something else.
+    func refill(_ f: @escaping () -> Void) {
+        guard isViewLoaded, view.window != nil else { return f() }
+        UIView.transition(with: view, duration: 0.3 * slow, options: [.transitionCrossDissolve, .allowUserInteraction], animations: f)
     }
 
     /// After sorting or filtering, covers move to their new places. New ones grow in, and the rest fade away.
@@ -213,12 +238,13 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     }
 
     func collectionView(_ c: UICollectionView, didSelectItemAt p: IndexPath) {
+        c.deselectItem(at: p, animated: false)
         let s = shelves[p.section]
         if s.isNone { return }
-        if s.shape == .songs { return model.canPlay(s.tracks[p.item]) ? model.play(s.tracks[p.item]) : model.refuse(c.cellForItem(at: p)) }
+        if s.shape == .songs { Touch.tap(); return model.play(s.tracks[p.item]) }
         if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face); return }
         switch s.entries[p.item].go {
-        case .record(let r): if model.can(r) || model.player.song?.record == r { model.open(r, from: self) } else { model.refuse(c.cellForItem(at: p)) }
+        case .record(let r): model.open(r, from: self)
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .artist(let a): (tabBarController as? Tabs)?.push(artist: a, from: (c.cellForItem(at: p) as? TileCell)?.source)
         }
@@ -230,13 +256,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         if s.isNone { return nil }
         if s.shape == .songs {
             let t = s.tracks[p.item]
-            guard model.canPlay(t) else { return nil }
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
                 Model.menu { model.play(t) } add: { next in model.add(model.waiting(t), next: next, from: (self?.list.cellForItem(at: p) as? SongTile)?.cover) }
             }
         }
         let go = s.shape == .faces ? Go.artist(s.near[p.item].name) : s.entries[p.item].go
-        guard model.can(go) else { return nil }
         var record: Record?
         if case .record(let r) = go { record = r }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
@@ -302,7 +326,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             h.show(name, count, sift?.buttons ?? buttons, deep: deep)
             h.away = titleAway
             h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
-            h.onPlay = { [weak self] in model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+            h.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         }
         return v
     }
@@ -314,7 +338,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     }
 
     /// What's above everything else, and how tall it is.
-    var lead: (kind: String, height: CGFloat) { ("head", 52) }
+    var lead: (kind: String, height: CGFloat) { ("head", HeadCell.high) }
 
     /// What's above has another height now. The page doesn't scroll to make up for it.
     func relay() {
@@ -336,21 +360,21 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             let s: NSCollectionLayoutSection
             switch shelf.shape {
             case .hero:
-                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), 144), subitems: [.init(layoutSize: size(.fractionalWidth(1), 144))]))
+                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), TileCell.hero), subitems: [.init(layoutSize: size(.fractionalWidth(1), TileCell.hero))]))
             case .row:
-                s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(124), 170), subitems: [.init(layoutSize: size(.absolute(124), 170))]))
+                s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(TileCell.wide), TileCell.wide + 4 + TileCell.under), subitems: [.init(layoutSize: size(.absolute(TileCell.wide), TileCell.wide + 4 + TileCell.under))]))
                 s.interGroupSpacing = 14
                 s.orthogonalScrollingBehavior = .continuous
             case .songs:
-                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), 58), subitems: [.init(layoutSize: size(.fractionalWidth(1), 58))]))
+                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), SongTile.high), subitems: [.init(layoutSize: size(.fractionalWidth(1), SongTile.high))]))
             case .faces:
-                s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(FaceCell.side), 134), subitems: [.init(layoutSize: size(.absolute(FaceCell.side), 134))]))
+                s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(FaceCell.side), FaceCell.high), subitems: [.init(layoutSize: size(.absolute(FaceCell.side), FaceCell.high))]))
                 s.interGroupSpacing = 16
                 s.orthogonalScrollingBehavior = .continuous
             case .grid where shelf.isNone:
-                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), 220), subitems: [.init(layoutSize: size(.fractionalWidth(1), 220))]))
+                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), 114 + Type.tall(106, 20)), subitems: [.init(layoutSize: size(.fractionalWidth(1), 114 + Type.tall(106, 20)))]))
             case .grid:
-                let gap: CGFloat = n == 4 ? 10 : 14, side = ((w - 40 - gap * CGFloat(n - 1)) / CGFloat(n)).rounded(.down), h = side + (side < 90 ? 0 : 42)
+                let gap: CGFloat = n == 4 ? 10 : 14, side = ((w - 40 - gap * CGFloat(n - 1)) / CGFloat(n)).rounded(.down), h = side + (side < 90 ? 0 : TileCell.under)
                 let g = NSCollectionLayoutGroup.horizontal(layoutSize: size(.fractionalWidth(1), h), repeatingSubitem: .init(layoutSize: size(.absolute(side), h)), count: n)
                 g.interItemSpacing = .fixed(gap)
                 s = NSCollectionLayoutSection(group: g)
@@ -359,7 +383,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             s.contentInsets = .init(top: shelf.name.isEmpty ? 14 : 2, leading: 20, bottom: 0, trailing: 20)
             if !shelf.name.isEmpty {
                 s.contentInsets.bottom = 0
-                s.boundarySupplementaryItems = [NSCollectionLayoutBoundarySupplementaryItem(layoutSize: size(.fractionalWidth(1), 54), elementKind: "name", alignment: .top)]
+                s.boundarySupplementaryItems = [NSCollectionLayoutBoundarySupplementaryItem(layoutSize: size(.fractionalWidth(1), 27 + Type.tall(27, 22)), elementKind: "name", alignment: .top)]
             }
             return s
         }, configuration: config)
@@ -370,6 +394,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     /// Two, three or four across. The cover under your fingers stays put.
     @objc private func pinched(_ g: UIPinchGestureRecognizer) {
+        guard !Type.isLarge else { return }
         if g.state == .began {
             list.panGestureRecognizer.isEnabled = false
             list.panGestureRecognizer.isEnabled = true
@@ -381,7 +406,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         across = n
         Self.across = n
         settings.set(n, forKey: "across")
-        UISelectionFeedbackGenerator().selectionChanged()
+        Touch.step()
         regrid(p, was)
     }
 

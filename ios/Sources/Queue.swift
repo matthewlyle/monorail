@@ -10,9 +10,14 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     /// Songs under your finger. `order` is the queue as it would be if you let go.
     private struct Lift { let ids: Set<Int>, songs: [Queued], rest: [Queued], mids: [CGFloat], whole: Bool, grab: CGFloat; var finger: CGFloat, order: [Queued], to: Int }
     /// Songs you're swiping away.
-    private struct Swipe { let ids: Set<Int>, part: Part, views: [UIView], bins: [UIView], far: CGFloat }
+    private struct Swipe { let ids: Set<Int>, part: Part, views: [UIView], bins: [UIView], far: CGFloat; var armed = false }
 
-    private static let side: CGFloat = 46, foot: CGFloat = 148
+    private static let side: CGFloat = 46
+    private static var foot: CGFloat { 148 + Controls.time }
+    /// How tall a row is with the artist under the song's name, with only the name, and the line before the similar songs.
+    private static var two: CGFloat { 15 + Row.one + Row.other }
+    private static var plain: CGFloat { 20 + Row.one }
+    private static var tail: CGFloat { Type.isLarge ? 14 + 2 * Type.tall(22, 17) : 36 + Type.tall(22, 17) }
     /// Rows reach a little past Room's margin, so the covers in them line up with everything else.
     private static let edge: CGFloat = 4, gap: CGFloat = 8
 
@@ -68,6 +73,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         scroll.contentInsetAdjustmentBehavior = .never
         port.mask = fade
         port.addSubview(scroll)
+        then.numberOfLines = Type.isLarge ? 2 : 1
         then.text = "Then something similar"
         again.setImage(UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)), for: .normal)
         again.tintColor = grey
@@ -76,7 +82,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         same.onTintColor = .white
         same.thumbTintColor = .black
         same.accessibilityLabel = "Then something similar"
-        same.addAction(UIAction { _ in model.toggleSimilar() }, for: .valueChanged)
+        same.addAction(UIAction { _ in Touch.step(); model.toggleSimilar() }, for: .valueChanged)
         for v in [then, again, same] { tail.addSubview(v) }
         scroll.addSubview(tail)
         for v in [port, head, until, nothing, hint, cross] { inside.addSubview(v) }
@@ -110,7 +116,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private var button: CGRect { CGRect(x: bounds.width - 64, y: bounds.height - 78, width: 44, height: 44) }
     /// As wide as the whole queue, and only as tall as its words. The close button keeps its place.
     private var card: CGRect {
-        let w = full.width, h = 64 + hint.sizeThatFits(CGSize(width: w - 56, height: 999)).height + 40 + button.height + 26
+        let w = full.width, h = 34 + Type.tall(30, 20) + hint.sizeThatFits(CGSize(width: w - 56, height: 999)).height + 40 + button.height + 26
         return CGRect(x: full.minX, y: full.maxY - h, width: w, height: h)
     }
     private var full: CGRect { bounds.insetBy(dx: 8, dy: 8) }
@@ -138,11 +144,11 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         radius = max(30, probe.effectiveRadius(corner: .topLeft))
         let top = max(28, safeAreaInsets.top + 4)
         inside.bounds.size = bounds.size
-        head.frame = CGRect(x: 20, y: top, width: bounds.width - 40, height: 40)
-        until.frame = CGRect(x: 20, y: top + 40, width: bounds.width - 40, height: 23)
-        port.frame = CGRect(x: full.minX, y: top + 68, width: full.width, height: max(1, bounds.height - Self.foot - top - 68))
-        nothing.frame = CGRect(x: card.minX + 28, y: card.minY + 28, width: card.width - 56, height: 30)
-        hint.frame = CGRect(x: card.minX + 28, y: card.minY + 64, width: card.width - 56, height: hint.sizeThatFits(CGSize(width: card.width - 56, height: 999)).height)
+        head.frame = CGRect(x: 20, y: top, width: bounds.width - 40, height: Type.tall(40, 34))
+        until.frame = CGRect(x: 20, y: head.frame.maxY, width: bounds.width - 40, height: Type.tall(23, 17))
+        port.frame = CGRect(x: full.minX, y: until.frame.maxY + 5, width: full.width, height: max(1, bounds.height - Self.foot - until.frame.maxY - 5))
+        nothing.frame = CGRect(x: card.minX + 28, y: card.minY + 28, width: card.width - 56, height: Type.tall(30, 20))
+        hint.frame = CGRect(x: card.minX + 28, y: nothing.frame.maxY + 6, width: card.width - 56, height: hint.sizeThatFits(CGSize(width: card.width - 56, height: 999)).height)
         cross.frame = button
         fade.gradient.locations = [0, 4 / high, 1 - 34 / high, 1].map { NSNumber(value: $0) }
         scroll.frame = port.bounds
@@ -168,7 +174,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
                 if !lines.isEmpty { y += p == .now || lines.last!.part == .now ? 8 : 10 }
                 if !plain { runs.append(Run(id: l[i].id, album: l[i].album, part: p, y: y, end: y, songs: l[i..<j].map(\.id))) }
                 for k in i..<j {
-                    let first = k == i && !plain, h: CGFloat = p == .now ? 58 : first ? 56 : 42
+                    let first = k == i && !plain, h: CGFloat = p == .now ? Self.two + 2 : first ? Self.two : Self.plain
                     lines.append(Line(song: l[k], part: p, y: y, height: h, head: first))
                     y += h
                 }
@@ -186,7 +192,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         if !lines.isEmpty {
             y += 10
             heading = y
-            y += 58
+            y += Self.tail
             put(model.after, .after)
         }
         tall = y
@@ -200,11 +206,11 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     }
 
     private var offset: CGFloat { scroll.contentOffset.y }
-    private func pinned(_ y: CGFloat) -> CGFloat { min(max(y, offset + 4), offset + high - 34 - 58) }
+    private func pinned(_ y: CGFloat) -> CGFloat { min(max(y, offset + 4), offset + high - 36 - Self.two) }
     /// Songs scrolling up behind the playing one are gone before they'd come out above it.
     private func under(_ bottom: CGFloat) -> CGFloat {
         guard let now = lines.first(where: { $0.part == .now }), now.y < offset + 4 else { return 1 }
-        return min(1, max(0, (bottom - offset - 46) / 14))
+        return min(1, max(0, (bottom - offset - Self.two + 10) / 14))
     }
     /// How far the songs under your finger are from their place.
     private var pulledBy: CGFloat {
@@ -245,7 +251,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             if let only, !held || only.isEmpty { continue }
             let near = r.part == .now || held || (r.end > from && r.y < to)
             guard near || discs[r.id] != nil else { continue }
-            let y = r.part == .now ? pinned(r.y) + 6 : held ? r.y + 5 + by : max(r.y + 5, min(offset + (r.part == .played ? 8 : 70), r.end - Self.side - 5))
+            let y = r.part == .now ? pinned(r.y) + 6 : held ? r.y + 5 + by : max(r.y + 5, min(offset + (r.part == .played ? 8 : Self.two + 14), r.end - Self.side - 5))
             let f = CGRect(x: Self.edge + Self.gap, y: y, width: Self.side, height: Self.side), strength: CGFloat = r.part == .played || r.part == .after ? 0.45 : 1
             if discs[r.id] == nil {
                 let d = Disc(r.id)
@@ -266,11 +272,11 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         }
         guard only == nil else { return }
         tail.isHidden = heading == nil
-        if let h = heading { tail.frame = CGRect(x: Self.edge, y: h, width: wide, height: 58) }
-        then.frame = CGRect(x: Self.gap, y: 0, width: wide - 130, height: 58)
+        if let h = heading { tail.frame = CGRect(x: Self.edge, y: h, width: wide, height: Self.tail) }
+        then.frame = CGRect(x: Self.gap, y: 0, width: wide - 130, height: Self.tail)
         same.sizeToFit()
-        same.center = CGPoint(x: wide - Self.gap - same.bounds.width / 2, y: 29)
-        again.frame = CGRect(x: same.frame.minX - 50, y: 7, width: 44, height: 44)
+        same.center = CGPoint(x: wide - Self.gap - same.bounds.width / 2, y: Self.tail / 2)
+        again.frame = CGRect(x: same.frame.minX - 50, y: Self.tail / 2 - 22, width: 44, height: 44)
         again.alpha = model.similar ? 1 : 0
         if same.isOn != model.similar { same.setOn(model.similar, animated: open && !moving) }
     }
@@ -325,7 +331,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         write()
         let ids = Set(lines.map(\.song.id)), firsts = Set(runs.map(\.id))
         // The first song in view that's still in the list keeps its place, so removing what's above it doesn't lose where you were.
-        let stay = home || lift != nil ? nil : had.first { $0.part != .now && $0.y > offset + 58 && ids.contains($0.song.id) }
+        let stay = home || lift != nil ? nil : had.first { $0.part != .now && $0.y > offset + Self.two + 2 && ids.contains($0.song.id) }
         let shift = stay.flatMap { s in lines.first { $0.song.id == s.song.id && $0.part == s.part }.map { $0.y - s.y } } ?? 0
         let mine = turn
         spring(0.42) { [self] in
@@ -549,11 +555,13 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     private func tapped(_ id: Int) {
         guard open, lift == nil, swipe == nil, let i = model.line.firstIndex(where: { $0.id == id }) else { return }
+        Touch.tap()
         model.jump(i)
     }
 
     private func another() {
         if !model.calm { again.imageView?.layer.spring("transform.rotation.z", -2 * Double.pi, 0, time: 0.6, bounce: 0.1) }
+        Touch.tap()
         model.refresh()
     }
 
@@ -597,6 +605,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             let still = s.part == .now, x = min(0, still ? t.x * 0.2 : t.x)
             for v in s.views { v.transform = CGAffineTransform(translationX: x, y: 0) }
             if !still { for b in s.bins { b.alpha = min(1, max(0, (-x - 16) / (s.far - 16))) } }
+            // You feel the point where letting go removes it.
+            if !still, (x < -s.far) != s.armed { swipe?.armed.toggle(); Touch.step() }
             guard over else { return }
             swipe = nil
             guard pan.state == .ended, !still, x < -s.far || (v.x < -700 && x < -20) else {
@@ -630,7 +640,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             guard let h = hit(press.location(in: scroll)), h.part == .next, let first = lines.first(where: { $0.song.id == h.ids[0] }) else { return }
             let ids = Set(h.ids), y = press.location(in: scroll).y, songs = model.queue.filter { ids.contains($0.id) }, rest = model.queue.filter { !ids.contains($0.id) }
             guard let at = model.queue.firstIndex(where: { ids.contains($0.id) }), !songs.isEmpty else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Touch.tap()
             scroll.panGestureRecognizer.isEnabled = false
             lift = pick(ids, songs, rest, h.cover, y - first.y, y - offset, at: at)
             plan()
@@ -659,6 +669,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         guard var l = lift else { return }
         let top = offset + l.finger - l.grab, to = l.mids.partitioned { $0 < top }
         guard to != l.to else { return place(only: l.ids) }
+        Touch.step()
         l.to = to
         l.order = Array(l.rest[..<to]) + l.songs + Array(l.rest[to...])
         lift = l
@@ -676,7 +687,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         guard let l = lift else { return }
         lift = nil
         let was = model.queue
-        if keep { model.move(l.ids, to: l.to) }
+        if keep { Touch.tap(); model.move(l.ids, to: l.to) }
         // Nothing moved, so the queue won't say so itself.
         if model.queue == was, open { plan(); spring(0.42) { self.place() } }
     }
@@ -702,7 +713,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     /// The cover and every song soften, melt into the new ones and sharpen again, in one slow wave down the list.
     private func turnOver(_ old: [Old]) {
-        let view = (offset - 40)...(offset + high), now = CACurrentMediaTime(), top = (heading ?? 0) + 58
+        let view = (offset - 40)...(offset + high), now = CACurrentMediaTime(), top = (heading ?? 0) + Self.tail
         let going = old.filter { !$0.cover && view.contains($0.y) }, coming = lines.filter { $0.part == .after }.compactMap { a in rows[a.song.id].map { (y: a.y, row: $0) } }.filter { view.contains($0.y) }
         let soft = Blurred.words(going.compactMap { ($0.layer.delegate as? Row)?.words.layer } + coming.map(\.row.words.layer))
         guard soft.count == going.count + coming.count else { return clear() }
@@ -794,6 +805,8 @@ private final class Disc: UIControl {
 
 /// A song in the queue.
 private final class Row: UIControl {
+    static var one: CGFloat { Type.tall(22, 17) }
+    static var other: CGFloat { Type.tall(19, 15) }
     let id: Int, body = UIView(), words = UIView(), bin = UIImageView(image: UIImage(systemName: "trash.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18)))
     let title = label(.round(17, .semibold)), sub = label(.round(15), grey), time = label(.digits(15), grey), bars = Bars()
 
@@ -818,19 +831,26 @@ private final class Row: UIControl {
         addSubview(body)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: "Play Next") { _ in model.playNext([q.id]); return true },
-            UIAccessibilityCustomAction(name: "Remove") { _ in model.remove([q.id]); return true },
-        ]
     }
     required init?(coder: NSCoder) { fatalError() }
 
     override var isHighlighted: Bool { didSet { if isHighlighted != oldValue { spring(0.2) { self.body.alpha = self.isHighlighted ? 0.6 : 1 } } } }
 
-    func say(_ part: String, _ when: String) { accessibilityLabel = ["\(title.text!), \(sub.text!)", part, when].filter { !$0.isEmpty }.joined(separator: ", "); if !when.isEmpty { time.text = when } }
+    /// What VoiceOver can do instead of dragging and swiping.
+    private func offer(_ part: String) {
+        guard part != offered else { return }
+        offered = part
+        let id = id
+        func act(_ n: String, _ f: @escaping () -> Void) -> UIAccessibilityCustomAction { UIAccessibilityCustomAction(name: n) { _ in f(); return true } }
+        func step(_ by: Int) { if let i = model.queue.firstIndex(where: { $0.id == id }) { model.move([id], to: i + by) } }
+        accessibilityCustomActions = part == "Now playing" ? [] : [act("Play Next") { model.playNext([id]) }] + (part == "Up next" ? [act("Move Up") { step(-1) }, act("Move Down") { step(1) }] : []) + [act("Remove") { model.remove([id]) }]
+    }
+    private var offered = ""
+
+    func say(_ part: String, _ when: String) { offer(part); accessibilityLabel = ["\(title.text!), \(sub.text!)", part, when].filter { !$0.isEmpty }.joined(separator: ", "); if !when.isEmpty { time.text = when } }
 
     func lay(_ f: CGRect, _ head: Bool, _ now: Bool, _ up: (first: Bool, last: Bool)?, dim: Bool, timed: Bool) {
-        let w = f.width, h = f.height, two = head || now, x: CGFloat = 66, right: CGFloat = 8 + (now ? 24 : timed ? 82 : 0)
+        let w = f.width, h = f.height, two = head || now, x: CGFloat = 66, timed = timed && !Type.isLarge, tw = Type.tall(80, 15), right: CGFloat = 8 + (now ? 24 : timed ? tw + 2 : 0)
         layer.zPosition = up != nil ? 6 : now ? 3 : 1
         bounds.size = f.size
         center = CGPoint(x: f.midX, y: f.midY)
@@ -849,10 +869,10 @@ private final class Row: UIControl {
         body.layer.shadowPath = up?.last == true ? UIBezierPath(roundedRect: CGRect(origin: .zero, size: f.size), cornerRadius: 14).cgPath : nil
         words.frame = CGRect(origin: .zero, size: f.size)
         words.alpha = dim ? 0.5 : 1
-        title.frame = CGRect(x: x, y: two ? h / 2 - 20 : h / 2 - 11, width: max(0, w - x - right), height: 22)
-        sub.frame = CGRect(x: x, y: h / 2 + 1, width: max(0, w - x - right), height: 19)
+        title.frame = CGRect(x: x, y: two ? h / 2 - (Self.one + Self.other - 1) / 2 : (h - Self.one) / 2, width: max(0, w - x - right), height: Self.one)
+        sub.frame = CGRect(x: x, y: h / 2 - (Self.one + Self.other - 1) / 2 + Self.one - 1, width: max(0, w - x - right), height: Self.other)
         sub.alpha = two ? 1 : 0
-        time.frame = CGRect(x: w - 88, y: h / 2 - 10, width: 80, height: 20)
+        time.frame = CGRect(x: w - 8 - tw, y: 0, width: tw, height: h)
         time.alpha = timed ? 1 : 0
         bars.frame.origin = CGPoint(x: w - 25, y: h / 2 - 8)
         bars.alpha = now ? 1 : 0

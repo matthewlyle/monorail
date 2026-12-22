@@ -1,10 +1,10 @@
 import UIKit
 
-/// Downloads what Room shows. It says how far it is and fills as songs arrive, then shrinks to a tick.
+/// Downloads what Room shows. It says how far it is and fills as songs arrive, and stays full once they're all here.
 final class KeepButton: UIButton {
     static let high: CGFloat = 32
     private let pill = UIView(), under = Words(), fill = UIView(), over = Words()
-    private var record: Record?, seen: Downloads.State?, short = false, shrinking: Task<Void, Never>?
+    private var record: Record?, seen: Downloads.State?, settled = false, settling: Task<Void, Never>?
     private var amount: CGFloat = 0 { didSet { if amount != oldValue { setNeedsLayout() } } }
     /// How wide it is with its words.
     private(set) var wide = KeepButton.high
@@ -26,8 +26,9 @@ final class KeepButton: UIButton {
         addSubview(pill)
         addAction(UIAction { [weak self] _ in
             guard let r = self?.record, model.downloads.state(r) == .none else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Touch.tap()
             model.downloads.keep(r)
+            announce("Downloading")
         }, for: .touchUpInside)
         configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.pill.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity } }
     }
@@ -42,7 +43,7 @@ final class KeepButton: UIButton {
         if record != r {
             record = r
             seen = nil
-            shrinking?.cancel()
+            settling?.cancel()
         }
         update()
     }
@@ -58,21 +59,25 @@ final class KeepButton: UIButton {
             UIView.animate(withDuration: p < amount || model.calm ? 0.2 : 0.3, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) { self.amount = p; self.layoutIfNeeded() }
         }
         guard new else { return }
-        shrinking?.cancel()
-        short = s == .done && first
+        settling?.cancel()
+        settled = s == .done && first
         write(s, moving: !first)
         menu = s == .none ? nil : UIMenu(children: Model.keeping(r))
         showsMenuAsPrimaryAction = s != .none
         accessibilityLabel = switch s { case .none: "Download"; case .done: "Downloaded"; case .going: "Downloading"; case .waiting: "Waiting for Wi-Fi"; case .stuck: "Some songs couldn't be downloaded"; case .full: "No space left" }
+        largeContentTitle = accessibilityLabel
+        largeContentImage = UIImage(systemName: "arrow.down")
+        if !first, s == .stuck || s == .full { Touch.no() }
         accessibilityValue = if case .going = s { "\(Int(p * 100)) percent" } else { nil }
         guard s == .done, !first, was != Downloads.State.none else { return }
         if !model.calm { pill.layer.spring("transform.scale", 0.86, 1, time: 0.55, bounce: 0.45) }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Touch.done()
+        announce("Downloaded \(r.title)")
         arrived()
-        shrinking = Task { [weak self] in
+        settling = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.9 * slow))
             guard !Task.isCancelled, let self else { return }
-            short = true
+            settled = true
             write(.done, moving: true)
         }
     }
@@ -84,11 +89,11 @@ final class KeepButton: UIButton {
         case .waiting: model.downloads.roams ? ("wifi.slash", "Waiting") : ("wifi", "Waiting for Wi-Fi")
         case .stuck: ("arrow.clockwise", "Try again")
         case .full: ("exclamationmark", "No space left")
-        case .done: ("checkmark", short ? "" : "Downloaded")
+        case .done: (settled ? "arrow.down" : "checkmark", "Downloaded")
         }
         // Counting up never changes the width.
         let longest = if case .going(_, let all) = s { Words.width("\(all.formatted()) of \(all.formatted())".map { $0.isNumber ? "0" : String($0) }.joined()) } else { Words.width(text) }
-        let w = text.isEmpty ? Self.high : longest + 48
+        let w = longest + 48
         for l in [under, over] { l.put(icon, text, moving: moving) }
         guard w != wide else { return }
         wide = w
@@ -111,7 +116,8 @@ final class KeepButton: UIButton {
 
     /// An icon and what's beside it. There are two: one on the button, and one on the part that's filled.
     private final class Words: UIView {
-        private static let font = UIFont.digits(15, .semibold)
+        /// It keeps its size, like the buttons around it. Holding it with large text shows it larger.
+        private static let font = UIFont(descriptor: UIFont.digits(15, .semibold).fontDescriptor, size: 15)
         private let row = UIView()
         private var icon = UIImageView(), text = label(Words.font)
         private var shown = ""
@@ -243,16 +249,5 @@ extension UIView {
         CATransaction.setCompletionBlock { g.removeFromSuperlayer() }
         g.add(move, forKey: "shine")
         CATransaction.commit()
-    }
-}
-
-/// Something in a list that dims when it can't play without a connection.
-extension UIView {
-    /// Colour leaves in a wave from the top corner, and comes back the same way.
-    func dim(_ on: Bool, _ views: [UIView], covers: [CoverView] = [], moving: Bool) {
-        let f = { for v in views { v.alpha = on ? 0.38 : 1 }; for c in covers { c.drained = on } }
-        guard moving, let window else { return UIView.performWithoutAnimation(f) }
-        let p = convert(CGPoint.zero, to: window), wait = model.calm ? 0 : max(0, p.y + p.x * 0.5) * 0.00055 * slow
-        UIView.animate(withDuration: (model.calm ? 0.16 : 0.45) * slow, delay: wait, options: [.beginFromCurrentState, .allowUserInteraction], animations: f)
     }
 }

@@ -24,7 +24,7 @@ final class Sift {
 
     /// What the page shows now.
     func entries() -> [Entry] {
-        let all = source(sort, hides)
+        let all = model.here(source(sort, hides))
         whole = max(whole, all.count)
         filter.all = all.compactMap(\.covers.first)
         filter.count()
@@ -56,7 +56,7 @@ final class Sift {
 
     private func refresh() {
         filterButton.lit = filter.isOn
-        filterButton.accessibilityValue = filter.chosen.map(\.name).joined(separator: ", ")
+        filterButton.accessibilityValue = filter.isOn ? filter.chosen.map(\.name).joined(separator: ", ") : nil
         sortButton.accessibilityValue = sort.rawValue
         filterButton.put(filterMenu())
         sortButton.put(sortMenu())
@@ -117,6 +117,10 @@ extension UIButton {
         b.configuration?.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
         b.configuration?.cornerStyle = .capsule
         b.accessibilityLabel = name
+        // The symbol keeps its size, so holding it with large text shows it larger.
+        b.showsLargeContentViewer = true
+        b.largeContentTitle = name
+        b.addInteraction(UILargeContentViewerInteraction())
         return b
     }
 
@@ -154,8 +158,9 @@ final class NoneCell: UICollectionViewCell {
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = contentView.bounds.width, b = clear.intrinsicContentSize.width
-        words.frame = CGRect(x: 0, y: 70, width: w, height: 26)
-        clear.frame = CGRect(x: (w - b) / 2, y: 112, width: b, height: 44)
+        let h = Type.tall(26, 20)
+        words.frame = CGRect(x: 0, y: 70, width: w, height: h)
+        clear.frame = CGRect(x: (w - b) / 2, y: 86 + h, width: b, height: max(44, clear.intrinsicContentSize.height))
     }
 }
 

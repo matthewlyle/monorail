@@ -3,13 +3,15 @@ import SwiftUI
 let grey = UIColor(white: 0.67, alpha: 1), coverCorner: CGFloat = 6
 
 extension UIFont {
-    static func round(_ size: CGFloat, _ weight: Weight = .regular) -> UIFont {
+    static func round(_ size: CGFloat, _ weight: Weight = .regular, upTo most: CGFloat = .infinity) -> UIFont {
+        let size = Type.points(size, upTo: most)
         let f = systemFont(ofSize: size, weight: weight)
         return f.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? f
     }
     /// Digits that don't jump about.
     static func digits(_ size: CGFloat, _ weight: Weight = .regular) -> UIFont {
-        UIFont(descriptor: round(size, weight).fontDescriptor.addingAttributes([.featureSettings: [[UIFontDescriptor.FeatureKey.type: kNumberSpacingType, .selector: kMonospacedNumbersSelector]]]), size: size)
+        let f = round(size, weight)
+        return UIFont(descriptor: f.fontDescriptor.addingAttributes([.featureSettings: [[UIFontDescriptor.FeatureKey.type: kNumberSpacingType, .selector: kMonospacedNumbersSelector]]]), size: f.pointSize)
     }
 }
 
@@ -40,9 +42,6 @@ final class CoverView: UIImageView {
     /// How dark it is, for the ones behind in a stack.
     var shade: CGFloat = 0 { didSet { dark.opacity = Float(shade) } }
     private let dark = CALayer()
-    /// It has no colour, because it can't play now.
-    var drained = false { didSet { if drained != oldValue { drain.alpha = drained ? 1 : 0 } } }
-    private let drain = UIView()
     /// The holding colour. As the view's own background, Apple's zoom would stretch it down the whole page.
     private let base = CALayer()
 
@@ -56,11 +55,6 @@ final class CoverView: UIImageView {
         dark.backgroundColor = UIColor.black.cgColor
         dark.opacity = 0
         layer.addSublayer(base)
-        drain.backgroundColor = .gray
-        drain.layer.compositingFilter = "saturationBlendMode"
-        drain.alpha = 0
-        drain.isUserInteractionEnabled = false
-        addSubview(drain)
         layer.addSublayer(dark)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -97,7 +91,6 @@ final class CoverView: UIImageView {
     override func layoutSubviews() {
         super.layoutSubviews()
         name.frame = bounds.insetBy(dx: 8, dy: 8)
-        drain.frame = bounds
         quietly { base.frame = bounds; dark.frame = bounds }
     }
 }

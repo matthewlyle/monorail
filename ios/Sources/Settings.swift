@@ -35,7 +35,7 @@ struct SettingsPage: View {
         let l = model.listing
         VStack(spacing: 0) {
             HStack {
-                Text("Settings").font(.system(size: 22, weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
+                Text("Settings").font(.system(size: Type.points(22), weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button(action: close) { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(.circle) }
                     .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Close")
@@ -67,7 +67,7 @@ struct SettingsPage: View {
                     account(l.who)
                 }
                 .padding(.horizontal, 20).padding(.bottom, 24)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0 + 70) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0 + 26 + max(44, Type.tall(27, 22))) }
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -91,7 +91,7 @@ struct SettingsPage: View {
     @ViewBuilder private var kept: some View {
         GroupName(name: "Downloads").padding(.top, 14)
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+            beside {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(clearing ? "Remove every download?" : Int64(used).formatted(.byteCount(style: .file))).font(strong).monospacedDigit()
                     Text(clearing ? "This covers all your libraries. Nothing on your server changes." : "Used on this iPhone").font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
@@ -111,7 +111,7 @@ struct SettingsPage: View {
 
     private func account(_ who: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
+            beside {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(asking ? "Sign out of Plex?" : "Signed in").font(strong)
                     if asking || !who.isEmpty {
@@ -131,16 +131,21 @@ struct SettingsPage: View {
         .padding(14).frame(minHeight: 64).background(panel, in: .rect(cornerRadius: 18))
     }
 
+    /// With large text, a button goes under its words.
+    private var beside: AnyLayout { Type.isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 10)) }
+
     private func pill(_ t: String, on: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Text(t).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(on ? .black : .white)
+            Text(t).font(.system(size: Type.points(16), weight: .semibold, design: .rounded)).foregroundStyle(on ? .black : .white)
                 .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 44).background(.white.opacity(on ? 1 : 0.14), in: .capsule).contentShape(.capsule)
         }
         .buttonStyle(Press())
     }
 }
 
-private let muted = Color(white: 0.67), panel = Color(white: 0.15), small = Font.system(size: 15, design: .rounded), strong = Font.system(size: 17, weight: .semibold, design: .rounded)
+private let muted = Color(white: 0.67), panel = Color(white: 0.15)
+private var small: Font { .system(size: Type.points(15), design: .rounded) }
+private var strong: Font { .system(size: Type.points(17), weight: .semibold, design: .rounded) }
 
 private struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -151,7 +156,7 @@ private struct Press: ButtonStyle {
 /// White when it's on, like everything else that's chosen.
 private struct Switch: ToggleStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        Button { c.isOn.toggle() } label: {
+        Button { Touch.step(); c.isOn.toggle() } label: {
             HStack(spacing: 14) {
                 c.label.frame(maxWidth: .infinity, alignment: .leading)
                 Capsule().fill(c.isOn ? .white : Color(white: 0.3)).frame(width: 52, height: 30)
@@ -169,7 +174,7 @@ private struct GroupName: View {
     var note: String?
     var body: some View {
         HStack {
-            Text(name).fontWeight(.semibold).lineLimit(1).accessibilityAddTraits(.isHeader)
+            Text(name).fontWeight(.semibold).lineLimit(Type.isLarge ? 2 : 1).accessibilityAddTraits(.isHeader)
             Spacer()
             if let note { Text(note) }
         }
@@ -197,10 +202,10 @@ private struct ServerGroup: View {
     private func row(_ l: Listing.Library) -> some View {
         let mark = Shelfmark(server: server.id, section: l.section), coming = model.heading == mark, on = model.heading == nil && model.shelfmark == mark
         let count = Lists.count(l.albums, "album")
-        return Button { model.change(to: mark) } label: {
+        return Button { Touch.step(); model.change(to: mark) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.title).font(strong).lineLimit(1)
+                    Text(l.title).font(strong).lineLimit(Type.isLarge ? 2 : 1).multilineTextAlignment(.leading)
                     Text(coming ? "Getting \(count)" : count).font(small).foregroundStyle(muted).monospacedDigit()
                 }
                 Spacer(minLength: 0)
@@ -211,7 +216,7 @@ private struct ServerGroup: View {
                 }
                 .frame(width: 24)
             }
-            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 64).contentShape(.rect)
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 64).contentShape(.rect)
         }
         .buttonStyle(Row()).disabled(!server.reached).opacity(server.reached ? 1 : 0.45)
         .accessibilityAddTraits(on ? .isSelected : [])

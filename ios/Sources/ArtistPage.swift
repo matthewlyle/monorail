@@ -47,6 +47,8 @@ final class ArtistPage: Page {
         back.accessibilityLabel = "Back"
         back.addAction(UIAction { [weak self] _ in self?.navigationController?.popViewController(animated: true) }, for: .touchUpInside)
         for v in [shade, mark, back] { view.addSubview(v) }
+        // Read from the top, though they're drawn over the list.
+        view.accessibilityElements = [back, mark, list!]
     }
 
     // MARK: What it shows
@@ -74,11 +76,14 @@ final class ArtistPage: Page {
 
     override func fill() {
         let now = sift!.entries()
-        var l = [Shelf(name: "Your most played", shape: .songs, tracks: (facts?.top ?? []).filter { model.lists.byID[$0.album] != nil })]
+        var l = [Shelf(name: "Your most played", shape: .songs, tracks: (facts?.top ?? []).filter { model.lists.byID[$0.album] != nil && (!model.offline || model.downloads.has($0)) })]
         l.append(Shelf(name: "Albums", shape: .grid, entries: now, count: now.count, stays: sift!.isNarrow))
-        l.append(Shelf(name: "Similar artists you have", shape: .faces, near: facts?.similar ?? []))
+        l.append(Shelf(name: "Similar artists you have", shape: .faces, near: (facts?.similar ?? []).filter { model.can(.artist($0.name)) }))
         show(l)
     }
+
+    override var bareWords: String? { nil }
+    override func regather() { refill { self.fill(); self.dress() } }
 
     private func settle(_ a: Artist) {
         let waited = mark.alpha == 0
@@ -123,7 +128,7 @@ final class ArtistPage: Page {
 
     override var lead: (kind: String, height: CGFloat) {
         let b = open ? bio.all : bio.short
-        return ("lead", max(1, from + markSize.height + 14 - laidTop) + 22 + (b > 0 ? b + 8 : 0) + 18 + 44 + 8)
+        return ("lead", max(1, from + markSize.height + 14 - laidTop) + LeadView.line + (b > 0 ? b + 8 : 0) + 18 + LeadView.button + 8)
     }
 
     override func viewDidLayoutSubviews() {
@@ -203,7 +208,7 @@ final class ArtistPage: Page {
         words = v
         v.alpha = settled ? 1 : 0
         v.onBio = { [weak self] in self?.toggle() }
-        v.onPlay = { [weak self] in model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+        v.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         dress()
         return v
     }
@@ -211,13 +216,17 @@ final class ArtistPage: Page {
     private func dress() {
         words?.show(facts?.facts(records: albums.count) ?? "", facts?.bio ?? "", bio, top: from + markSize.height + 14 - laidTop)
         words?.open = open
+        words?.canPlay = !shown.isEmpty
     }
 }
 
 /// What's under the logo: where they're from, their bio and Play.
 private final class LeadView: UICollectionReusableView {
     private let facts = label(.round(16, .medium), UIColor(white: 1, alpha: 0.9)), box = UIControl(), short = UILabel(), all = UILabel(), play = UIButton(type: .system)
+    static var line: CGFloat { Type.tall(22, 16) }
+    static var button: CGFloat { 22 + Type.tall(22, 17) }
     private var heights = (short: CGFloat(0), all: CGFloat(0)), top: CGFloat = 0
+    var canPlay: Bool { get { play.isEnabled } set { play.isEnabled = newValue } }
     var onBio: () -> Void = {}, onPlay: () -> Void = {}
     var open = false {
         didSet {
@@ -285,16 +294,17 @@ private final class LeadView: UICollectionReusableView {
 
     private func place() {
         let w = bounds.width, h = open ? heights.all : heights.short
-        facts.frame = CGRect(x: 0, y: top, width: w, height: 22)
-        box.frame = CGRect(x: 0, y: top + 30, width: w, height: h)
+        facts.frame = CGRect(x: 0, y: top, width: w, height: Self.line)
+        box.frame = CGRect(x: 0, y: top + Self.line + 8, width: w, height: h)
         short.frame = CGRect(x: 0, y: 0, width: w, height: heights.short)
         all.frame = CGRect(x: 0, y: 0, width: w, height: heights.all)
-        play.frame = CGRect(x: 0, y: top + 22 + (h > 0 ? h + 8 : 0) + 18, width: 104, height: 44)
+        play.frame = CGRect(x: 0, y: top + Self.line + (h > 0 ? h + 8 : 0) + 18, width: 50 + Type.tall(54, 17), height: Self.button)
     }
 }
 
 /// One of the songs you've played most.
 final class SongTile: UICollectionViewCell {
+    static var high: CGFloat { 18 + Type.tall(21, 16) + Type.tall(19, 14) }
     let cover = CoverView()
     private let title = label(.round(16, .medium)), album = label(.round(14), grey)
 
@@ -315,32 +325,21 @@ final class SongTile: UICollectionViewCell {
         title.text = t.title
         album.text = a?.title
         accessibilityLabel = [t.title, a?.title ?? ""].joined(separator: ", ")
-        (track, dimmed) = (t, nil)
-        setNeedsUpdateProperties()
-    }
-
-    private var track: Track?, dimmed: Bool?
-    override func updateProperties() {
-        super.updateProperties()
-        guard let track else { return }
-        let on = model.offline && !model.downloads.has(track)
-        guard on != dimmed else { return }
-        contentView.dim(on, [cover, title, album], covers: [cover], moving: dimmed != nil)
-        dimmed = on
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = contentView.bounds.width
-        cover.frame = CGRect(x: 0, y: 7, width: 44, height: 44)
-        title.frame = CGRect(x: 58, y: 9, width: w - 58, height: 21)
-        album.frame = CGRect(x: 58, y: 30, width: w - 58, height: 19)
+        let w = contentView.bounds.width, one = Type.tall(21, 16)
+        cover.frame = CGRect(x: 0, y: (contentView.bounds.height - 44) / 2, width: 44, height: 44)
+        title.frame = CGRect(x: 58, y: 9, width: w - 58, height: one)
+        album.frame = CGRect(x: 58, y: 9 + one, width: w - 58, height: Type.tall(19, 14))
     }
 }
 
 /// A similar artist.
 final class FaceCell: UICollectionViewCell {
-    static let side: CGFloat = 104
+    static var side: CGFloat { Type.isLarge ? 140 : 104 }
+    static var high: CGFloat { side + 12 + Type.tall(18, 14) * (Type.isLarge ? 2 : 1) }
     let face = UIImageView()
     private let letter = label(.round(38, .bold), grey), name = label(.round(14, .medium))
     private var loading: Task<Void, Never>?
@@ -350,6 +349,7 @@ final class FaceCell: UICollectionViewCell {
         face.contentMode = .scaleAspectFill
         face.clipsToBounds = true
         face.layer.cornerRadius = Self.side / 2
+        name.numberOfLines = Type.isLarge ? 2 : 1
         for l in [letter, name] { l.textAlignment = .center }
         face.addSubview(letter)
         for v in [face, name] { contentView.addSubview(v) }
@@ -377,6 +377,6 @@ final class FaceCell: UICollectionViewCell {
         super.layoutSubviews()
         face.frame = CGRect(x: 0, y: 0, width: Self.side, height: Self.side)
         letter.frame = face.bounds
-        name.frame = CGRect(x: 0, y: Self.side + 8, width: Self.side, height: 18)
+        name.frame = CGRect(x: 0, y: Self.side + 8, width: Self.side, height: min(Self.high - Self.side - 12, name.sizeThatFits(CGSize(width: Self.side, height: 400)).height.rounded(.up)))
     }
 }

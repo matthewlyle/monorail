@@ -109,9 +109,22 @@ import SwiftUI
         }
     }
 
-    /// You touched something that can't play without a connection. It shakes, and the reason lights up.
+    /// What there is to show. Without a connection, that's only what's on this phone.
+    func here(_ l: [Entry]) -> [Entry] {
+        guard offline else { return l }
+        return l.compactMap { e in
+            guard can(e.go) else { return nil }
+            guard case .collection(let c) = e.go else { return e }
+            let a = c.albums.filter(downloads.some.contains)
+            return Entry(go: e.go, title: e.title, sub: Lists.count(a.count, "album"), covers: a.prefix(3).compactMap { lists.byID[$0] }, look: e.look)
+        }
+    }
+
+    /// You touched a song that can't play without a connection. It shakes, and the reason lights up.
     func refuse(_ v: UIView?) {
         tabs?.point()
+        Touch.no()
+        announce("Not downloaded")
         guard let v, !calm else { return }
         let a = CAKeyframeAnimation(keyPath: "transform.translation.x")
         a.values = [0, -5, 4, 0]
@@ -165,16 +178,28 @@ import SwiftUI
         UIView.animate(withDuration: 0.3 * slow) { was.alpha = 0 } completion: { _ in was.removeFromSuperview() }
     }
 
+    /// The iPhone's text size changed. Every screen is laid out again, on the same tab with the same album open.
+    func resized() {
+        TitleFlight.resize()
+        guard window != nil else { return }
+        guard stage == .ready, let was = tabs else { return replace(UIHostingController(rootView: SignIn(model: self))) }
+        let t = Tabs(model: self), r = room?.record
+        tabs = t
+        t.select(was)
+        replace(t)
+        if let r { open(r, from: nil, moving: false) }
+    }
+
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
     override func showSignIn(_ page: URL) { window?.rootViewController?.present(SFSafariViewController(url: page), animated: true) }
     override func filled() { tabs?.fill() }
 
     /// Opens a record from a page, or from the small player.
-    func open(_ r: Record, from page: (any Covers)?, bar: Bool = false) {
+    func open(_ r: Record, from page: (any Covers)?, bar: Bool = false, moving: Bool = true) {
         guard room == nil, let tabs else { return }
         let c = RoomController(model: self, record: r, page: page ?? tabs.covers, fromBar: bar)
         room = c
-        tabs.present(c, animated: true)
+        tabs.present(c, animated: moving)
     }
 
     func openPlaying() { if let r = (player.song ?? queue.first)?.record { open(r, from: nil, bar: true) } }
@@ -200,7 +225,7 @@ import SwiftUI
         func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
         let d = model.downloads, stop = item("Stop Downloading", "xmark") { d.remove(r) }
         return switch d.state(r) {
-        case .none: [item("Download", "arrow.down") { UIImpactFeedbackGenerator(style: .light).impactOccurred(); d.keep(r) }]
+        case .none: [item("Download", "arrow.down") { Touch.tap(); d.keep(r) }]
         case .done: [item("Remove Download", "trash") { d.remove(r) }]
         case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
         case .going, .waiting: [stop]
@@ -212,8 +237,9 @@ import SwiftUI
         guard let first = l.first else { return }
         let l = l.map { var q = $0; q.mine = true; return q }
         queue = next ? l + queue : queue + l
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Touch.tap()
         changed()
+        announce(next ? "Playing next" : "Added to the queue")
         let to = room?.landing ?? tabs?.bar.cover, landed = { [weak self] in
             if let r = self?.room { r.added(l.count) } else if let c = self?.tabs?.bar.cover, self?.calm == false { c.layer.spring("transform.scale", 1.28, 1, time: 0.5, bounce: 0.35) }
         }
@@ -244,6 +270,11 @@ import SwiftUI
     }
 
     // MARK: Playing
+
+    override func start(_ l: [Record]) {
+        guard let r = l.first else { return }
+        begin(l, at: r.start, from: r.from)
+    }
 
     /// Plays one song, then the rest of its record.
     func play(_ t: Track) {

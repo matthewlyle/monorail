@@ -8,6 +8,9 @@ use std::collections::{HashMap, HashSet};
 pub struct Heard {
     pub at: u64,
     pub track: String,
+    /// How many seconds into it.
+    #[serde(default)]
+    pub from: f64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -16,6 +19,8 @@ pub struct Again {
     /// Where it was left, when that's partway through.
     pub track: Option<usize>,
     pub title: Option<String>,
+    /// The second that song was left at, when it's known.
+    pub from: f64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -44,11 +49,12 @@ pub(crate) fn home(l: &Library, heard: &HashMap<String, Heard>, playing: Option<
     recent.truncate(9);
     let again: Vec<Again> = recent.iter().map(|(at, a)| {
         let tracks = l.tracks.get(&a.id).map_or(&[][..], |t| t);
-        let here = heard.get(&a.id).filter(|h| h.at == *at).and_then(|h| tracks.iter().position(|t| t.id == h.track));
-        let reached = here.or_else(|| tracks.iter().enumerate().filter_map(|(i, t)| Some((t.played?, i))).max().map(|m| m.1));
-        // The first song is just the start, and the last means it was finished.
-        let track = reached.filter(|i| *i > 0 && i + 1 < tracks.len());
-        Again { album: a.id.clone(), title: track.map(|i| tracks[i].title.clone()), track }
+        let here = heard.get(&a.id).filter(|h| h.at == *at).and_then(|h| Some((tracks.iter().position(|t| t.id == h.track)?, h.from)));
+        let reached = here.map(|h| h.0).or_else(|| tracks.iter().enumerate().filter_map(|(i, t)| Some((t.played?, i))).max().map(|m| m.1));
+        let from = here.map_or(0.0, |h| h.1);
+        // Without a time, the first song is just the start, and the last means it was finished.
+        let track = reached.filter(|i| from > 0.0 || *i > 0 && i + 1 < tracks.len());
+        Again { album: a.id.clone(), title: track.map(|i| tracks[i].title.clone()), track, from }
     }).collect();
 
     let skip: HashSet<&str> = again.iter().map(|a| a.album.as_str()).chain(playing).collect();
@@ -87,7 +93,7 @@ mod tests {
     #[test]
     fn a_record_left_partway_says_where() {
         let l = library(vec![album("a", "x", 0, Some(5))], vec![tracks("a", &[Some(4), Some(5), None])]);
-        assert_eq!(home(&l, &HashMap::new(), None).again, [Again { album: "a".into(), track: Some(1), title: Some("song 1".into()) }]);
+        assert_eq!(home(&l, &HashMap::new(), None).again, [Again { album: "a".into(), track: Some(1), title: Some("song 1".into()), from: 0.0 }]);
     }
 
     #[test]
@@ -99,9 +105,16 @@ mod tests {
     #[test]
     fn what_was_heard_here_beats_older_plays_from_plex() {
         let l = library(vec![album("a", "x", 0, Some(5)), album("b", "x", 0, Some(7))], vec![tracks("a", &[None, Some(5), None, None])]);
-        let heard = HashMap::from([("a".to_string(), Heard { at: 9, track: "a2".into() })]);
+        let heard = HashMap::from([("a".to_string(), Heard { at: 9, track: "a2".into(), from: 61.5 })]);
         let h = home(&l, &heard, None);
-        assert_eq!((h.again[0].album.as_str(), h.again[0].track), ("a", Some(2)));
+        assert_eq!((h.again[0].album.as_str(), h.again[0].track, h.again[0].from), ("a", Some(2), 61.5));
+    }
+
+    #[test]
+    fn the_last_song_left_partway_isnt_finished() {
+        let l = library(vec![album("a", "x", 0, None)], vec![tracks("a", &[None, None])]);
+        let left = |from| home(&l, &HashMap::from([("a".to_string(), Heard { at: 9, track: "a1".into(), from })]), None).again[0].track;
+        assert_eq!((left(30.0), left(0.0)), (Some(1), None));
     }
 
     #[test]

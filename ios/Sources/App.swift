@@ -18,6 +18,7 @@ let model = Model()
             MainActor.assumeIsolated { if let s = s as? UIWindowScene { self?.open(s) } }
         }
         c.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { model.returned() } }
+        c.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { model.resized() } }
         return true
     }
 
@@ -41,9 +42,9 @@ struct SignIn: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("tinytunes").font(.system(size: 44, weight: .bold, design: .rounded))
-            Text(model.trouble ?? "Your albums, from your Plex server.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button { model.signIn() } label: { Text("Sign in with Plex").fontWeight(.semibold).frame(width: 220, height: 50).contentShape(.capsule) }
+            Text("tinytunes").font(.system(size: Type.points(44), weight: .bold, design: .rounded))
+            Text(model.trouble ?? "Your albums, from your Plex server.").font(.system(size: Type.points(17))).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button { model.signIn() } label: { Text("Sign in with Plex").font(.system(size: Type.points(17), weight: .semibold)).padding(.horizontal, 36).frame(minHeight: 28 + Type.tall(22, 17)).contentShape(.capsule) }
                 .buttonStyle(.plain).foregroundStyle(.black).background(.white, in: .capsule).padding(.top, 18)
         }
         .fontDesign(.rounded).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(.black)

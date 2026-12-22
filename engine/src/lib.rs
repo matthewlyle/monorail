@@ -146,7 +146,7 @@ enum Request {
     Tracks { albums: Vec<String> },
     PlaylistTracks { id: String },
     Home { playing: Option<String> },
-    Heard { album: String, track: String },
+    Heard { album: String, track: String, #[serde(default)] from: f64 },
     /// Enough of a song was heard to count. The server is told now, or as soon as it can be reached.
     Played { track: String, ms: u64 },
     Sync,
@@ -495,10 +495,10 @@ impl Engine {
             }
             Request::PlaylistTracks { id } => v(serde_json::to_value(self.library.read().unwrap().playlists.iter().find(|p| p.id == id).map_or(&[][..], |p| &p.tracks))),
             Request::Home { playing } => v(serde_json::to_value(home::home(&self.library.read().unwrap(), &self.heard.read().unwrap(), playing.as_deref()))),
-            Request::Heard { album, track } => {
+            Request::Heard { album, track, from } => {
                 let at = now();
                 let mut h = self.heard.write().unwrap();
-                h.insert(album, Heard { at, track });
+                h.insert(album, Heard { at, track, from });
                 save(&self.dir.join("heard.json"), &*h)?;
                 Ok(Value::Null)
             }

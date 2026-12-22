@@ -7,7 +7,7 @@ import SwiftUI
 @Observable final class Player {
     private(set) var song: Queued? { didSet { if song?.id != oldValue?.id { told = false } } }
     private(set) var playing = false
-    private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue) } }
+    private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue); if song != nil, abs(seconds - noted) >= 10 { note() } } }
     /// Which way the last change went, so digits roll the right way.
     private(set) var forward = true
     /// Milliseconds from asking for a song to hearing it.
@@ -26,7 +26,10 @@ import SwiftUI
     @ObservationIgnored var over: ([Queued]) -> Void = { _ in }
     /// Something changed that has to be remembered, in case the app is closed while a room plays.
     @ObservationIgnored var kept: () -> Void = {}
-    @ObservationIgnored var heard: (Track) -> Void = { _ in }
+    @ObservationIgnored var heard: (Track, Double) -> Void = { _, _ in }
+    /// Where the song has got to, for picking it up again later.
+    @ObservationIgnored var noting: (Track, Double) -> Void = { _, _ in }
+    @ObservationIgnored private var noted = 0.0
     /// Enough of a song has been heard for Plex to count it as played.
     @ObservationIgnored var counted: (Track) -> Void = { _ in }
     @ObservationIgnored private(set) var told = false
@@ -93,13 +96,23 @@ import SwiftUI
         commands()
     }
 
-    func play(_ s: Queued, forward: Bool = true) {
+    func play(_ s: Queued, forward: Bool = true, from: Double = 0) {
+        if let song, song.track.album != s.track.album { note() }
+        noted = from
         asked = .now
         self.forward = forward
         if room != nil {
             song = s
             playing = true
-            send(s, at: 0)
+            send(s, at: from)
+            publish()
+            return changed()
+        }
+        if from > 0 {
+            song = s
+            seconds = from
+            playing = true
+            load(s, at: from)
             publish()
             return changed()
         }
@@ -125,6 +138,7 @@ import SwiftUI
     func toggle() {
         guard song != nil else { return }
         playing.toggle()
+        if !playing { note() }
         if room != nil {
             settle()
             if !playing { order("room_pause") } else if cold { send(song!, at: seconds) } else {
@@ -252,8 +266,15 @@ import SwiftUI
         startTimes.append(Double(d.components.seconds) * 1e3 + Double(d.components.attoseconds) / 1e15)
         self.asked = nil
         guard let s = song else { return }
-        heard(s.track)
+        heard(s.track, seconds)
         prepare()
+    }
+
+    /// A song that's all but over is left at its start.
+    private func note() {
+        guard let t = song?.track else { return }
+        noted = seconds
+        noting(t, Double(t.ms) / 1000 - seconds < 10 ? 0 : seconds)
     }
 
     /// A song counts once nine tenths of it has gone by, the same as in Plex's own apps. A jump on its own doesn't count.
@@ -588,7 +609,7 @@ import SwiftUI
         let d = ContinuousClock.now - mark.when, due = l.reduce(0) { $0 + Double($1.track.ms) / 1000 } - mark.at + at
         guard Double(d.components.seconds) >= due - 5 else { return false }
         for (i, s) in l.enumerated() where i > 0 || !told {
-            if i > 0 { heard(s.track) }
+            if i > 0 { heard(s.track, 0) }
             counted(s.track)
         }
         return true
@@ -634,7 +655,7 @@ import SwiftUI
             }
             playing = s.state != "paused"
             publish()
-            heard(q.track)
+            heard(q.track, 0)
             return prepare()
         }
         switch s.state {

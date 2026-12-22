@@ -6,8 +6,6 @@ final class TileCell: UICollectionViewCell {
     private let box = UIView(), title = label(.round(14, .semibold)), sub = label(.round(13), grey), note = label(.round(16))
     private let wash = UIImageView()
     private(set) var entry: Entry?
-    /// Nil until it's known, so a tile that has just come into view doesn't move.
-    private var dimmed: Bool?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -19,6 +17,14 @@ final class TileCell: UICollectionViewCell {
         accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Large text gets two lines for a name.
+    private static var lines: Int { Type.isLarge ? 2 : 1 }
+    /// The space the words under a cover need.
+    static var under: CGFloat { 7 + Type.tall(18, 14) * CGFloat(lines) + Type.tall(17, 13) }
+    static var hero: CGFloat { 22 + Type.tall(80, 22) + Type.tall(42, 16) }
+    /// A cover in a row that scrolls sideways.
+    static var wide: CGFloat { Type.isLarge ? 164 : 124 }
 
     /// What Room grows out of.
     var source: UIView { entry?.look == .hero || entry?.look == .cover ? covers[0] : box }
@@ -42,27 +48,23 @@ final class TileCell: UICollectionViewCell {
         if hero { wash.image = UIImage(cgImage: WashPicture.of(e.covers[0], c)) }
         title.text = e.title
         sub.text = e.sub
-        note.text = e.note
-        note.isHidden = !hero || e.note.isEmpty
+        note.isHidden = !hero || e.paused == nil
         title.font = hero ? .round(22, .bold) : .round(14, .semibold)
-        title.numberOfLines = hero ? 3 : 1
+        title.numberOfLines = hero ? 3 : Self.lines
         sub.font = .round(hero ? 16 : 13)
         title.textColor = hero ? UIColor(c.ink) : .white
         sub.textColor = hero ? UIColor(c.dim) : grey
-        note.textColor = sub.textColor
-        accessibilityLabel = [e.title, e.sub, hero ? e.note : ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        dimmed = nil
-        setNeedsUpdateProperties()
+        note.numberOfLines = Self.lines
+        let left = e.from >= 1 ? clock(e.from) : nil
+        if let t = e.paused {
+            let s = NSMutableAttributedString(attachment: NSTextAttachment(image: UIImage(systemName: "pause.fill", withConfiguration: UIImage.SymbolConfiguration(font: .round(13)))!.withTintColor(sub.textColor, renderingMode: .alwaysOriginal)))
+            s.append(NSAttributedString(string: "  " + [left, t].compactMap(\.self).joined(separator: " · ")))
+            s.addAttributes([.font: sub.font!, .foregroundColor: sub.textColor!], range: NSRange(location: 0, length: s.length))
+            note.attributedText = s
+        }
+        let spoken = e.paused.map { t in left.map { "Paused at \($0) in \(t)" } ?? "Paused at \(t)" }
+        accessibilityLabel = [e.title, e.sub, hero ? spoken ?? "" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
         setNeedsLayout()
-    }
-
-    override func updateProperties() {
-        super.updateProperties()
-        guard let e = entry else { return }
-        let on = !model.can(e.go)
-        guard on != dimmed else { return }
-        contentView.dim(on, [wash, box, title, sub, note], covers: covers, moving: dimmed != nil)
-        dimmed = on
     }
 
     override func layoutSubviews() {
@@ -71,12 +73,12 @@ final class TileCell: UICollectionViewCell {
         let w = contentView.bounds.width, h = contentView.bounds.height
         if e.look == .hero {
             wash.frame = contentView.bounds
-            box.frame = CGRect(x: 16, y: 16, width: h - 32, height: h - 32)
+            box.frame = CGRect(x: 16, y: (h - 112) / 2, width: 112, height: 112)
             covers[0].frame = box.bounds
-            let x = box.frame.maxX + 16, tw = w - x - 16, th = min(80, title.sizeThatFits(CGSize(width: tw, height: 200)).height), all = th + 4 + 21 + (note.isHidden ? 0 : 21)
+            let x = box.frame.maxX + 16, tw = w - x - 16, line = Type.tall(21, 16), th = min(Type.tall(80, 22), title.sizeThatFits(CGSize(width: tw, height: 400)).height), nh = note.isHidden ? 0 : th > Type.tall(54, 22) ? line : min(line * 2, max(line, note.sizeThatFits(CGSize(width: tw, height: 400)).height)), all = th + 4 + line + nh
             title.frame = CGRect(x: x, y: (h - all) / 2, width: tw, height: th)
-            sub.frame = CGRect(x: x, y: title.frame.maxY + 4, width: tw, height: 21)
-            note.frame = CGRect(x: x, y: sub.frame.maxY, width: tw, height: 21)
+            sub.frame = CGRect(x: x, y: title.frame.maxY + 4, width: tw, height: line)
+            note.frame = CGRect(x: x, y: sub.frame.maxY, width: tw, height: nh)
             return
         }
         box.frame = CGRect(x: 0, y: 0, width: w, height: w)
@@ -92,13 +94,15 @@ final class TileCell: UICollectionViewCell {
         let small = w < 90
         title.isHidden = small
         sub.isHidden = small
-        title.frame = CGRect(x: 0, y: w + 7, width: w, height: 18)
-        sub.frame = CGRect(x: 0, y: w + 25, width: w, height: 17)
+        let th = Type.isLarge ? min(Type.tall(36, 14), title.sizeThatFits(CGSize(width: w, height: 400)).height) : Type.tall(18, 14)
+        title.frame = CGRect(x: 0, y: w + 7, width: w, height: th)
+        sub.frame = CGRect(x: 0, y: w + 7 + th, width: w, height: Type.tall(17, 13))
     }
 }
 
 /// A page's name, how much is on it, and its round buttons.
 final class HeadCell: UICollectionReusableView {
+    static var high: CGFloat { 8 + Type.tall(44, 34) }
     private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", "Back"), play = UIButton.round("play.fill", "Play")
     private var buttons: [UIButton] = []
     var onBack: (() -> Void)?, onPlay: (() -> Void)?
@@ -120,6 +124,7 @@ final class HeadCell: UICollectionReusableView {
         title.adjustsFontSizeToFitWidth = true
         title.minimumScaleFactor = 0.6
         title.accessibilityTraits = .header
+        count.isAccessibilityElement = false
         count.font = TitleFlight.small
         count.textColor = grey
         back.addAction(UIAction { [weak self] _ in self?.onBack?() }, for: .touchUpInside)
@@ -131,25 +136,26 @@ final class HeadCell: UICollectionReusableView {
     func show(_ t: String, _ n: Int?, _ b: [UIButton], deep: Bool) {
         title.text = t
         count.show(n)
+        title.accessibilityValue = n?.formatted()
         swap(&buttons, b)
         back.isHidden = !deep
         play.isHidden = !deep
         setNeedsLayout()
     }
-    func tell(_ n: Int?, _ b: [UIButton]) { count.show(n, moving: true); swap(&buttons, b) }
+    func tell(_ n: Int?, _ b: [UIButton]) { count.show(n, moving: true); title.accessibilityValue = n?.formatted(); swap(&buttons, b) }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, right = CGFloat(buttons.count + (deep ? 1 : 0)) * 52, room = bounds.width - x - cw - 10 - right
-        back.frame = CGRect(x: 0, y: 4, width: 44, height: 44)
-        play.frame = CGRect(x: bounds.width - 44, y: 4, width: 44, height: 44)
-        for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - right + 8 + 52 * CGFloat(i), y: 4, width: 44, height: 44) }
+        let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, right = CGFloat(buttons.count + (deep ? 1 : 0)) * 52, room = bounds.width - x - cw - 10 - right, h = Type.tall(44, 34), y = 4 + (h - 44) / 2
+        back.frame = CGRect(x: 0, y: y, width: 44, height: 44)
+        play.frame = CGRect(x: bounds.width - 44, y: y, width: 44, height: 44)
+        for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - right + 8 + 52 * CGFloat(i), y: y, width: 44, height: 44) }
         // A long name goes on two lines before it gets too small.
         let one = ((title.text ?? "") as NSString).size(withAttributes: [.font: TitleFlight.big]).width.rounded(.up), two = deep && one * 0.6 > room
         title.font = two ? .round(19, .bold) : TitleFlight.big
         title.numberOfLines = two ? 2 : 1
-        title.frame = CGRect(x: x, y: 4, width: two ? min(room, title.sizeThatFits(CGSize(width: room, height: 60)).width) : min(room, one), height: 44)
-        count.frame = CGRect(x: title.frame.maxX + 10, y: 14, width: cw, height: 28)
+        title.frame = CGRect(x: x, y: 4, width: two ? min(room, title.sizeThatFits(CGSize(width: room, height: 120)).width) : min(room, one), height: h)
+        count.frame = CGRect(x: title.frame.maxX + 10, y: y + 10, width: cw, height: 28)
     }
 }
 
@@ -159,6 +165,7 @@ final class NameCell: UICollectionReusableView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         name.accessibilityTraits = .header
+        count.isAccessibilityElement = false
         count.font = .digits(22, .bold)
         count.textColor = grey
         for v in [name, count] { addSubview(v) }
@@ -167,14 +174,15 @@ final class NameCell: UICollectionReusableView {
     func show(_ t: String, _ n: Int?, _ b: [UIButton]) {
         name.text = t
         count.show(n)
+        name.accessibilityValue = n?.formatted()
         swap(&buttons, b)
         setNeedsLayout()
     }
-    func tell(_ n: Int?, _ b: [UIButton]) { count.show(n, moving: true); swap(&buttons, b) }
+    func tell(_ n: Int?, _ b: [UIButton]) { count.show(n, moving: true); name.accessibilityValue = n?.formatted(); swap(&buttons, b) }
     override func layoutSubviews() {
         super.layoutSubviews()
         name.frame = CGRect(x: 0, y: 0, width: min(bounds.width, name.intrinsicContentSize.width), height: bounds.height)
-        count.frame = CGRect(x: name.frame.maxX + 7, y: 0, width: 80, height: bounds.height)
+        count.frame = CGRect(x: name.frame.maxX + 7, y: 0, width: 120, height: bounds.height)
         for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - 40 - 48 * CGFloat(buttons.count - 1 - i), y: (bounds.height - 40) / 2, width: 40, height: 40) }
     }
 }

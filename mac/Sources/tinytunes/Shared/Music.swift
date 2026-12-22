@@ -72,7 +72,9 @@ let settings: UserDefaults = {
         player.next = { [weak self] in self?.advance() }
         player.previous = { [weak self] in self?.previous() }
         player.upcoming = { [weak self] in self.flatMap { s in (s.queue.first { s.canPlay($0.track) } ?? s.after.first { s.canPlay($0.track) })?.track } }
-        player.heard = { [weak self, engine] t in self?.justPlayed.insert(t.album); Task { let _: Done? = try? await engine.call("heard", ["album": t.album, "track": t.id]) } }
+        let note = { [engine] (t: Track, at: Double) in _ = Task { let _: Done? = try? await engine.call("heard", ["album": t.album, "track": t.id, "from": at]) } }
+        player.heard = { [weak self] t, at in self?.justPlayed.insert(t.album); note(t, at) }
+        player.noting = note
         player.counted = { [engine] t in Task { let _: Done? = try? await engine.call("played", ["track": t.id, "ms": t.ms]) } }
         player.ahead = { [weak self] in self.map { Array(($0.queue + $0.after).prefix(200)) } ?? [] }
         player.reached = { [weak self] id in self?.reached(id) }
@@ -444,12 +446,12 @@ let settings: UserDefaults = {
     }
 
     /// Plays a song, then the rest of what it's in. Songs you added yourself stay, after those.
-    func begin(_ l: [Record], at i: Int) {
+    func begin(_ l: [Record], at i: Int, from second: Double = 0) {
         let all = l.flatMap(waiting), from = min(i, max(0, all.count - 1))
         guard let at = all.indices.dropFirst(from).first(where: { canPlay(all[$0].track) }) else { return }
         leave(for: all[at])
         queue = Array(all[(at + 1)...]) + queue.filter(\.mine)
-        withAnimation(.snappy46) { player.play(all[at]) }
+        withAnimation(.snappy46) { player.play(all[at], from: at == i ? second : 0) }
     }
 
     func start(_ g: Go) { start(records(g)) }

@@ -21,7 +21,7 @@ nonisolated struct Library: Decodable, Equatable, Sendable {
 }
 
 nonisolated struct HomeList: Decodable, Sendable {
-    struct Again: Decodable, Sendable { let album: String, track: Int?, title: String? }
+    struct Again: Decodable, Sendable { let album: String, track: Int?, title: String?, from: Double }
     struct New: Decodable, Sendable { let albums: [String], artist: String? }
     let again: [Again], new: [New]
 }

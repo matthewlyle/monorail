@@ -199,7 +199,9 @@ final class TitleFlight {
     }
 
     /// The fonts the page's own title and number use.
-    static let big = UIFont.round(34, .bold), small = UIFont.digits(20)
+    private(set) static var big = UIFont.round(34, .bold), small = UIFont.digits(20)
+    /// The iPhone's text size changed, so every letter is drawn again.
+    static func resize() { (big, small, kept, numbers) = (.round(34, .bold), .digits(20), [:], [:]) }
     private static let pad: CGFloat = 14, dots: CGFloat = 3
 
     /// Every letter of a title, where the font itself puts it.
@@ -218,7 +220,7 @@ final class TitleFlight {
     private static func digits(_ n: Int, soft: Bool = false) -> Glyph {
         if let g = numbers[n], !soft || g.steps.count > 1 { return g }
         // As wide for every number, so counting doesn't move it.
-        let g = picture(n.formatted(), small, grey, x: 0, wide: 60, soft: soft)
+        let g = picture(n.formatted(), small, grey, x: 0, wide: Type.tall(60, 20), soft: soft)
         if numbers.count > 80 { numbers = [:] }
         numbers[n] = g
         return g
@@ -227,7 +229,7 @@ final class TitleFlight {
     /// Draws at the same fraction of a pixel as on the page, so nothing shifts when the page's own words take over.
     private static func picture(_ s: String, _ font: UIFont, _ colour: UIColor, x: CGFloat, wide: CGFloat, soft: Bool) -> Glyph {
         let t = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: colour]))
-        let left = (x * dots).rounded(.down) / dots, drop: CGFloat = 24, size = CGSize(width: (wide + 1).rounded(.up) + pad * 2, height: 64)
+        let left = (x * dots).rounded(.down) / dots, drop = Type.tall(24, 34), size = CGSize(width: (wide + 1).rounded(.up) + pad * 2, height: Type.tall(64, 34))
         func draw(_ k: CGFloat) -> CGContext {
             let c = CGContext(data: nil, width: Int(size.width * k), height: Int(size.height * k), bitsPerComponent: 8, bytesPerRow: Int(size.width * k) * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
             c.scaleBy(x: k, y: k)

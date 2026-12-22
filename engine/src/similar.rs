@@ -42,7 +42,7 @@ mod tests {
         library(&[("seed", "x", 2000, &["Rock", "Emo"], 9), ("same", "x", 2001, &["Rock", "Emo"], 9), ("single", "y", 2000, &["Rock", "Emo"], 2), ("rock", "z", 1980, &["Rock"], 9), ("emo", "w", 2002, &["Emo"], 9), ("jazz", "v", 2000, &["Jazz"], 9)])
     }
     fn pick(l: &Library, heard: &[(&str, u64)], not: &[&str], near: &[&str]) -> Option<String> {
-        let heard = heard.iter().map(|(a, at)| (a.to_string(), Heard { at: *at, track: String::new() })).collect();
+        let heard = heard.iter().map(|(a, at)| (a.to_string(), Heard { at: *at, track: String::new(), from: 0.0 })).collect();
         choose(l, &heard, NOW, "seed", &not.iter().map(|s| s.to_string()).collect(), &near.iter().map(|s| s.to_string()).collect::<Vec<_>>(), None)
     }
 

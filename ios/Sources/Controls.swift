@@ -4,17 +4,22 @@ import SwiftUI
 /// The song, its time and the buttons, under your thumb. A record that isn't playing has one Play button.
 struct Controls: View {
     let state: RoomState, leave: () -> Void, toggle: () -> Void, press: (Bool) -> Void
+    /// How much taller large text makes the song's name and artist, and the times.
+    static var words: CGFloat { Type.tall(23, 18) + Type.tall(21, 16) }
+    static var time: CGFloat { Type.tall(18, 15) - 18 }
+    static var high: CGFloat { 144 + words + time }
+
     /// Where your finger is on the time bar.
     @State private var drag: Double?
 
     var body: some View {
         let p = model.player, open = state.queue, here = state.here || (open && p.song != nil), c = open ? .plain : state.face.map { model.colours($0) } ?? .plain
         let track = here ? p.song?.track : state.tracks[safe: state.pick]
-        let long = Double(track?.ms ?? 0) / 1000, at = here ? drag ?? min(p.seconds, long) : 0
+        let long = Double(track?.ms ?? 0) / 1000, at = here ? drag ?? min(p.seconds, long) : min(state.from, long)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(track?.title ?? "").font(.system(size: 18, weight: .semibold, design: .rounded)).frame(height: 23)
-                Text(track?.artist ?? state.face?.artist ?? "").font(.system(size: 16, design: .rounded)).foregroundStyle(c.dim).frame(height: 21)
+                Text(track?.title ?? "").font(.system(size: Type.points(18), weight: .semibold, design: .rounded)).frame(height: Type.tall(23, 18))
+                Text(track?.artist ?? state.face?.artist ?? "").font(.system(size: Type.points(16), design: .rounded)).foregroundStyle(c.dim).frame(height: Type.tall(21, 16))
             }
             .lineLimit(1).id(track?.id).transition(.opacity)
             // The list shows what's playing.
@@ -45,9 +50,9 @@ struct Controls: View {
             }
             .frame(height: drag == nil ? 4 : 14).clipShape(.capsule).frame(height: 26).contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                if on { drag = long * min(max(v.location.x / w, 0), 1) }
+                if on { if drag == nil { Touch.step() }; drag = long * min(max(v.location.x / w, 0), 1) }
             }.onEnded { _ in
-                if let d = drag { model.player.seek(d) }
+                if let d = drag { Touch.tap(); model.player.seek(d) }
                 drag = nil
             })
         }
@@ -57,7 +62,7 @@ struct Controls: View {
     }
 
     private func time(_ s: Double, _ forward: Bool) -> some View {
-        Text(clock(s)).font(.system(size: 15, design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
+        Text(clock(s)).font(.system(size: Type.points(15), design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
     }
 
     private func keys(_ here: Bool, _ c: Colours) -> some View {
@@ -85,11 +90,11 @@ struct Controls: View {
             }
             // Previous and Next come out of the Play button once the record plays.
             Group {
-                key("backward.fill", "Previous", 24) { model.skip(-1) }.offset(x: here ? -74 : 0)
-                key("forward.fill", "Next", 24) { model.skip(1) }.offset(x: here ? 74 : 0)
+                key("backward.fill", "Previous", 24) { Touch.tap(); model.skip(-1) }.offset(x: here ? -74 : 0)
+                key("forward.fill", "Next", 24) { Touch.tap(); model.skip(1) }.offset(x: here ? 74 : 0)
             }
             .scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
-            key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 30) { here ? model.toggle() : model.begin([state.record], at: state.pick) }
+            key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 30) { Touch.tap(); here ? model.toggle() : model.begin([state.record], at: state.pick, from: state.from) }
                 .opacity(here || model.can(state.record) ? 1 : 0.4).disabled(!here && !model.can(state.record))
                 .background { Circle().fill(c.ink.opacity(0.16)).scaleEffect(here ? 0.6 : 1).opacity(here ? 0 : 1) }
         }
