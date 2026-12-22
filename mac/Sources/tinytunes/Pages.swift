@@ -172,6 +172,8 @@ class Page: NSScrollView {
         a.fromValue = layer!.animation(forKey: "opacity") == nil ? (on ? 0 : 1) : layer!.presentation()?.opacity
         a.toValue = on ? 1 : 0
         a.duration = time * slow
+        // Without this the page can show for one frame as it will be at the end.
+        a.fillMode = .backwards
         layer!.opacity = on ? 1 : 0
         layer!.add(a, forKey: "opacity")
         CATransaction.commit()
@@ -316,7 +318,7 @@ private final class Rail: NSScrollView {
 final class HomePage: Page {
     private let again: Rail, new: Rail
     override var shelves: [Shelf] { [again.shelf, new.shelf] }
-    override var title: TitleFlight.Shown? { title("Home", nil) }
+    override var title: TitleFlight.Shown? { title(model.libraryName, nil) }
 
     init(model: Model) {
         again = Rail(model: model)
@@ -326,6 +328,9 @@ final class HomePage: Page {
         paper.addSubview(new)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// The names of the rows wait for their covers.
+    var arriving = false { didSet { if arriving != oldValue { arrange() } } }
 
     func show(_ a: [Entry], _ n: [Entry]) {
         again.shelf.show(a)
@@ -348,10 +353,12 @@ final class HomePage: Page {
             rail.moved()
             y = rail.frame.maxY + 18
         }
+        let arriving = arriving
         head.rootView = AnyView(ZStack(alignment: .topLeading) {
-            HeadingView(heading: Heading(title: "Home"))
+            HeadingView(heading: Heading(title: model.libraryName))
             ForEach(titles, id: \.0) { t in
-                Text(t.0).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.leading, margin).offset(y: t.1)
+                Text(t.0).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.leading, margin).offset(y: t.1 + (arriving ? 8 : 0))
+                    .opacity(arriving ? 0 : 1).animation(arriving ? nil : .smooth(duration: 0.36 * slow), value: arriving)
             }
         }.environment(model))
         head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y)
@@ -424,26 +431,28 @@ final class Pages: NSView {
         push(p, from: from) { p.show(e, count: e.count) }
     }
 
-    func push(artist: String, _ e: [Entry], from: (Shelf, Int)?, back: @escaping () -> Void, play: @escaping () -> Void) {
+    func push(artist: String, _ e: [Entry], from: (Shelf, Int)?, face: ArtistPage.Face?, back: @escaping () -> Void, play: @escaping () -> Void) {
         let p = ArtistPage(model: model, name: artist, back: back, play: play)
-        push(p, from: from) { p.show(e) }
+        push(p, from: from, face: face) { p.show(e) }
     }
 
-    private func push(_ p: Page, from: (Shelf, Int)?, show: () -> Void) {
+    private func push(_ p: Page, from: (Shelf, Int)?, face: ArtistPage.Face? = nil, show: () -> Void) {
         let old = current, stack = from.map { old.place($0.0, $0.1) }
         over[tab, default: []].append((p, from))
         // Going from artist to artist could go on all day. The first page is kept, because it knows the way back to the tab.
         if over[tab]!.count > 8 { over[tab]!.remove(at: 1).page.removeFromSuperview() }
         p.frame = bounds
         addSubview(p)
+        if face != nil, !model.calm { (p as? ArtistPage)?.came = true }
         show()
         p.layoutSubtreeIfNeeded()
         if let stack, !model.calm {
             from!.0.away = from!.1
             let s = p.shelves[0]
             s.fan(s.convert(stack, from: p), front: from!.0.entries[from!.1].covers.first, out: true) {}
-        } else { p.appear(true, time: 0.13) }
-        old.appear(false, time: 0.13) { [weak self] in if let self, old !== self.current { old.isHidden = true } }
+        } else if let face, !model.calm, let p = p as? ArtistPage { p.arrive(face) } else { p.appear(true, time: 0.13) }
+        // Behind an album that's closing, the page before would only shine through.
+        if model.isOpen { old.isHidden = true } else { old.appear(false, time: 0.13) { [weak self] in if let self, old !== self.current { old.isHidden = true } } }
     }
 
     /// Back to the page before, or all the way to the tab.
@@ -470,6 +479,8 @@ final class Pages: NSView {
                 p.removeFromSuperview()
                 s.away = nil
             }
+        } else if !all, !model.calm, let a = p as? ArtistPage, let to = (under as? ArtistPage)?.face(a.name), a.leave(to: to, done: { p.removeFromSuperview() }) {
+            addSubview(p)
         } else {
             from?.0.away = nil
             p.appear(false, time: 0.13) { p.removeFromSuperview() }

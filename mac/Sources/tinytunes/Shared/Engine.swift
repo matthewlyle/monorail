@@ -42,7 +42,7 @@ nonisolated struct Listing: Decodable, Equatable, Sendable {
 }
 
 /// One library on one server.
-nonisolated struct Shelfmark: Equatable, Sendable { let server: String, section: String }
+nonisolated struct Shelfmark: Hashable, Sendable { let server: String, section: String }
 
 nonisolated struct EngineError: Error { let code: String }
 

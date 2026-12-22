@@ -7,6 +7,7 @@ final class StageView: NSView {
     let pages: Pages
     let queue: QueueView
     let search: SearchView
+    let veil = Veil()
     private let back: Back
     private let front: Front
     /// 0 is a cover on its page, 1 fills the window.
@@ -36,7 +37,7 @@ final class StageView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer!.backgroundColor = .black
-        for v in [pages, back, front, queue, search] { addSubview(v) }
+        for v in [pages, back, front, queue, search, veil] { addSubview(v) }
         back.wantsLayer = true
         dim.backgroundColor = .black
         dim.opacity = 0
@@ -65,7 +66,8 @@ final class StageView: NSView {
 
     override func layout() {
         super.layout()
-        for v in [pages, back, front, queue, search] { v.frame = bounds }
+        for v in [pages, back, front, queue, search, veil] { v.frame = bounds }
+        if model.size != bounds.size { model.flight?.end() }
         model.size = bounds.size
         quietly {
             dim.frame = back.bounds
@@ -179,6 +181,7 @@ final class StageView: NSView {
     private func fade(from: Float, to: Float, done: @escaping () -> Void) {
         turn += 1
         let mine = turn, l = back.layer!, a = CABasicAnimation(keyPath: "opacity")
+        a.fillMode = .backwards
         a.fromValue = l.animation(forKey: "opacity") == nil ? from : l.presentation()?.opacity ?? from
         a.toValue = to
         a.duration = 0.18 * slow
@@ -193,6 +196,7 @@ final class StageView: NSView {
     private func fadeIn(_ a: Album) {
         quietly {
             let l = add(a).layer, f = CABasicAnimation(keyPath: "opacity")
+            f.fillMode = .backwards
             f.fromValue = 0
             f.duration = 0.14 * slow
             l.add(f, forKey: "opacity")
@@ -238,6 +242,7 @@ final class StageView: NSView {
         }
         if let flying {
             let f = CABasicAnimation(keyPath: "opacity")
+            f.fillMode = .backwards
             f.fromValue = 0
             f.toValue = 0
             f.duration = (pace + 0.02) * slow
@@ -274,6 +279,13 @@ final class StageView: NSView {
     /// New colours for the open record, once they've been worked out.
     func recolour() {
         if let a = model.face, room.sublayers?.isEmpty != false { room.contents = WashPicture.of(a, model.colours(a)) }
+    }
+
+    /// The covers you can see, to fly off when the library changes. The view keeps everything else, for a moment.
+    func loose() -> [Flight.Loose] {
+        if !box.isHidden, let c = covers.last { return [.init(contents: c.layer.contents, colour: c.layer.backgroundColor, rect: RoomPlace(bounds.size).cover, corner: coverCorner)] }
+        let p = pages.current
+        return p.shelves.flatMap { $0.loose(in: p) }
     }
 
     var layerCount: Int { covers.count + (room.sublayers?.count ?? 0) }

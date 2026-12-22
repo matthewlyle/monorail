@@ -68,6 +68,7 @@ let settings: UserDefaults = {
             account = Account.load()
         }
         shelfmark = account?.library.map { Shelfmark(server: $0.id, section: $0.section) }
+        rename()
         player.changed = { [weak self] in self?.follow() }
         player.next = { [weak self] in self?.advance(0) }
         player.previous = { [weak self] in self?.previous() }
@@ -184,6 +185,15 @@ let settings: UserDefaults = {
     /// Changes with the library, so nothing begun for one ends up in another.
     @ObservationIgnored private var era = 0
 
+    /// What the library in use is called.
+    private(set) var libraryName = "Home" { didSet { if libraryName != oldValue { renamed() } } }
+    func renamed() {}
+    private func rename() {
+        guard let l = account?.library else { return libraryName = "Home" }
+        let all = listing.servers.isEmpty ? (try? engine.now("libraries", ["account": account?.token ?? "", "ask": false])) ?? Listing() : listing
+        libraryName = all.servers.first { $0.id == l.id }?.libraries.first { $0.section == l.section }?.title ?? "Home"
+    }
+
     /// Shows what was there last time at once, then asks every server again.
     func list() {
         guard let a = account, stage == .ready else { return }
@@ -192,22 +202,26 @@ let settings: UserDefaults = {
         Task {
             let l: Listing? = try? await engine.call("libraries", ["account": a.token, "ask": true])
             guard account?.token == a.token else { return }
-            if let l { listing = l }
+            if let l { listing = l; rename() }
             listed = true
         }
     }
 
+    @ObservationIgnored private var choices = 0
     /// Changes to another library. Choosing the one in use stays there after all.
     func change(to s: Shelfmark) {
         guard let a = account, a.library != nil, heading != s else { return }
         refusal = nil
         if heading != nil { let _: Done? = try? engine.now("stop_preparing") }
         heading = s == shelfmark ? nil : s
+        choices += 1
+        let mine = choices
         guard heading != nil else { return }
         Task {
             do {
                 let new: Server = try await engine.call("prepare_library", ["account": a.token, "server": s.server, "section": s.section])
-                guard heading == s, account?.token == a.token else { return }
+                guard heading == s, mine == choices, account?.token == a.token else { return }
+                leaving(for: s)
                 leaveLibrary()
                 let _: Done? = try engine.now("open_library", ["server": s.server, "section": s.section])
                 account?.library = new
@@ -215,9 +229,11 @@ let settings: UserDefaults = {
                 lists = Lists((try? engine.now("library")) ?? Library())
                 palettes = (try? engine.now("palettes")) ?? [:]
                 switched()
+                await settled()
                 await update()
             } catch {
-                guard heading == s else { return }
+                // The same library may have been chosen again since.
+                guard heading == s, mine == choices else { return }
                 heading = nil
                 refusal = "Couldn't get that library."
             }
@@ -261,12 +277,17 @@ let settings: UserDefaults = {
 
     private func remember() {
         shelfmark = account?.library.map { Shelfmark(server: $0.id, section: $0.section) }
+        rename()
         // Checks never touch the real account.
         if !testing { account?.save() }
     }
 
     // MARK: What each app does
 
+    /// Another library is ready, and this is the last look at the old one.
+    func leaving(for s: Shelfmark) {}
+    /// Returns once the new library has finished arriving on screen, so nothing changes under it.
+    func settled() async {}
     /// Everything on screen belongs to a library that's gone. Another one, or nothing at all, takes its place.
     func switched() {}
 

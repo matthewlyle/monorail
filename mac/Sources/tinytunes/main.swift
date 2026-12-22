@@ -27,9 +27,17 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             NSApp.activate()
         }
         // Settings has its own keys and clicks.
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model, window] e in e.window === window && model.key(e) ? nil : e }
-        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [model, window] e in e.window === window && !model.searching && model.view?.queue.takes(e) == true ? nil : e }
-        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model, window] e in if e.window === window { model.scrolled(e) }; return e }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model, window] e in
+            if e.window === window { model.flight?.end() }
+            // The page can't be seen well behind Settings, so a key there only closes it.
+            if e.window === window, !e.modifierFlags.contains(.command), let s = SettingsWindow.open { s.close(); return nil }
+            return e.window === window && model.key(e) ? nil : e
+        }
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [model, window] e in
+            if e.window === window { model.flight?.end() }
+            return e.window === window && SettingsWindow.open == nil && !model.searching && model.view?.queue.takes(e) == true ? nil : e
+        }
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model, window] e in if e.window === window, SettingsWindow.open == nil { model.scrolled(e) }; return e }
         if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil { Bench.run(model, window) }
     }
 

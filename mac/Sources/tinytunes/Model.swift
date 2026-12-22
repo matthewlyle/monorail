@@ -70,6 +70,26 @@ import SwiftUI
     override func showSignIn(_ page: URL) { NSWorkspace.shared.open(page) }
     override func signedIn() { NSApp.activate() }
     override func filled() { if !isOpen, shown == nil { fill() } }
+    /// The covers of a few albums from every library, for Settings.
+    @ObservationIgnored private(set) lazy var piles = Piles(engine: engine)
+    @ObservationIgnored private(set) var flight: Flight?
+    @ObservationIgnored private var departure: Flight.Departure?
+
+    override func leaving(for s: Shelfmark) {
+        guard !calm, let v = view, let w = v.window, w.isVisible, !w.isMiniaturized, let from = SettingsWindow.open, from.isVisible else { return }
+        let page = v.pages.current
+        departure = .init(loose: v.loose(), title: isOpen || v.pages.isDeep ? nil : page.title, from: shelfmark, to: s, cards: piles.cards[s] ?? [])
+        from.parentFrame = w.frame
+        piles.flying = Set([shelfmark, s].compactMap(\.self))
+    }
+
+    override func renamed() { (view?.pages.tabs[.home] as? HomePage)?.arrange() }
+
+    override func settled() async {
+        await flight?.finished()
+        SettingsWindow.open?.close()
+    }
+
     /// Starts again on Home, with nothing left of the last library.
     override func switched() {
         words?.cancel()
@@ -81,17 +101,43 @@ import SwiftUI
         origin = nil
         tab = .home
         guard let w = view?.window, let old = view else { return }
+        // All at once, or the new page shows for a moment before its covers have been dealt.
+        CATransaction.begin()
+        defer { CATransaction.commit() }
         let v = StageView(model: self)
         view = v
         v.frame = old.frame
         w.contentView = v
         v.layoutSubtreeIfNeeded()
         fill()
+        if let d = departure, let s = SettingsWindow.open, let home = v.pages.current as? HomePage {
+            departure = nil
+            return fly(d, from: old, to: v, home, w, s)
+        }
+        if SettingsWindow.open != nil { v.veil.show(true, moving: false) }
         let a = CABasicAnimation(keyPath: "opacity")
+        a.fillMode = .backwards
         a.fromValue = 0
         a.duration = 0.25 * slow
         v.layer?.add(a, forKey: "arrive")
     }
+    private func fly(_ d: Flight.Departure, from old: StageView, to v: StageView, _ home: HomePage, _ w: NSWindow, _ s: SettingsWindow) {
+        // What was on screen fades out, still soft, while its covers come into focus above it.
+        v.addSubview(old)
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.14 * slow; old.animator().alphaValue = 0 }) { old.removeFromSuperview() }
+        if d.title?.text != home.title?.text { v.pages.flight.go(from: d.title, to: home.title) }
+        home.arriving = true
+        let f = Flight(main: w, settings: s) { [weak self] in
+            home.shelves.forEach { $0.land() }
+            home.arriving = false
+            self?.flight = nil
+        }
+        flight = f
+        f.go(d, seats: home.shelves.enumerated().flatMap { n, s in s.seats(in: home, row: n) })
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.68 * slow) { home.arriving = false }
+        if w.isVisible, s.isKeyWindow { w.makeKey() }
+    }
+
     override func recoloured() { view?.recolour() }
     override func queueChanged(arriving: Set<Int> = [], turning: Bool = false) { view?.queue.sync(arriving: arriving, turning: turning) }
     override func leaving(_ id: Int) { flying = view?.queue.spot(id) }
@@ -170,16 +216,16 @@ import SwiftUI
         view?.pages.push(Heading(title: title, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() }), e, from: from)
     }
 
-    private func push(artist name: String, from: (Shelf, Int)?) {
-        view?.pages.push(artist: name, lists.by(name), from: from, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() })
+    private func push(artist name: String, from: (Shelf, Int)?, face: ArtistPage.Face? = nil) {
+        view?.pages.push(artist: name, lists.by(name), from: from, face: face, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() })
     }
 
     func back() { if view?.pages.isDeep == true { view?.pages.back() } }
 
     /// An artist's page, from Room, search or another artist. One that's already there under Room is only uncovered.
-    func openArtist(_ name: String) {
+    func openArtist(_ name: String, face: ArtistPage.Face? = nil) {
         guard !lists.by(name).isEmpty else { return }
-        openPage { if (view?.pages.current as? ArtistPage)?.name != name { push(artist: name, from: nil) } }
+        openPage { if (view?.pages.current as? ArtistPage)?.name != name { push(artist: name, from: nil, face: face) } }
     }
 
     private func openPage(_ show: () -> Void) {

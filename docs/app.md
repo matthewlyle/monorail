@@ -248,11 +248,22 @@ A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 Decem
 
 - It lists every server with music on it, and each one's libraries. You use one library at a time.
 - Choosing another gets it ready while the old albums stay. Then the music stops, the queue empties, and Home opens on the new one. A library that was open before is there at once.
+- Each library has a small stack of its own covers beside it, the ones Home would show first. The library in use has a tick there instead, because its covers are out on the page. Built on 22 December 2026 from `mockups/switching`.
+- While a library is fetched for the first time, its row grows and covers drop onto a pile. The count under its name follows how much has really arrived. Changing your mind closes the pile up.
+- When it's ready, the covers on screen fly back to their own stack, the pile lifts out of Settings, Settings closes, and the pile is dealt into Home. A click or a key finishes it early. With Reduce Motion, or with Settings already closed, the page only fades.
 - A library is fetched in pages, three at a time, and only once when it's opened. On 22 December 2026 a shared one with 14,657 albums and 156,926 songs took about 30 seconds the first time. Libraries of up to 1,304 albums took 5 seconds or less. Changing your mind stops the fetching.
 - A server that's off is dimmed, with the libraries it had last time. Someone else's server that has never answered isn't listed.
 - Your choice is never changed for you. If that library can't be reached, the app says so and keeps showing its saved albums.
 - Servers number their albums separately, so each library has its own folder for covers, colours and history. The first one is in the app's own folder, the others in `libraries`.
 - **Sign out** asks once, stops the music, and removes everything the app saved on the Mac, the sign-in included. Nothing changes on the server.
+
+## Moving between pages
+
+- Home's title is the library's name.
+- From one artist to a similar one, the round photo opens out into the picture at the top, and stands in there until the real picture has loaded. Going back closes it into its circle again.
+- An artist's page opened from anywhere else starts with the colours of their newest album, never with black.
+- On 22 December 2026 every change of page was filmed against a slow stand-in server. `TINYTUNES_PART=film` does it again.
+- While Settings is open, the main window goes soft and dark behind it. A click or a key there closes Settings. With Reduce Transparency on, it only goes dark.
 
 ## When the server can't be reached
 
