@@ -9,6 +9,15 @@ nonisolated struct Account: Codable, Sendable {
 
     private static var query: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.matthewlyle.tinytunes", kSecAttrAccount: "plex"] }
 
+    private static func item(_ d: Data) -> [CFString: Any] {
+        #if os(iOS)
+        // Music has to carry on while the phone is locked, so the account must be readable then.
+        [kSecValueData: d, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        #else
+        [kSecValueData: d]
+        #endif
+    }
+
     static func load() -> Account? {
         var out: CFTypeRef?
         guard SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
@@ -17,11 +26,7 @@ nonisolated struct Account: Codable, Sendable {
 
     func save() {
         guard let d = try? JSONEncoder().encode(self) else { return }
-        var new: [CFString: Any] = [kSecValueData: d]
-        #if os(iOS)
-        // Readable while the phone is locked, but only on this phone.
-        new[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        #endif
+        let new = Self.item(d)
         if SecItemUpdate(Self.query as CFDictionary, new as CFDictionary) == errSecItemNotFound {
             SecItemAdd(Self.query.merging(new) { $1 } as CFDictionary, nil)
         }
