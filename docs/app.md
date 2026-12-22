@@ -166,6 +166,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 - **Font:** SF Rounded. **Decided.**
 - **Sizes:** album title 44, artist 20, song under the cover 18, track list 16, times and small labels 15 to 16.
+- **App icon:** a tiny speaker, the whole icon being its front. **Decided.** Plum to coral with dark cones in light mode, and black with coral rings in dark mode. Both apps use `icon/AppIcon.icon`, which opens in Icon Composer. The other directions are in `mockups/icon`.
 - **Icons:** SF Symbols everywhere, filled. **Decided.** Tabs use `house.fill`, `opticaldisc.fill`, `music.note.list` and `square.stack.fill`. Playback uses `play.fill`, `pause.fill`, `backward.fill` and `forward.fill`. Icon changes use the built-in symbol animations.
 - **Glass:** only on the bar and small floating controls, never on covers, lists or the queue. Apple says to keep it off content.
 - **Tab pages** are always black. **Decided.** Colour belongs to Room, so opening an album feels like walking into it.
