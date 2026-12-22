@@ -10,10 +10,10 @@ mod sonos;
 
 use colour::Palette;
 use home::Heard;
-use plex::{Client, Item, Result, Server};
+use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{Arc, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
 
 /// The size a grid cover is stored at. Colours are always worked out from this copy.
 const SMALL: u32 = 320;
@@ -94,6 +94,9 @@ pub struct Engine {
     index: RwLock<search::Index>,
     palettes: RwLock<Palettes>,
     heard: RwLock<HashMap<String, Heard>>,
+    /// Plays the server hasn't been told about, oldest first.
+    plays: Mutex<Vec<Play>>,
+    reporting: Mutex<()>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +115,8 @@ enum Request {
     PlaylistTracks { id: String },
     Home { playing: Option<String> },
     Heard { album: String, track: String },
+    /// Enough of a song was heard to count. The server is told now, or as soon as it can be reached.
+    Played { track: String, ms: u64 },
     Sync,
     Search { text: String, limit: usize },
     /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
@@ -201,6 +206,8 @@ impl Engine {
             library: RwLock::new(library),
             palettes: RwLock::new(palettes),
             heard: RwLock::new(read(&dir.join("heard.json")).unwrap_or_default()),
+            plays: Mutex::new(read(&dir.join("plays.json")).unwrap_or_default()),
+            reporting: Mutex::new(()),
         }
     }
 
@@ -208,7 +215,27 @@ impl Engine {
         self.server.read().unwrap().clone().ok_or_else(|| "no-server".into())
     }
 
+    /// Tells the server about plays, one at a time and in order. The first that can't be sent keeps the rest waiting.
+    fn report(&self) {
+        let _one = self.reporting.lock().unwrap();
+        let Ok(s) = self.server() else { return };
+        loop {
+            let Some(p) = self.plays.lock().unwrap().iter().find(|p| p.server == s.id).cloned() else { return };
+            match self.client.played(&s, &p) {
+                Ok(()) => {}
+                // It never will be: the song has gone, or the server won't have it.
+                Err(e) if e == "status 400" || e == "status 404" => {}
+                Err(_) => return,
+            }
+            let mut l = self.plays.lock().unwrap();
+            if let Some(i) = l.iter().position(|x| *x == p) { l.remove(i); }
+            let _ = save(&self.dir.join("plays.json"), &*l);
+        }
+    }
+
     fn sync(&self) -> Result<()> {
+        // First, so the library that comes back already knows about them.
+        self.report();
         let s = self.server()?;
         let (artists, albums, tracks) = thread::scope(|sc| {
             let a = sc.spawn(|| self.client.all(&s, 8, "titleSort"));
@@ -353,6 +380,17 @@ impl Engine {
                 let mut h = self.heard.write().unwrap();
                 h.insert(album, Heard { at, track });
                 save(&self.dir.join("heard.json"), &*h)?;
+                Ok(Value::Null)
+            }
+            Request::Played { track, ms } => {
+                {
+                    let mut l = self.plays.lock().unwrap();
+                    l.push(Play { server: self.server()?.id, track, ms, at: now() });
+                    let extra = l.len().saturating_sub(2000);
+                    l.drain(..extra);
+                    save(&self.dir.join("plays.json"), &*l)?;
+                }
+                self.report();
                 Ok(Value::Null)
             }
             Request::Search { text, limit } => v(serde_json::to_value(self.index.read().unwrap().find(&text, limit))),

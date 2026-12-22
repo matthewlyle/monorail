@@ -254,8 +254,24 @@ Measured on Matt's Mac on 21 December 2026, against a stand-in server on the sam
 | Asking for a song to it playing | 45 to 65 ms |
 | Late frames in a normal scroll | 1 to 3 of about 275 the first time, none after that |
 
+## Telling Plex what you've played
+
+- A song counts once you're nine tenths of the way through it, the same as in Plex's own apps. Jumping there while paused doesn't count.
+- It adds to play counts and history in Plex, with the time it happened. It doesn't show you as playing something right now.
+- A play is saved first (`plays.json`), then sent. If the server can't be reached, it waits and goes with the next one, or the next time the library is read. Plays go in the order they happened.
+- The library is read when the app opens, and when you come back to it after ten minutes or more. So a record played on another device leads Pick up again here.
+- What's still only on this Mac is the exact song you stopped in (`heard.json`). Another device picks up at the last song you finished most of.
+- Checked with the stand-in server only (`plays`). Not yet seen in the real server's history.
+
+## What the Mac and iPhone apps share
+
+- `mac/Sources/tinytunes/Shared` holds everything that no screen decides: the engine, account, library lists, player, speakers, filters, colours, movement, the queue and similar records.
+- `Music` is the heart of it. Each app has its own `Model` on top, which fills in the few functions under "What each app does".
+- Nothing in there may use AppKit. What differs between devices is in `Device.swift`. `tools/check_shared.sh` checks that it all still compiles for iPhone.
+
 ## After the first version
 
-- Lyrics. **Decided.**
-- Artist logos.
+- An AirPlay button.
+- An artist page with their logo and background. A mockup first.
+- Android, once the Mac and iPhone apps are right. The queue rules move into Rust then. **Decided.**
 - Carrying on with tinytunes closed (`sonos.md`).

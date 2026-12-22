@@ -1,16 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Something in the library that matches what you typed.
-nonisolated struct Hit: Decodable, Sendable, Identifiable {
-    enum Kind: String, Decodable, Sendable { case artist, record, song, playlist, collection }
-    let kind: Kind, title: String, album: String, n: Int
-    private let key: String
-    var id: String { kind.rawValue + key + album }
-    var source: String { key }
-    private enum CodingKeys: String, CodingKey { case kind, title, album, n, key = "id" }
-}
-
 /// Where the words and results sit. A cover needs its exact place, because it flies from there into Room.
 struct SearchPlace {
     static let top: CGFloat = 52, letters: CGFloat = 76, gap: CGFloat = 16, row: CGFloat = 66, cover: CGFloat = 50, inset: CGFloat = 12

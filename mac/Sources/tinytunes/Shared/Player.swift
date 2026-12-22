@@ -1,14 +1,13 @@
-import AppKit
 import AVFoundation
 import MediaPlayer
 import Observation
 import SwiftUI
 
-/// Plays one song at a time, on this Mac or in a room. The next one waits in a second player with its start already loaded, so skipping doesn't wait.
+/// Plays one song at a time, on this device or in a room. The next one waits in a second player with its start already loaded, so skipping doesn't wait.
 @Observable final class Player {
-    private(set) var song: Queued?
+    private(set) var song: Queued? { didSet { if song?.id != oldValue?.id { told = false } } }
     private(set) var playing = false
-    private(set) var seconds = 0.0
+    private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue) } }
     /// Which way the last change went, so digits roll the right way.
     private(set) var forward = true
     /// Milliseconds from asking for a song to hearing it.
@@ -20,35 +19,38 @@ import SwiftUI
     @ObservationIgnored var previous: () -> Queued? = { nil }
     @ObservationIgnored var upcoming: () -> Track? = { nil }
     @ObservationIgnored var heard: (Track) -> Void = { _ in }
-    /// The room it plays in, or nil for this Mac.
+    /// Enough of a song has been heard for Plex to count it as played.
+    @ObservationIgnored var counted: (Track) -> Void = { _ in }
+    @ObservationIgnored private var told = false
+    /// The room it plays in, or nil for this device.
     private(set) var room: Room?
     /// The room has been asked for a song and isn't playing it yet.
     private(set) var waiting = false
-    /// The room can't be used any more, and why. The music is paused on this Mac by then.
+    /// The room can't be used any more, and why. The music is paused on this device by then.
     @ObservationIgnored var lost: (String) -> Void = { _ in }
     /// A room has been let go of, with the ones that joined it.
     @ObservationIgnored var parted: (Room) -> Void = { _ in }
     /// The Sonos app took the first room out, and another carries on: which one was it, and which is it now?
     @ObservationIgnored var heir: (Room, String) -> Room? = { _, _ in nil }
-    /// This Mac's own volume. A room has its own.
+    /// This device's own volume. A room has its own.
     @ObservationIgnored var volume: Float { didSet { now.volume = volume; after.volume = volume; settings.set(volume, forKey: "volume") } }
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let art: ArtStore
     @ObservationIgnored private var now = AVPlayer()
     @ObservationIgnored private var after = AVPlayer()
     @ObservationIgnored private var nextID: String?
-    /// Jumps on this Mac that haven't landed. Until then its clock still shows the old place.
+    /// Jumps on this device that haven't landed. Until then its clock still shows the old place.
     @ObservationIgnored private var jumping = 0
     @ObservationIgnored private var ticker: Any?
     @ObservationIgnored private var watch: [NSKeyValueObservation] = []
     @ObservationIgnored private var ending: (any NSObjectProtocol)?
     @ObservationIgnored private var asked: ContinuousClock.Instant?
-    private enum Place: Equatable { case mac, room(Room) }
+    private enum Place: Equatable { case here, room(Room) }
     /// Where the music still plays while the new place gets ready.
     @ObservationIgnored private var old: Place?
     /// A room that's handing the song on to another.
     @ObservationIgnored private var giving: Room?
-    /// Sound is coming out of this Mac.
+    /// Sound is coming out of this device.
     var isHere: Bool { now.timeControlStatus == .playing }
     /// Goes up with each new song or place, so an answer about an old one is ignored.
     @ObservationIgnored private var turn = 0
@@ -203,6 +205,13 @@ import SwiftUI
         prepare()
     }
 
+    /// A song counts once nine tenths of it has gone by, the same as in Plex's own apps. A jump on its own doesn't count.
+    private func tally(_ by: Double) {
+        guard !told, playing, by > 0, by < 5, let s = song, s.track.ms > 0, seconds >= Double(s.track.ms) / 1000 * 0.9 else { return }
+        told = true
+        counted(s.track)
+    }
+
     /// Loads the start of whatever comes next. Called again when the queue changes.
     func prepare() {
         guard song != nil, asked == nil else { return }
@@ -228,12 +237,12 @@ import SwiftUI
             let tried = room!
             Task { [engine] in let _: Done? = try? await engine.call("room_leave", ["room": tried.id]) }
             drop(tried)
-            if o == (r.map(Place.room) ?? .mac) { return stay(o) }
+            if o == (r.map(Place.room) ?? .here) { return stay(o) }
             if !over { settle() }
         } else {
             // A jump that hasn't landed yet still counts.
             if room == nil, song != nil, now.currentItem != nil, jumping == 0 { seconds = max(0, now.currentTime().seconds) }
-            old = room.map(Place.room) ?? .mac
+            old = room.map(Place.room) ?? .here
             if !over { settle() }
         }
         asked = nil
@@ -261,7 +270,7 @@ import SwiftUI
     /// Silences the place the music came from.
     private func settle() {
         switch old {
-        case .mac:
+        case .here:
             leave()
             for p in [now, after] { p.replaceCurrentItem(with: nil) }
         case .room(let r): release(r)
@@ -428,8 +437,8 @@ import SwiftUI
     private func trouble(_ code: String) {
         guard let r = room else { return }
         switch code {
-        case "no-speaker": giveUp("Can't reach \(r.name). Paused on this Mac.")
-        case "no-key": giveUp("Your Plex server wouldn't let \(r.name) in. Paused on this Mac.")
+        case "no-speaker": giveUp("Can't reach \(r.name). Paused on this \(Device.name).")
+        case "no-key": giveUp("Your Plex server wouldn't let \(r.name) in. Paused on this \(Device.name).")
         default:
             playing = false
             cold = true
@@ -451,7 +460,7 @@ import SwiftUI
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, let room, !Task.isCancelled else { return }
-                if playing, aim == nil, let s = song, old.map({ $0 != .mac }) ?? !waiting {
+                if playing, aim == nil, let s = song, old.map({ $0 != .here }) ?? !waiting {
                     let d = ContinuousClock.now - mark.when
                     seconds = min(Double(s.track.ms) / 1000, mark.at + Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18)
                 }
@@ -484,7 +493,7 @@ import SwiftUI
             if let now = song, s.track != nil, s.track == nextID, nextID != now.track.id, left > 5 { return send(now, at: seconds) }
         }
         guard let r = room, let now = song else { return }
-        if s.other { return giveUp("\(r.name) is playing something else. Paused on this Mac.") }
+        if s.other { return giveUp("\(r.name) is playing something else. Paused on this \(Device.name).") }
         if let t = s.track, t == nextID, t != now.track.id {
             // It went straight on to the next song by itself.
             guard let n = next() else { return }
@@ -508,7 +517,7 @@ import SwiftUI
             if !playing || abs(s.at - seconds) > 1.6 { mark = (s.at, .now); seconds = s.at; playing = true; publish() }
         case "paused": if playing { playing = false; seconds = s.at; publish() }
         case "stopped":
-            // After a long silence, such as this Mac sleeping, nothing starts by itself.
+            // After a long silence, such as this device sleeping, nothing starts by itself.
             if playing, left < 4, gap < .seconds(20) { return withAnimation(.snappy46) { skip(1) } }
             playing = false
             cold = true
@@ -528,15 +537,9 @@ import SwiftUI
             MPMediaItemPropertyAlbumTitle: s.album.title, MPMediaItemPropertyPlaybackDuration: Double(s.track.ms) / 1000,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: seconds, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
         ]
-        if let i = art.ready(s.album, ArtStore.small) { info[MPMediaItemPropertyArtwork] = Self.artwork(i) }
+        if let i = art.ready(s.album, ArtStore.small) { info[MPMediaItemPropertyArtwork] = Device.picture(i) }
         c.nowPlayingInfo = info
         c.playbackState = playing ? .playing : .paused
-    }
-
-    /// The system asks for the picture on its own queue.
-    nonisolated private static func artwork(_ i: CGImage) -> MPMediaItemArtwork {
-        let size = CGSize(width: i.width, height: i.height)
-        return MPMediaItemArtwork(boundsSize: size) { _ in NSImage(cgImage: i, size: size) }
     }
 
     private func commands() {
