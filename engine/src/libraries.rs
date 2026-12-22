@@ -1,6 +1,6 @@
 //! Which music library is in use. Each has its own folder and its own `Engine`: servers number their albums
 //! separately, so two libraries' covers, colours and history must never meet.
-use crate::{Engine, Request, plex::{Client, Resource, Result, Server}, read, save, sonos::Speakers};
+use crate::{Engine, Library, Request, SMALL, arrange, home, picture_file, plex::{Client, Resource, Result, Server}, read, save, sonos::Speakers, write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicU64, Ordering}, Mutex, RwLock, mpsc}, thread, time::{Duration, Instant}};
@@ -38,6 +38,13 @@ struct Shelf {
     albums: u64,
 }
 
+/// One cover in a library's pile.
+#[derive(Clone, Serialize, Deserialize)]
+struct Card {
+    id: String,
+    thumb: String,
+}
+
 pub struct App {
     dir: PathBuf,
     client: Client,
@@ -47,12 +54,27 @@ pub struct App {
     next: Mutex<HashMap<String, (Arc<Engine>, bool)>>,
     /// Goes up whenever those stop being wanted.
     turn: AtomicU64,
+    /// How many times someone has signed out.
+    outs: AtomicU64,
     folders: Mutex<Folders>,
     /// Servers that answered since the app was opened, with their credentials. These are never written down here.
     found: Mutex<HashMap<String, Server>>,
 }
 
 fn key(server: &str, section: &str) -> String { format!("{server}-{section}") }
+
+/// A library's folder, from its key.
+fn folder(key: &str) -> String { format!("libraries/{}", key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>()) }
+
+/// Home's covers from the top, one from each row in turn, and then more of the newest.
+fn pile(l: &Library, heard: &HashMap<String, home::Heard>) -> Vec<Card> {
+    let h = home::home(l, heard, None);
+    let mut first: Vec<(usize, &str)> = h.again.iter().enumerate().map(|(i, a)| (2 * i, a.album.as_str()))
+        .chain(h.new.iter().enumerate().filter_map(|(i, n)| Some((2 * i + 1, n.albums.first()?.as_str())))).collect();
+    first.sort();
+    let thumb = |id: &str| l.albums.iter().find(|a| a.id == id).and_then(|a| a.thumb.clone());
+    first.into_iter().filter_map(|(_, id)| Some(Card { id: id.into(), thumb: thumb(id)? })).take(24).collect()
+}
 
 impl App {
     pub fn open(dir: &Path, client_id: &str) -> Self {
@@ -61,7 +83,7 @@ impl App {
         let speakers = Arc::new(Speakers::new(client_id, dir));
         let folders: Folders = read(&dir.join("folders.json")).unwrap_or_default();
         let now = Engine::new(&dir.join(&folders.current), client.clone(), speakers.clone());
-        App { dir: dir.into(), client, speakers, now: RwLock::new(Arc::new(now)), next: Mutex::default(), turn: AtomicU64::new(0), folders: Mutex::new(folders), found: Mutex::default() }
+        App { dir: dir.into(), client, speakers, now: RwLock::new(Arc::new(now)), next: Mutex::default(), turn: AtomicU64::new(0), outs: AtomicU64::new(0), folders: Mutex::new(folders), found: Mutex::default() }
     }
 
     /// A library's engine, and its folder. The first library anyone uses gets the app's own folder.
@@ -72,7 +94,7 @@ impl App {
             f.all.insert(k.clone(), String::new());
             save(&self.dir.join("folders.json"), &*f)?;
         }
-        let name = f.all.entry(k).or_insert_with_key(|k| format!("libraries/{}", k.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())).clone();
+        let name = f.all.entry(k).or_insert_with_key(|k| folder(k)).clone();
         let e = if name == f.current { self.now.read().unwrap().clone() } else { Arc::new(Engine::new(&self.dir.join(name), self.client.clone(), self.speakers.clone())) };
         *e.server.write().unwrap() = Some(s.clone());
         Ok(e)
@@ -98,6 +120,7 @@ impl App {
 
     /// Asks every server on the account what music it has.
     fn look(&self, account: &str) -> Result<Listing> {
+        let outs = self.outs.load(Ordering::Relaxed);
         let (who, all) = thread::scope(|sc| {
             let who = sc.spawn(|| self.client.who(account));
             let all = self.client.servers(account);
@@ -113,6 +136,9 @@ impl App {
         let mut answers: Vec<Option<(Server, Vec<Shelf>)>> = all.iter().map(|_| None).collect();
         let end = Instant::now() + PATIENCE;
         while let Ok((i, a)) = rx.recv_timeout(end.saturating_duration_since(Instant::now())) { answers[i] = a }
+        // Signing out waits for this, or this finds out about it.
+        let _still = self.folders.lock().unwrap();
+        if self.outs.load(Ordering::Relaxed) != outs { return Err("stopped".into()) }
         let mut servers: Vec<Place> = all.into_iter().zip(answers).filter_map(|(r, a)| {
             let reached = a.is_some();
             let libraries = match a {
@@ -154,6 +180,53 @@ impl App {
         Ok(s)
     }
 
+    fn place(&self, k: &str) -> PathBuf {
+        let f = self.folders.lock().unwrap();
+        self.dir.join(f.all.get(k).cloned().unwrap_or_else(|| folder(k)))
+    }
+
+    /// Two small questions to the server, instead of the whole library.
+    fn pile(&self, k: &str, ask: bool) -> Result<Vec<Card>> {
+        let dir = self.place(k);
+        let file = dir.join("pile.json");
+        let s = self.found.lock().unwrap().get(k).cloned().filter(|_| ask);
+        let Some(s) = s else { return Ok(read(&file).unwrap_or_default()) };
+        let (new, old) = thread::scope(|sc| {
+            let old = sc.spawn(|| self.client.glimpse(&s, "lastViewedAt:desc", 9));
+            (self.client.glimpse(&s, "addedAt:desc", 60), old.join().unwrap())
+        });
+        let mut all = new?;
+        for a in old? { if !all.iter().any(|b| b.rating_key == a.rating_key) { all.push(a) } }
+        let l = Library { albums: arrange(vec![], all, vec![]).0, ..Library::default() };
+        let p = pile(&l, &read(&dir.join("heard.json")).unwrap_or_default());
+        self.keep(k, &file, &serde_json::to_vec(&p).map_err(|e| e.to_string())?)?;
+        Ok(p)
+    }
+
+    /// Saves something about a library, unless you've signed out while it was on its way.
+    fn keep(&self, k: &str, p: &Path, bytes: &[u8]) -> Result<()> {
+        let _still = self.folders.lock().unwrap();
+        if !self.found.lock().unwrap().contains_key(k) { return Err("stopped".into()) }
+        fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
+        write(p, bytes)
+    }
+
+    /// It's kept where the library will look for it once it's open.
+    fn pile_cover(&self, k: &str, thumb: &str) -> Result<PathBuf> {
+        if !thumb.starts_with('/') { return Err("bad picture".into()) }
+        let p = picture_file(&self.place(k), thumb, &SMALL.to_string());
+        if !p.exists() {
+            let s = self.found.lock().unwrap().get(k).cloned().ok_or("unreachable")?;
+            let b = self.client.picture(&s, thumb, (SMALL, SMALL), true)?;
+            self.keep(k, &p, &b)?;
+        }
+        Ok(p)
+    }
+
+    fn progress(&self) -> f64 {
+        self.next.lock().unwrap().values().map(|(e, ready)| if *ready { 1.0 } else { e.reached.load(Ordering::Relaxed) as f64 / 1000.0 }).fold(0.0, f64::max)
+    }
+
     fn stop_preparing(&self) {
         let mut next = self.next.lock().unwrap();
         self.turn.fetch_add(1, Ordering::Relaxed);
@@ -166,11 +239,12 @@ impl App {
     /// Signing out leaves nothing behind.
     fn forget(&self) {
         let mut f = self.folders.lock().unwrap();
+        self.outs.fetch_add(1, Ordering::Relaxed);
         *self.now.read().unwrap().server.write().unwrap() = None;
         self.stop_preparing();
         self.found.lock().unwrap().clear();
         self.speakers.forget();
-        for n in ["library.json", "palettes.json", "heard.json", "plays.json", "folders.json", "listing.json"] { let _ = fs::remove_file(self.dir.join(n)); }
+        for n in ["library.json", "palettes.json", "heard.json", "plays.json", "folders.json", "listing.json", "pile.json"] { let _ = fs::remove_file(self.dir.join(n)); }
         for n in ["covers", "artists", "libraries"] { let _ = fs::remove_dir_all(self.dir.join(n)); }
         *f = Folders::default();
         *self.now.write().unwrap() = Arc::new(Engine::new(&self.dir, self.client.clone(), self.speakers.clone()));
@@ -194,6 +268,9 @@ impl App {
                 self.show(&k, e)?;
                 Ok(Value::Null)
             }
+            Request::Pile { server, section, ask } => v(serde_json::to_value(self.pile(&key(&server, &section), ask)?)),
+            Request::PileCover { server, section, thumb } => Ok(json!(self.pile_cover(&key(&server, &section), &thumb)?)),
+            Request::Progress => Ok(json!(self.progress())),
             Request::StopPreparing => { self.stop_preparing(); Ok(Value::Null) }
             Request::Forget => { self.forget(); Ok(Value::Null) }
             r => {

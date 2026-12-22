@@ -57,7 +57,11 @@ class H(BaseHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError):pass
     def go(s):
         u=urlparse(s.path);q=parse_qs(u.query)
+        if u.path.startswith(('/photo','/library/metadata','/audiodb')):time.sleep(float(os.environ.get('LAG','0')))
+        if q.get('type')==['10'] and u.path.endswith('/all'):time.sleep(float(os.environ.get('SLOWALL','0'))*(1+int(q.get('X-Plex-Container-Start',['0'])[0])/4000))
         def j(d):
+            for f in('addedAt','lastViewedAt'):
+                if q.get('sort')==[f+':desc']:d=dict(d,Metadata=sorted(d['Metadata'],key=lambda m:-m.get(f,0)))
             if 'Metadata' in d and 'X-Plex-Container-Start' in q:
                 b,n=int(q['X-Plex-Container-Start'][0]),int(q['X-Plex-Container-Size'][0]);d=dict(d,totalSize=len(d['Metadata']),Metadata=d['Metadata'][b:b+n])
             s.out(json.dumps({'MediaContainer':d}).encode(),'application/json')
@@ -102,7 +106,7 @@ class H(BaseHTTPRequestHandler):
             for i in range(0,len(b),65536):c=b[i:i+65536];s.wfile.write(f'{len(c):x}\r\n'.encode()+c+b'\r\n')
             return s.wfile.write(b'0\r\n\r\n')
         if u.path=='/parts':return s.out(json.dumps(PARTS).encode(),'application/json')
-        if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]})
+        if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]+[{'key':str(20+i),'type':'artist','title':f'More {i+1}'} for i in range(int(os.environ.get('MORE','0')))]})
         if re.match(r'/(playlists|library/collections)/',u.path) and random.random()<float(os.environ.get('FLAKY','0')):return self.send_error(503)
         if u.path=='/playlists':return j({'Metadata':[dict(ratingKey=str(k),title=n,leafCount=len(l)) for k,(n,l) in PL.items()]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
         if m:=re.match(r'/playlists/(\d+)/items',u.path):return j({'Metadata':[track(TR[i]) for i in PL.get(int(m[1]),('',[]))[1] if i in TR]})
@@ -133,4 +137,4 @@ class H(BaseHTTPRequestHandler):
             if not m:return s.out(b,'audio/flac',extra={'Accept-Ranges':'bytes'})
             a=int(m[1]);z=min(int(m[2] or len(b)-1),len(b)-1);return s.out(b[a:z+1],'audio/flac',206,{'Accept-Ranges':'bytes','Content-Range':f'bytes {a}-{z}/{len(b)}'})
         s.out(b'','text/plain',404)
-print('ready',flush=True);ThreadingHTTPServer(('127.0.0.1',int(os.environ.get('PORT','32499'))),H).serve_forever()
+print('ready',flush=True);ThreadingHTTPServer.request_queue_size=128;ThreadingHTTPServer(('127.0.0.1',int(os.environ.get('PORT','32499'))),H).serve_forever()

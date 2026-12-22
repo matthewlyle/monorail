@@ -169,6 +169,17 @@ import SwiftUI
         }
     }
 
+    /// A few covers from every library, for Settings.
+    @ObservationIgnored private(set) lazy var piles = Piles(engine: engine)
+    @ObservationIgnored private var deal: Deal?
+    override func renamed() { tabs?.renamed() }
+
+    override func leaving(for s: Shelfmark) {
+        guard !calm, UIApplication.shared.applicationState == .active, let window, let sheet = tabs?.presentedViewController as? SettingsSheet, !sheet.isBeingDismissed else { return }
+        deal = Deal(window, sheet, s, piles, title: tabs?.page?.title(in: window))
+    }
+    override func settled() async { await deal?.finished(); deal = nil }
+
     /// Starts again on Home, with nothing left of the last library.
     override func switched() {
         (nowRecord, interrupted, broken) = (nil, false, false)
@@ -177,7 +188,12 @@ import SwiftUI
         guard stage == .ready else { return }
         let t = Tabs(model: self)
         tabs = t
-        replace(t)
+        guard let deal, let window else { return replace(t) }
+        room = nil
+        window.rootViewController?.dismiss(animated: false)
+        window.rootViewController = t
+        window.layoutIfNeeded()
+        deal.go(to: t)
     }
 
     /// Everything on screen, sheets too, fades into something new.

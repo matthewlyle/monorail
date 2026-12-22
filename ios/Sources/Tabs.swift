@@ -29,6 +29,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
             self?.present(s, animated: true)
         }, for: .touchUpInside)
         pages[0].buttons = [gear]
+        pages[0].heading = model.libraryName
         let find = UISearchTab { _ in UINavigationController(rootViewController: SearchPage()) }
         // The round button opens straight into typing, and closing it goes back to the tab you were on.
         find.automaticallyActivatesSearch = true
@@ -103,6 +104,10 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         spring(0.5, said ? 0.25 : 0) { [notice, said] in notice.alpha = said ? 1 : 0; notice.transform = said ? .identity : away }
     }
 
+    /// Home is called what the library is.
+    func renamed() { pages[0].heading = model.libraryName }
+    var home: Page { pages[0] }
+
     /// Goes to the tab another one of these is on.
     func select(_ o: Tabs) { if let t = tabs.first(where: { $0.identifier == o.selectedTab?.identifier }) { selectedTab = t } }
 
@@ -144,10 +149,10 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         push(p, from: from)
     }
 
-    func push(artist name: String, from: UIView?) {
+    func push(artist name: String, from: UIView?, photo: UIImage? = nil) {
         let e = model.lists.by(name)
         guard !e.isEmpty else { return }
-        let p = ArtistPage(name)
+        let p = ArtistPage(name, photo: photo)
         p.show(e)
         push(p, from: from)
     }

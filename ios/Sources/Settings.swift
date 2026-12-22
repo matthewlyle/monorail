@@ -16,6 +16,8 @@ final class SettingsSheet: UIHostingController<SettingsPage> {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); model.piles.clear() }
+
     private func fit(_ h: CGFloat) {
         guard abs(h - tall) > 0.5 else { return }
         tall = h
@@ -32,7 +34,7 @@ struct SettingsPage: View {
     @State private var used = 0
 
     var body: some View {
-        let l = model.listing
+        let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
         VStack(spacing: 0) {
             HStack {
                 Text("Settings").font(.system(size: Type.points(22), weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
@@ -41,7 +43,7 @@ struct SettingsPage: View {
                     .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Close")
             }
             .padding(.leading, 34).padding(.trailing, 20).padding(.top, 22).padding(.bottom, 4)
-            ScrollView {
+            ScrollViewReader { reader in ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if l.servers.isEmpty {
                         HStack(spacing: 10) {
@@ -70,11 +72,18 @@ struct SettingsPage: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0 + 26 + max(44, Type.tall(27, 22))) }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(model.calm ? nil : .snappy(duration: 0.4)) { reader.scrollTo(m) } } }
+            }
         }
         .foregroundStyle(.white)
         .animation(model.calm ? nil : .snappy(duration: 0.25), value: asking)
         .animation(model.calm ? nil : .snappy(duration: 0.25), value: clearing)
         .animation(model.calm ? nil : .snappy(duration: 0.25), value: used > 0)
+        .task(id: [all.count, model.listed ? 1 : 0]) { await model.piles.show(all, ask: model.listed) }
+        .task(id: model.heading) {
+            guard let m = model.heading, let n = l.servers.first(where: { $0.id == m.server })?.libraries.first(where: { $0.section == m.section })?.albums else { return }
+            await model.piles.grow(m, albums: n)
+        }
         .task(id: model.downloads.bytes) { used = await model.downloads.measure() }
     }
 
@@ -190,41 +199,90 @@ private struct ServerGroup: View {
         VStack(spacing: 0) {
             ForEach(Array(server.libraries.enumerated()), id: \.element.section) { i, l in
                 if i > 0 { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 14) }
-                row(l)
+                row(l, first: i == 0, last: i == server.libraries.count - 1)
             }
             if server.libraries.isEmpty {
                 Text("It has to be on for its libraries to show.").font(small).foregroundStyle(muted).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).padding(.horizontal, 14)
             }
         }
-        .background(panel).clipShape(.rect(cornerRadius: 18))
+        .background(panel, in: .rect(cornerRadius: 18))
+        // Covers fall past the libraries above.
+        .zIndex(model.piles.growing?.server == server.id ? 1 : 0)
     }
 
-    private func row(_ l: Listing.Library) -> some View {
-        let mark = Shelfmark(server: server.id, section: l.section), coming = model.heading == mark, on = model.heading == nil && model.shelfmark == mark
-        let count = Lists.count(l.albums, "album")
+    private func row(_ l: Listing.Library, first: Bool, last: Bool) -> some View {
+        let mark = Shelfmark(server: server.id, section: l.section), piles = model.piles, big = piles.growing == mark, coming = model.heading == mark, gone = piles.flying.contains(mark)
+        let on = model.heading == nil && model.shelfmark == mark && !gone, count = Lists.count(l.albums, "album")
         return Button { Touch.step(); model.change(to: mark) } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: big ? 28 : 14) {
+                Pile(cards: gone || on ? [] : piles.cards[mark] ?? [], on: on, side: big ? 116 : 46)
+                    .background(Place(mark: mark))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l.title).font(strong).lineLimit(Type.isLarge ? 2 : 1).multilineTextAlignment(.leading)
-                    Text(coming ? "Getting \(count)" : count).font(small).foregroundStyle(muted).monospacedDigit()
+                    Text(l.title).font(strong).lineLimit(Type.isLarge || big ? 2 : 1).multilineTextAlignment(.leading)
+                    if big { Arriving(albums: l.albums, count: count) } else { Text(count).font(small).foregroundStyle(muted).monospacedDigit() }
                 }
                 Spacer(minLength: 0)
-                ZStack {
-                    if coming { ProgressView() }
-                    Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).scaleEffect(on ? 1 : 0.5).opacity(on ? 1 : 0)
-                        .animation(model.calm ? nil : .spring(duration: 0.3, bounce: 0.3), value: on)
-                }
-                .frame(width: 24)
             }
-            .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 64).contentShape(.rect)
+            .padding(.leading, big ? 30 : 14).padding(.trailing, 14).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: big ? 176 : 68).contentShape(.rect)
         }
-        .buttonStyle(Row()).disabled(!server.reached).opacity(server.reached ? 1 : 0.45)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(Row(top: first ? 18 : 0, bottom: last ? 18 : 0)).disabled(!server.reached).opacity(server.reached ? 1 : 0.45)
+        .zIndex(big ? 1 : 0).id(mark)
+        .animation(model.calm ? nil : .spring(duration: 0.45 * slow, bounce: 0.22), value: big)
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(l.title), \(coming ? "getting " : "")\(count)")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 
+/// How many albums have arrived. By itself, so counting doesn't draw the whole row again.
+private struct Arriving: View {
+    let albums: Int, count: String
+    var body: some View {
+        let n = Int(Double(albums) * model.piles.arrived)
+        Text(model.heading == nil ? count : n == 0 ? "Getting \(count)" : n >= albums ? count : "\(n.formatted()) of \(count)").font(small).foregroundStyle(muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A library's covers, thrown on top of each other. The one in use has a tick instead: its covers are out on the page.
+private struct Pile: View {
+    let cards: [Piles.Card], on: Bool, side: CGFloat
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: side * 0.17).fill(.white.opacity(cards.isEmpty ? 0.07 : 0)).animation(.easeOut(duration: 0.15), value: cards.isEmpty)
+            Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).scaleEffect(on ? 1 : 0.5).opacity(on ? 1 : 0)
+                .animation(model.calm ? nil : .spring(duration: 0.3, bounce: 0.3), value: on)
+            ForEach(Array(cards.enumerated()), id: \.element.id) { i, c in
+                let down = cards.count - 1 - i
+                Image(decorative: c.image, scale: 2).resizable().scaledToFill().frame(width: side, height: side).clipShape(.rect(cornerRadius: side * 0.045))
+                    .shadow(color: .black.opacity(down < 4 ? 0.5 : 0), radius: 3, y: 1)
+                    .rotationEffect(.degrees(Piles.angle(c.lean)))
+                    .transition(model.calm || side < 60 ? .opacity : .asymmetric(insertion: .modifier(active: Falling(on: true, lean: c.lean), identity: Falling(on: false, lean: c.lean)), removal: .identity))
+            }
+        }
+        .frame(width: side, height: side)
+        .animation(model.calm ? .easeOut(duration: 0.2) : .spring(duration: 0.4 * slow, bounce: 0.25), value: cards.map(\.id))
+        // Each one that lands on the pile can be felt.
+        .onChange(of: cards.count) { was, now in if side > 60, now > was { Touch.soft() } }
+    }
+}
+
+private struct Falling: ViewModifier {
+    let on: Bool, lean: Int
+    func body(content: Content) -> some View {
+        content.scaleEffect(on ? 1.35 : 1).rotationEffect(.degrees(on ? Piles.angle(lean) * 2 : 0)).offset(x: on ? Piles.angle(lean + 3) * 3 : 0, y: on ? -120 : 0).opacity(on ? 0 : 1)
+    }
+}
+
+/// Knows where a pile is on screen, for its covers to leave from.
+private struct Place: UIViewRepresentable {
+    let mark: Shelfmark
+    func makeUIView(context: Context) -> Deal.Spot { Deal.Spot() }
+    func updateUIView(_ v: Deal.Spot, context: Context) { v.mark = mark }
+}
+
 private struct Row: ButtonStyle {
+    let top: CGFloat, bottom: CGFloat
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.background(.white.opacity(configuration.isPressed ? 0.1 : 0)).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        configuration.label.background(.white.opacity(configuration.isPressed ? 0.1 : 0), in: .rect(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top)).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

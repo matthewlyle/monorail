@@ -40,7 +40,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
 - The cover glows in its own colours. Black parts give no light, and on a pale background the glow is weaker.
-- Swipe down to close, or tap the down arrow at the top right. The cover goes back to its place in the grid. The arrow isn't on the left because the small cover goes there. **Decided** 22 December 2026.
+- Swipe down to close, or tap the back button at the top left. It stays there when you scroll, with the small cover beside it. The cover goes back to its place in the grid. **Decided** 22 December 2026, in place of a down arrow at the top right.
 
 **An artist's page.** The Mac's, laid out for a phone. Matt asked for it on 22 December 2026. Tap the artist's name in Room, or one of their covers on Home.
 
@@ -56,12 +56,17 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Holding a cover or a song** opens Play, Play Next, Add to Queue and, for a record or playlist, Download.
 
+**From one artist to a similar one,** the round photo opens out into the picture at the top and stays until the real one has loaded. From anywhere else, the page starts with the colours of the artist's newest album, never black.
+
 **Settings** opens from a round button at the top of Home, which grows into a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's.
 
 - It lists every server with music and its libraries. Choosing another gets it ready while the old one stays, then the music stops and the sheet fades into the new Home.
 - Signing out asks once, then goes back to the first screen.
 - It has switches for smaller songs and for downloading on mobile data, and shows how much space downloads use, with "Remove all".
 - Signing out removes every download. Changing library keeps them.
+- Each library has a small stack of its own covers beside it, and the one in use has a tick. While a library is fetched for the first time its row grows, and covers drop onto the stack as they arrive.
+- Then the stack lifts out of Settings, the sheet drops away, and the covers are dealt into Home. A touch finishes it early. With Reduce Motion the page only fades.
+- Home's title is the library's name.
 - Downloads belong to one library, because servers reuse the same album numbers.
 
 ## Movements
@@ -87,7 +92,7 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 
 - A "Download" button on the artist's line in Room downloads the album or playlist. It fills from left to right and counts "6 of 14", and then stays full and says "Downloaded", with a tick for a moment as it finishes. Scrolled, only its arrow shows, on solid white. At first it shrank to a tick, which didn't say enough. **Decided 22 December 2026,** from `mockups/iphone/download.html`. It replaces the round arrow and the cover that went grey.
 - Each song's number is a small spinner while it downloads, and its row lights up when it lands. At the end a ring of light spreads from the button and a shine crosses the cover, which keeps its colour throughout.
-- Scrolled up, the button is a small circle beside the close arrow.
+- Scrolled up, the button is a small circle at the right, where the names end.
 - Tapping it while it downloads offers "Stop Downloading", and tapping "Downloaded" offers "Remove Download". Holding a cover offers the same.
 - With nothing it may use, it says "Waiting for Wi-Fi". When a song can't be fetched, it says "Try again".
 - Original files. **Decided.** They're exact copies from the server.

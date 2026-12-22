@@ -23,7 +23,7 @@ final class Bench: NSObject {
         setbuf(stdout, nil)
         let b = Bench()
         running = b
-        let link = w.contentView!.displayLink(target: b, selector: #selector(tick))
+        let link = w.displayLink(target: b, selector: #selector(tick))
         link.add(to: .main, forMode: .common)
         print("window \(w.windowNumber)")
         Task { await drive(m, w, b) }
@@ -71,6 +71,69 @@ final class Bench: NSObject {
             @MainActor func names() -> [String] { m.queue.map(\.track.title) }
             @MainActor func right(_ p: CGPoint) -> [String] { v.queue.menu(for: NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: p.x, y: v.bounds.height - p.y), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)?.items.map(\.title) ?? [] }
             @MainActor func found() async { for _ in 0..<40 where m.after.isEmpty { await wait(50) } }
+            /// Films one change after another, for looking at them frame by frame.
+            @_optimize(none) @MainActor func part28() async {
+                let n = w.windowNumber, scenes = ProcessInfo.processInfo.environment["TINYTUNES_SCENES"]?.split(separator: ",").map(String.init)
+                func film(_ name: String, _ secs: Double = 1.1, _ f: () -> Void) async {
+                    if let scenes, !scenes.contains(name) { f(); await wait(1500); return }
+                    let t = Reel.start(n, "\(mark)/\(name)", secs)
+                    await wait(60); f(); await t.value; await wait(500)
+                }
+                func hit(_ q: String, _ k: Hit.Kind) async -> Int? { for c in q { NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: String(c), charactersIgnoringModifiers: String(c), isARepeat: false, keyCode: 0)!, atStart: false); await wait(30) }; await wait(500); return m.hits.firstIndex { $0.kind == k } }
+                await until(5) { !m.isEmptyLibrary }; await wait(800)
+                await film("tab-albums") { m.go(to: .albums) }; await film("tab-playlists") { m.go(to: .playlists) }; await film("open-playlist") { open(0) }; await film("close-playlist") { m.back() }
+                await film("tab-collections") { m.go(to: .collections) }; await film("open-collection") { open(0) }; await film("close-collection") { m.back() }
+                m.go(to: .albums); await wait(700); v.pages.current.scroll(to: 6000); await wait(900); await film("open-album") { open(0) }; await film("close-album") { m.back() }
+                let names = Array(Set(m.lists.library.albums.map(\.artist))).sorted(), known = names.filter { n in ((try? m.engine.now("artist", ["name": n, "ask": false])) as Artist?)?.similar.isEmpty == false }
+                print("artists \(names.count), with similar ones \(known.count)")
+                let one = known.first ?? names[3]
+                await film("artist-first", 2.4) { m.openArtist(one) }
+                func near() -> String { (v.pages.current as? ArtistPage)?.look.words.artist?.similar.first?.name ?? names[7] }
+                let p = v.pages.current; p.scroll(to: 99999); await wait(600); let two = near(); print("from \(one) to \(two)")
+                let ap = p as! ArtistPage; check("the photo is known", ap.face(two) != nil); await film("artist-artist", 2.4) { m.openArtist(two, face: ap.face(two)) }; await film("artist-back") { m.back() }
+                v.pages.current.scroll(to: 99999); await wait(400); await film("artist-again", 1.6) { m.openArtist(two, face: (v.pages.current as? ArtistPage)?.face(two)) }
+                await film("artist-album") { open(0) }; await film("album-artist") { m.openArtist(two) }; m.go(to: .home); await wait(900)
+                if let i = await hit("love", .record) { await film("search-album") { m.pick(i, []) } }; m.back(); await wait(900)
+                if let i = await hit("ken", .artist) { await film("search-artist", 2) { m.pick(i, []) } }; m.go(to: .home); await wait(900); print("deep \(v.pages.isDeep)")
+                open(0); await wait(900); await film("play") { m.play() }; await wait(900); await film("queue-open") { m.showQueue(true) }; await film("queue-close") { m.showQueue(false) }; await film("home-back") { m.back() }
+                NSApp.terminate(nil)
+            }
+            @_optimize(none) @MainActor func part27() async {
+                let home = Shelfmark(server: "fake", section: "5"), cabin = Shelfmark(server: "cabin", section: "5"), P = m.piles
+                func both(_ n: String) async { let sw = SettingsWindow.open; print("frames \(n) \(w.frame) \(sw?.frame ?? w.frame)"); await still(n + "-main"); if let sw { picture(sw, "\(mark)/\(n)-set.png"); if let o = sw.childWindows?.first { picture(o, "\(mark)/\(n)-over.png") } } }
+                await until(5) { !m.isEmptyLibrary }; await wait(500)
+                SettingsWindow.show(m, quiet: true); let sw = SettingsWindow.open!
+                check("every library gets a stack", await until(10) { [home, cabin, Shelfmark(server: "fake", section: "3")].allSatisfy { P.cards[$0]?.count == 3 } }); await wait(500); await both("rest")
+                let top = P.cards[cabin]!.last!.id; 
+                m.change(to: cabin); check("a slow one grows a pile", await until(5) { P.growing == cabin }); await wait(1600); await both("grow1"); let n = P.cards[cabin]!.count, a = P.arrived; await wait(1500); await both("grow2")
+                check("more covers and a higher count (\(n) → \(P.cards[cabin]!.count), \(Int(a * 100))% → \(Int(P.arrived * 100))%)", P.cards[cabin]!.count >= n && P.arrived >= a)
+                m.change(to: home); check("changing your mind puts it back", await until(3) { P.growing == nil && P.cards[cabin]?.count == 3 && m.heading == nil }); await wait(500); await both("back")
+                m.change(to: cabin); check("then it flies", await until(30) { m.flight != nil || m.calm && m.shelfmark == cabin }); let went = CACurrentMediaTime()
+                for (i, at) in [0.12, 0.3, 0.5, 0.75, 1.0, 1.25].enumerated() { let left = at * slow - (CACurrentMediaTime() - went); if left > 0 { await wait(Int(left * 1000)) }; await both("fly\(i)") }
+                check("and lands (\(top))", await until(10 * slow) { m.flight == nil }); await still("landed"); await wait(700); await still("after"); check("Settings is gone", SettingsWindow.open == nil && P.cards.isEmpty)
+                let p = m.view!.pages.current; check("every tile is where it belongs", p.shelves.allSatisfy { $0.stray == 0 }); check("the cover on top is Home's first (\(p.shelves.compactMap { $0.entries.first?.covers.first?.id }))", p.shelves.contains { $0.entries.first?.covers.first?.id == top })
+                // Back from another page, by way of a library that's ready at once, and with a click part way.
+                m.go(to: .albums); await wait(700); SettingsWindow.show(m, quiet: true); await until(5) { P.cards[home]?.count == 3 }; await wait(400); m.change(to: home); check("ready at once, no pile", await until(3) { m.flight != nil || m.calm && m.shelfmark == home } && P.growing == nil); await wait(Int(120 * slow)); await both("quick0"); await wait(Int(300 * slow)); await both("quick1"); m.flight?.end(); check("a click lands it early", m.flight == nil && SettingsWindow.open == nil && m.view!.pages.current.shelves.allSatisfy { $0.stray == 0 }); await still("early")
+                // From an album that fills the window.
+                open(2); await wait(Int(900 * slow)); SettingsWindow.show(m, quiet: true); await until(5) { P.cards[cabin]?.count == 3 }; m.change(to: cabin); check("from an album", await until(8) { m.flight != nil } || m.calm); await wait(Int(130 * slow)); await both("album0"); await wait(Int(500 * slow)); await both("album1"); await until(9 * slow) { m.flight == nil }; await wait(500); await still("album2"); check("Home, with nothing left over", !m.isOpen && m.tab == .home && m.view!.subviews.filter { $0 is StageView }.isEmpty && NSApp.windows.filter { $0.isVisible }.count == 1)
+                SettingsWindow.show(m, quiet: true); await until(5) { P.cards[home]?.count == 3 }; m.change(to: home); await until(5) { m.shelfmark == home && m.flight == nil }; await wait(300)
+                // With Settings closed there's nowhere to fly from.
+                SettingsWindow.show(m, quiet: true); m.change(to: cabin); SettingsWindow.open?.close(); check("closed Settings just fades", await until(5) { m.shelfmark == cabin } && m.flight == nil); await wait(500); await still("closed")
+                b.gaps = []; SettingsWindow.show(m, quiet: true); await until(5) { P.cards[home]?.count == 3 }; await b.part("a flight") { m.change(to: home); await until(3) { m.flight != nil }; await until(5 * slow) { m.flight == nil } }
+                await until(5) { m.shelfmark == home && m.flight == nil }; await wait(400)
+                /// Films a change to a library that's ready, in the main window and in the one above it.
+                func reel(_ n: String, _ to: Shelfmark) async {
+                    SettingsWindow.show(m, quiet: true); await until(5) { P.cards[to]?.count == 3 }; await wait(900); let s = SettingsWindow.open!; picture(s, "\(mark)/\(n)-set.png"); print("  settings \(s.frame) over \(w.frame), the one in use at \(s.places[m.shelfmark!]!.midY)"); check("Settings opens over the middle", abs(s.frame.midY - w.frame.midY) < 2 && abs(s.frame.midX - w.frame.midX) < 2)
+                    let t = Reel.start(w.windowNumber, "\(mark)/\(n)", 2); await wait(60); s.keys.at = .library(to); s.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: s.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 36)!); check("Return changes library", await until(2) { m.flight != nil || m.calm && m.shelfmark == to }); if n == "far", let o = s.childWindows?.first { await wait(300); picture(o, "\(mark)/far-over.png") }; await t.value; await until(5) { m.flight == nil }; await wait(400)
+                }
+                for (n, mid) in [("veil", 700), ("veilquick", 120)] {
+                    await wait(300); let t = Reel.start(w.windowNumber, "\(mark)/\(n)", 1.6)
+                    await b.part("the blur \(n)") { await wait(60); SettingsWindow.show(m, quiet: true); await wait(mid); if n == "veil" { let c = NSPoint(x: 30, y: 200), v = w.contentView!.hitTest(c); check("the page takes no clicks", v === m.view!.veil); v?.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: c, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!) } else { let s = SettingsWindow.open!; s.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: s.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!) }; await wait(500) }
+                    await t.value; check("closed, and sharp again", SettingsWindow.open == nil && m.view!.veil.isHidden)
+                }
+                await reel("near", cabin); check("the title is the library's name", m.libraryName == "Music"); await reel("far", home)
+                NSApp.terminate(nil); _ = sw
+            }
             @_optimize(none) @MainActor func part26() async {
                 func ask(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/do?" + q)!) }
                 func about() -> String { let a = m.lists.library.albums; return "\(a.count) albums, first \(a.first?.title ?? "none")" }
@@ -86,6 +149,10 @@ final class Bench: NSObject {
                 check("with their libraries (\(m.listing.servers.map { $0.libraries.map(\.title) }))", m.listing.servers.map { $0.libraries.map(\.title) } == [["Live recordings", "Music"], ["Music"]])
                 check("and who's signed in", m.listing.who == "sam@example.com"); check("the one in use is marked", m.shelfmark == home)
                 await wait(500); picture(sw, "\(mark)/settings.png")
+                func press(_ codes: UInt16..., shift: Bool = false) async { for c in codes { sw.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? .shift : [], timestamp: 0, windowNumber: sw.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!); await wait(60) } }
+                check("nothing is ringed at first", sw.keys.at == nil); await press(125); check("down goes to the next library", sw.keys.at == .library(cabin)); await wait(250); picture(sw, "\(mark)/keys.png")
+                await press(126, 126, 126); check("up stops at the top", sw.keys.at == .library(live)); await press(48, 48, 48); check("Tab reaches Sign out", sw.keys.at == .out); await press(48, shift: true); check("Shift-Tab goes back", sw.keys.at == .library(cabin)); await press(125)
+                await press(36); check("Return asks first", sw.keys.asking && sw.keys.at == .cancel); await wait(300); picture(sw, "\(mark)/keys-out.png"); await press(36); check("twice doesn't sign out", !sw.keys.asking && m.stage == .ready); await press(36, 53); check("Escape stops asking", !sw.keys.asking && SettingsWindow.open === sw)
                 // Everything open that could be left behind.
                 m.go(to: .albums); await wait(400); open(3); await wait(700); m.play(); await wait(1500); m.showQueue(true); await wait(600)
                 let small = await m.art.load(one, ArtStore.small), was = small?.dataProvider?.data, colours = m.colours(one)
@@ -492,6 +559,8 @@ final class Bench: NSObject {
                 return NSApp.terminate(nil)
             }
             if only == "settings" { return await part26() }
+            if only == "switcher" { return await part27() }
+            if only == "film" { return await part28() }
             if only == "turn" || only == "rslow" { return await part11() }
             @_optimize(none) @MainActor func part12() async {
                 m.go(to: .albums); await wait(600); let s = v.pages.current.shelves[0]
@@ -789,5 +858,25 @@ final class Bench: NSObject {
         guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
               let i = unsafeBitCast(f, to: Shot.self)(.null, 8, UInt32(w.windowNumber), 1)?.takeRetainedValue() else { return print("no picture") }
         try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
+    }
+}
+
+/// Pictures of the window as it looks on screen, as fast as they come.
+private nonisolated enum Reel {
+    static func start(_ window: Int, _ path: String, _ secs: Double) -> Task<Void, Never> {
+        Task.detached(priority: .high) {
+            typealias Shot = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+            guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return }
+            let shot = unsafeBitCast(f, to: Shot.self), from = CACurrentMediaTime()
+            var all: [(Int, CGImage)] = []
+            while CACurrentMediaTime() - from < secs {
+                let t = CACurrentMediaTime()
+                if let i = shot(.null, 8, UInt32(window), 1 | 16)?.takeRetainedValue() { all.append((Int((t - from) * 1000), i)) }
+                let left = 0.016 - (CACurrentMediaTime() - t)
+                if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            }
+            try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            for (t, i) in all { try? NSBitmapImageRep(cgImage: i).representation(using: .jpeg, properties: [.compressionFactor: 0.8])?.write(to: URL(filePath: "\(path)/\(String(format: "%04d", t)).jpg")) }
+        }
     }
 }

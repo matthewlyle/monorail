@@ -76,9 +76,13 @@ final class Tile {
             title.fontSize = 24
             title.foregroundColor = NSColor(c.ink).cgColor
             for l in [sub, note] { l.font = rounded(16); l.fontSize = 16; l.foregroundColor = NSColor(c.dim).cgColor }
-            title.frame = CGRect(x: x, y: mid - 40, width: w, height: 30)
-            sub.frame = CGRect(x: x, y: mid - 8, width: w, height: 22)
-            note.frame = CGRect(x: x, y: mid + 15, width: w, height: 22)
+            // A long title takes a second line, and the words stay centred beside the cover.
+            let line = title.font as! NSFont, long = (e.title as NSString).size(withAttributes: [.font: line]).width > w
+            let more = long ? ceil(line.ascender - line.descender + line.leading) : 0, up = mid - more / 2
+            title.isWrapped = long
+            title.frame = CGRect(x: x, y: up - 40, width: w, height: 30 + more)
+            sub.frame = CGRect(x: x, y: up + more - 8, width: w, height: 22)
+            note.frame = CGRect(x: x, y: up + more + 15, width: w, height: 22)
         } else {
             if wasHero {
                 title.font = rounded(15, .semibold)
@@ -88,6 +92,7 @@ final class Tile {
                 sub.fontSize = 14
                 sub.foregroundColor = CGColor(gray: 0.67, alpha: 1)
             }
+            title.isWrapped = false
             title.frame = CGRect(x: 0, y: side + 9, width: side, height: 20)
             sub.frame = CGRect(x: 0, y: side + 29, width: side, height: 19)
         }
@@ -96,6 +101,46 @@ final class Tile {
         note.string = e.note
         note.isHidden = !hero
         fade(1)
+    }
+
+    /// What the front cover shows, for one that flies off by itself.
+    var front: (contents: Any?, colour: CGColor?)? { covers.first.map { ($0.layer.contents, $0.layer.backgroundColor) } }
+
+    /// The cover is still in the air. The rest of the tile follows once it lands.
+    func wait(_ base: CFTimeInterval, _ go: Double) {
+        guard let entry else { return }
+        away(true)
+        func appear(_ l: CALayer, _ at: Double, _ time: Double) {
+            let a = CABasicAnimation(keyPath: "opacity")
+            a.fromValue = 0
+            a.beginTime = base + at * slow
+            a.duration = time * slow
+            a.fillMode = .backwards
+            l.add(a, forKey: "arrive")
+        }
+        let hero = entry.look == .hero
+        for l in [title, sub, note] { appear(l, go + (hero ? 0.5 : 0.33), 0.3) }
+        guard entry.look != .cover else { return }
+        appear(art, go + 0.4, hero ? 0.01 : 0.25)
+        guard hero else { return }
+        // Its colours open out from behind the cover.
+        let m = CALayer(), a = CABasicAnimation(keyPath: "bounds.size.width"), h = box.bounds.height
+        m.backgroundColor = .black
+        m.cornerRadius = 16
+        m.anchorPoint = .zero
+        m.bounds = CGRect(origin: .zero, size: box.bounds.size)
+        a.fromValue = h
+        a.beginTime = base + (go + 0.4) * slow
+        a.duration = 0.45 * slow
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.22, 1)
+        a.fillMode = .backwards
+        m.add(a, forKey: "open")
+        art.mask = m
+    }
+
+    func land() {
+        art.mask = nil
+        for l in [art, title, sub, note] { l.removeAnimation(forKey: "arrive") }
     }
 
     /// The cover that has flown into the window isn't in the grid too.
@@ -189,6 +234,28 @@ final class Shelf: NSView {
         away = nil
         quietly { for i in Array(tiles.keys) { drop(i) } }
     }
+
+    /// The front covers in view, and where they are in the window.
+    func loose(in page: NSView) -> [Flight.Loose] {
+        tiles.sorted { $0.key < $1.key }.compactMap { i, t in
+            let r = page.convert(cover(i), from: self)
+            guard i != away, r.intersects(page.bounds), let f = t.front else { return nil }
+            return .init(contents: f.contents, colour: f.colour, rect: r, corner: coverCorner)
+        }
+    }
+    /// Its covers are in the air, on their way in or out.
+    private var flying = false
+
+    /// Places for covers that are about to be dealt out.
+    func seats(in page: NSView, row: Int) -> [Flight.Seat] {
+        flying = true
+        return tiles.compactMap { i, t in
+            let r = page.convert(cover(i), from: self)
+            guard r.intersects(page.bounds), let a = entries[i].covers.first else { return nil }
+            return .init(album: a, rect: r, hero: entries[i].look == .hero, order: 2 * i + row) { t.wait($0, $1) }
+        }
+    }
+    func land() { flying = false; quietly { for (i, t) in tiles { t.land(); t.away(i == away) } } }
 
     /// Tiles still fading out after a change.
     private var leaving: [Tile] = []
@@ -285,7 +352,7 @@ final class Shelf: NSView {
         t.box.opacity = 1
         let r = rect(i), e = entries[i]
         if kept.contains(ObjectIdentifier(t)), let was = t.entry, was.sub == e.sub, was.look == e.look, t.box.bounds.size == r.size { t.box.frame = r } else { t.set(e, r, model) }
-        t.away(i == away)
+        t.away(flying || i == away)
     }
 
     private func drop(_ i: Int) {

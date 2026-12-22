@@ -29,8 +29,29 @@ final class TileCell: UICollectionViewCell {
     /// What Room grows out of.
     var source: UIView { entry?.look == .hero || entry?.look == .cover ? covers[0] : box }
 
+    /// The cover is still in the air. The rest follows once it lands, `after` seconds from now.
+    func wait(_ after: Double) {
+        covers[0].isHidden = true
+        for c in covers.dropFirst() { c.layer.fade(from: 0, to: 1, 0.25, after: after + 0.06) }
+        for l in [title, sub, note] { l.layer.fade(from: 0, to: 1, 0.3, after: after + (entry?.look == .hero ? 0.16 : 0)) }
+        guard entry?.look == .hero else { return }
+        // Its colours open out from behind the cover.
+        let m = CALayer(), all = contentView.bounds
+        m.backgroundColor = UIColor.black.cgColor
+        m.cornerRadius = 16
+        m.anchorPoint = CGPoint(x: 0, y: 0.5)
+        m.position = CGPoint(x: 0, y: all.midY)
+        m.bounds = CGRect(origin: .zero, size: all.size)
+        wash.layer.mask = m
+        m.spring("bounds.size.width", 144, all.width, time: 0.45, after: after)
+        wash.layer.fade(from: 0, to: 1, 0.2, after: after - 0.08)
+    }
+    func land() { covers.first?.isHidden = false; wash.layer.mask = nil }
+    var front: UIView { covers[0] }
+
     func show(_ e: Entry) {
         entry = e
+        land()
         let n = switch e.look { case .mosaic: e.covers.count < 4 ? 1 : 4; case .stack: min(3, e.covers.count); default: 1 }
         while covers.count < n { let c = CoverView(); covers.append(c) }
         for (i, c) in covers.enumerated() {
@@ -116,13 +137,11 @@ final class HeadCell: UICollectionReusableView {
             let f = l.font!, px = 1 / max(1, traitCollection.displayScale), high = (f.lineHeight / px).rounded(.up) * px
             return l.convert(CGPoint(x: 0, y: ((l.bounds.height - high) / 2 / px).rounded() * px + (f.ascender / px).rounded() * px), to: v)
         }
-        return .init(text: title.text ?? "", count: n, at: start(title), countAt: start(count))
+        return .init(text: title.text ?? "", count: n, at: start(title), countAt: start(count), size: title.font.pointSize)
     }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        title.adjustsFontSizeToFitWidth = true
-        title.minimumScaleFactor = 0.6
         title.accessibilityTraits = .header
         count.isAccessibilityElement = false
         count.font = TitleFlight.small
@@ -142,6 +161,7 @@ final class HeadCell: UICollectionReusableView {
         play.isHidden = !deep
         setNeedsLayout()
     }
+    func retitle(_ t: String) { title.text = t; setNeedsLayout() }
     func tell(_ n: Int?, _ b: [UIButton]) { count.show(n, moving: true); title.accessibilityValue = n?.formatted(); swap(&buttons, b) }
 
     override func layoutSubviews() {
@@ -152,7 +172,9 @@ final class HeadCell: UICollectionReusableView {
         for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - right + 8 + 52 * CGFloat(i), y: y, width: 44, height: 44) }
         // A long name goes on two lines before it gets too small.
         let one = ((title.text ?? "") as NSString).size(withAttributes: [.font: TitleFlight.big]).width.rounded(.up), two = deep && one * 0.6 > room
-        title.font = two ? .round(19, .bold) : TitleFlight.big
+        // A fraction to spare, or a smaller font can come out a hair too wide.
+        let fit = min(1, max(0.6, (room - 2) / max(1, one)))
+        title.font = two ? .round(19, .bold) : fit < 1 ? TitleFlight.big.withSize((TitleFlight.big.pointSize * fit).rounded(.down)) : TitleFlight.big
         title.numberOfLines = two ? 2 : 1
         title.frame = CGRect(x: x, y: 4, width: two ? min(room, title.sizeThatFits(CGSize(width: room, height: 120)).width) : min(room, one), height: h)
         count.frame = CGRect(x: title.frame.maxX + 10, y: y + 10, width: cw, height: 28)

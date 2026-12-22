@@ -17,7 +17,7 @@ pub use libraries::App;
 use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
 
 /// The size a grid cover is stored at. Colours are always worked out from this copy.
 const SMALL: u32 = 320;
@@ -120,6 +120,8 @@ pub struct Engine {
     learning: Mutex<()>,
     /// Set when the library has just been fetched, so opening it doesn't fetch it again.
     fresh: AtomicBool,
+    /// How much of the library has arrived, in thousandths.
+    reached: AtomicU32,
 }
 
 #[derive(Deserialize)]
@@ -136,6 +138,11 @@ enum Request {
     Libraries { account: String, ask: bool },
     /// Gets another library ready while this one stays in use. The reply is its server, to keep once it's open.
     PrepareLibrary { account: String, server: String, section: String },
+    /// The covers Home would show first in a library that isn't open, the first one on top. Without `ask` it's what was there last time.
+    Pile { server: String, section: String, ask: bool },
+    PileCover { server: String, section: String, thumb: String },
+    /// How much of the library that's being prepared has arrived, from 0 to 1.
+    Progress,
     /// Another library was chosen, or this one after all.
     StopPreparing,
     OpenLibrary { server: String, section: String },
@@ -203,6 +210,10 @@ fn write(p: &Path, bytes: &[u8]) -> Result<()> {
     fs::write(&t, bytes).and_then(|()| fs::rename(&t, p)).map_err(|e| e.to_string())
 }
 
+fn picture_file(dir: &Path, path: &str, name: &str) -> PathBuf {
+    dir.join("covers").join(format!("{}-{name}.jpg", path.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()))
+}
+
 fn save<T: Serialize>(p: &Path, v: &T) -> Result<()> {
     write(p, &serde_json::to_vec(v).map_err(|e| e.to_string())?)
 }
@@ -255,6 +266,7 @@ impl Engine {
             reporting: Mutex::new(()),
             learning: Mutex::new(()),
             fresh: AtomicBool::new(false),
+            reached: AtomicU32::new(0),
         }
     }
 
@@ -286,10 +298,14 @@ impl Engine {
         // First, so the library that comes back already knows about them.
         self.report();
         let s = self.server()?;
-        let wanted = || self.server().is_ok();
+        let wanted = |_, _| self.server().is_ok();
         let (artists, albums, tracks) = thread::scope(|sc| {
             let a = sc.spawn(|| self.client.all(&s, 8, "titleSort", wanted));
-            let t = sc.spawn(|| self.client.all(&s, 10, "id", wanted));
+            // Songs are most of the work, so they say how far along it is.
+            let t = sc.spawn(|| self.client.all(&s, 10, "id", |n, all| {
+                self.reached.store(if all == 0 { 0 } else { (n * 1000 / all).min(1000) as u32 }, Ordering::Relaxed);
+                wanted(n, all)
+            }));
             (a.join().unwrap(), self.client.all(&s, 9, "titleSort", wanted), t.join().unwrap())
         });
         let artists = artists?;
@@ -356,7 +372,7 @@ impl Engine {
     }
 
     fn picture(&self, path: &str, size: (u32, u32), name: String, upscale: bool) -> Result<PathBuf> {
-        let p = self.dir.join("covers").join(format!("{}-{name}.jpg", path.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()));
+        let p = picture_file(&self.dir, path, &name);
         if !p.exists() {
             write(&p, &self.client.picture(&self.server()?, path, size, upscale)?)?;
         }
@@ -371,8 +387,10 @@ impl Engine {
     fn learn(&self, p: &Person) -> Result<Facts> {
         if !p.id.bytes().all(|b| b.is_ascii_digit()) { return Err("bad artist".into()) }
         let dir = self.dir.join("artists");
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let plex = self.client.about(&self.server()?, &p.id)?;
+        // Signed out in the meantime: the folder is gone, and stays gone.
+        self.server()?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let db = artist::brainz(&plex).map_or(Ok(Value::Null), |b| self.client.audio_db(b));
         let mut whole = db.is_ok();
         let db = db.unwrap_or_default();

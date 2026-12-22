@@ -341,12 +341,17 @@ impl Client {
 
     /// `kind` is Plex's number for a type: 8 artist, 9 album, 10 track.
     /// Fetched in pages, since a server can take minutes over a large library in one go.
-    /// It stops early once `wanted` says no.
-    pub fn all(&self, s: &Server, kind: u8, sort: &str, wanted: impl Fn() -> bool + Sync) -> Result<Vec<Item>> {
+    /// `watch` hears how many there are so far, out of how many. It stops early once that says no.
+    pub fn all(&self, s: &Server, kind: u8, sort: &str, watch: impl Fn(usize, usize) -> bool + Sync) -> Result<Vec<Item>> {
         let path = format!("/library/sections/{}/all?type={kind}&sort={sort}", s.section);
+        let (got, whole) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let wanted = || watch(got.load(Ordering::Relaxed), whole.load(Ordering::Relaxed));
         let page = |start: usize| -> Result<Container<Value>> {
             if !wanted() { return Err("stopped".into()) }
             let r: Reply<Value> = self.get(&format!("{}{path}&X-Plex-Container-Start={start}&X-Plex-Container-Size={PAGE}", s.url), Some(&s.token))?;
+            whole.store(r.container.total as usize, Ordering::Relaxed);
+            got.fetch_add(r.container.metadata.len(), Ordering::Relaxed);
+            wanted();
             Ok(r.container)
         };
         let first = page(0)?;
@@ -378,6 +383,11 @@ impl Client {
         Ok(all.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
     }
 
+    /// The first few albums in some order, for a glimpse of a library that isn't open.
+    pub fn glimpse(&self, s: &Server, sort: &str, count: usize) -> Result<Vec<Item>> {
+        self.items(s, &format!("/library/sections/{}/all?type=9&sort={sort}&X-Plex-Container-Start=0&X-Plex-Container-Size={count}", s.section))
+    }
+
     /// An item Plex sends in a shape we don't expect is left out, so it can't cost the whole library.
     pub fn items(&self, s: &Server, path: &str) -> Result<Vec<Item>> {
         let r: Reply<Value> = self.get(&format!("{}{path}", s.url), Some(&s.token))?;
@@ -400,7 +410,8 @@ impl Client {
         // Checks have their own.
         let base = test().map_or(AUDIO_DB.into(), |b| b + "/audiodb");
         let mut v: Value = self.outside(&format!("{base}/artist-mb.php?i={brainz}"))?.body_mut().with_config().limit(4 << 20).read_json().map_err(fail)?;
-        Ok(v["artists"][0].take())
+        // It says null for an artist it doesn't know.
+        Ok(v["artists"].get_mut(0).map(Value::take).unwrap_or_default())
     }
 
     pub fn audio_db_picture(&self, url: &str) -> Result<Vec<u8>> {

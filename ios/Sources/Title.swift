@@ -5,15 +5,16 @@ import UIKit
 /// It sits above the pages, so it doesn't fade with them. At rest, the page's own words take over again.
 final class TitleFlight {
     /// What a page says at its top, and where its words start.
-    struct Shown { let text: String, count: Int?, at: CGPoint, countAt: CGPoint }
+    struct Shown { let text: String, count: Int?, at: CGPoint, countAt: CGPoint; var size = TitleFlight.big.pointSize }
     /// One letter as a picture, from sharp to very soft. `mid` is its middle, measured from where the words start.
-    private struct Glyph { let c: Character, steps: [CGImage], mid: CGPoint, size: CGSize }
+    private struct Glyph { let c: Character, steps: [CGImage], mid: CGPoint, size: CGSize, points: CGFloat }
     private final class Letter {
         let c: Character, layer = CALayer()
-        var steps: [CGImage], x = Motion(), y = Motion()
+        var steps: [CGImage], x = Motion(), y = Motion(), points: CGFloat
         init(_ g: Glyph) {
             c = g.c
             steps = g.steps
+            points = g.points
             layer.contents = g.steps[0]
             layer.bounds.size = g.size
             layer.actions = ["contents": NSNull(), "position": NSNull(), "opacity": NSNull(), "transform": NSNull()]
@@ -73,7 +74,7 @@ final class TitleFlight {
     private func rest(_ s: Shown?) {
         clear()
         guard let s else { return }
-        letters = Self.set(s.text).map { add($0, s.at) }
+        letters = Self.set(s.text, s.size).map { add($0, s.at) }
         count = s.count
         if let n = s.count { number = add(Self.digits(n), s.countAt) }
     }
@@ -89,7 +90,7 @@ final class TitleFlight {
     }
 
     private func spell(_ s: Shown?) {
-        let was = letters, glyphs = s.map { Self.set($0.text) } ?? [], keep = Self.shared(was.map(\.c), glyphs.map(\.c))
+        let was = letters, glyphs = s.map { Self.set($0.text, $0.size) } ?? [], keep = Self.shared(was.map(\.c), glyphs.map(\.c))
         letters = glyphs.enumerated().map { j, g in
             if let i = keep[j] {
                 let l = was[i]
@@ -97,6 +98,12 @@ final class TitleFlight {
                 l.layer.contents = g.steps[0]
                 move(l, to: CGPoint(x: s!.at.x + g.mid.x, y: s!.at.y + g.mid.y), time: 0.36, bounce: 0.28)
                 appear(l)
+                // A long name is smaller, so its letters change size on the way.
+                if l.points != g.points {
+                    l.layer.bounds.size = g.size
+                    l.layer.spring("transform.scale", l.points / g.points, 1, time: 0.36)
+                    l.points = g.points
+                }
                 return l
             }
             let l = add(g, s!.at)
@@ -205,15 +212,17 @@ final class TitleFlight {
     private static let pad: CGFloat = 14, dots: CGFloat = 3
 
     /// Every letter of a title, where the font itself puts it.
-    private static func set(_ word: String) -> [Glyph] {
-        if let k = kept[word] { return k }
+    private static func set(_ word: String, _ size: CGFloat = big.pointSize) -> [Glyph] {
+        let key = "\(size) \(word)", big = big.withSize(size)
+        if let k = kept[key] { return k }
         let t = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: big, .foregroundColor: UIColor.white]))
         let chars = Array(word)
         let glyphs = chars.indices.map { i in
             let at = String(chars[..<i]).utf16.count, x = CTLineGetOffsetForStringIndex(t, at, nil), end = CTLineGetOffsetForStringIndex(t, at + String(chars[i]).utf16.count, nil)
             return picture(String(chars[i]), big, .white, x: x, wide: end - x, soft: true)
         }
-        kept[word] = glyphs
+        if kept.count > 12 { kept = [:] }
+        kept[key] = glyphs
         return glyphs
     }
 
@@ -252,6 +261,6 @@ final class TitleFlight {
                 steps.append(c.makeImage()!)
             }
         }
-        return Glyph(c: s.first!, steps: steps, mid: CGPoint(x: left - pad + size.width / 2, y: drop - size.height / 2), size: size)
+        return Glyph(c: s.first!, steps: steps, mid: CGPoint(x: left - pad + size.width / 2, y: drop - size.height / 2), size: size, points: font.pointSize)
     }
 }

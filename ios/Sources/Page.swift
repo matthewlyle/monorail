@@ -18,6 +18,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     }
     let deep: Bool
     let name: String
+    /// What it says at the top.
+    var heading: String { didSet { if heading != oldValue, isViewLoaded { (list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell)?.retitle(heading) } } }
     private var shelves: [Shelf] = []
     private(set) var count: Int?
     let sift: Sift?
@@ -35,6 +37,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     init(_ name: String, deep: Bool = false, sift: Sift? = nil) {
         self.name = name
+        heading = name
         self.deep = deep
         self.sift = sift
         super.init(nibName: nil, bundle: nil)
@@ -206,6 +209,28 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     /// Scrolling lets the page's own title take over at once.
     func scrollViewWillBeginDragging(_ s: UIScrollView) { (tabBarController as? Tabs)?.flight.end() }
 
+    // MARK: Covers from Settings
+
+    /// Where covers land that are about to be dealt out, the large one first.
+    func seats(in v: UIView) -> [(cell: TileCell, rect: CGRect)] {
+        view.layoutIfNeeded()
+        var l: [(order: Int, cell: TileCell, rect: CGRect)] = []
+        for case let c as TileCell in list.visibleCells {
+            guard let p = list.indexPath(for: c) else { continue }
+            let r = c.front.convert(c.front.bounds, to: v)
+            if r.intersects(v.bounds) { l.append((p.item * 2 + p.section, c, r)) }
+        }
+        return l.sorted { $0.order < $1.order }.map { ($0.cell, $0.rect) }
+    }
+
+    /// The names of the rows wait for their covers.
+    func hold(_ after: Double) {
+        for n in list.visibleSupplementaryViews(ofKind: "name") {
+            n.layer.fade(from: 0, to: 1, 0.3, after: after)
+            n.layer.spring("transform.translation.y", 8, 0, time: 0.36, after: after)
+        }
+    }
+
     func toTop() { list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: true) }
 
     // MARK: Records
@@ -242,7 +267,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         let s = shelves[p.section]
         if s.isNone { return }
         if s.shape == .songs { Touch.tap(); return model.play(s.tracks[p.item]) }
-        if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face); return }
+        if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face, photo: (c.cellForItem(at: p) as? FaceCell)?.face.image); return }
         switch s.entries[p.item].go {
         case .record(let r): model.open(r, from: self)
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
@@ -323,7 +348,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
         if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : []) }
         if let h = v as? HeadCell {
-            h.show(name, count, sift?.buttons ?? buttons, deep: deep)
+            h.show(heading, count, sift?.buttons ?? buttons, deep: deep)
             h.away = titleAway
             h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
             h.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }

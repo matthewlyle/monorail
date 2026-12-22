@@ -4,14 +4,17 @@ import UIKit
 final class ArtistPage: Page {
     let artist: String
     private var facts: Artist?, albums: [Entry] = [], open = false, settled = false, steady = false, asking: Task<Void, Never>?
-    private let scene = UIView(), pic = UIImageView(), low = Fade([0, 0, 0.2, 0.6, 0.87, 1].map { UIColor(white: 0, alpha: $0) }, [0, 0.42, 0.62, 0.78, 0.9, 1])
+    private let scene = UIView(), soft = UIImageView(), pic = UIImageView(), low = Fade([0, 0, 0.2, 0.6, 0.87, 1].map { UIColor(white: 0, alpha: $0) }, [0, 0.42, 0.62, 0.78, 0.9, 1])
     private let high = Fade([UIColor(white: 0, alpha: 0.45), UIColor(white: 0, alpha: 0)], [0, 1]), shade = Fade([.black, .black, UIColor(white: 0, alpha: 0)], [0, 0.8, 1])
     private let mark = UIView(), logo = UIImageView(), lettering = label(.round(48, .bold), lines: 2), back = UIButton(type: .system)
     private weak var words: LeadView?
     private var laid = CGSize.zero, laidTop: CGFloat = 0, hero: CGFloat = 0, markSize = CGSize.zero, from: CGFloat = 0, bio = (short: CGFloat(0), all: CGFloat(0)), focus: CGFloat = 0.22
+    /// The round photo this page opened from, if there was one.
+    private let photo: UIImage?
 
-    init(_ name: String) {
+    init(_ name: String, photo: UIImage? = nil) {
         artist = name
+        self.photo = photo
         super.init(name, deep: true, sift: Sift(Sort.allCases.filter { $0 != .artist }, first: .year, least: 4) { model.lists.albums($0, hidesSingles: $1, by: name) })
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -27,7 +30,8 @@ final class ArtistPage: Page {
         scene.layer.anchorPoint = CGPoint(x: 0.5, y: 0)
         pic.contentMode = .scaleToFill
         pic.alpha = 0
-        for v in [pic, low, high] { scene.addSubview(v) }
+        soft.contentMode = .scaleToFill
+        for v in [soft, pic, low, high] { scene.addSubview(v) }
         view.insertSubview(scene, belowSubview: list)
         shade.alpha = 0
         mark.isUserInteractionEnabled = false
@@ -56,6 +60,9 @@ final class ArtistPage: Page {
     func show(_ e: [Entry]) {
         loadViewIfNeeded()
         albums = e
+        // Until the picture is here, that photo or the newest cover's colours hold its place.
+        soft.image = photo ?? e.first?.covers.first.map { UIImage(cgImage: WashPicture.of($0, model.colours($0))) }
+        soft.alpha = photo == nil ? 0.6 : 1
         let now: Artist? = try? model.engine.now("artist", ["name": artist, "ask": false])
         facts = now
         fill()
@@ -100,7 +107,7 @@ final class ArtistPage: Page {
             pic.image = UIImage(cgImage: i)
             focus = kind == .wash ? 0.5 : 0.22
             scenery()
-            UIView.animate(withDuration: 0.3) { self.pic.alpha = kind == .wash ? 0.6 : 1 }
+            UIView.animate(withDuration: 0.3) { self.pic.alpha = kind == .wash ? 0.6 : 1; if kind == .wash { self.soft.alpha = 0 } } completion: { _ in self.soft.isHidden = true }
         }
     }
 
@@ -175,10 +182,13 @@ final class ArtistPage: Page {
     }
 
     private func scenery() {
-        guard let i = pic.image else { return }
-        let box = scene.bounds.size, a = i.size.width / i.size.height, w = max(box.width, box.height * a), h = w / a
-        // Faces are mostly near the top, so more is cut from the bottom.
-        pic.frame = CGRect(x: (box.width - w) / 2, y: (box.height - h) * focus, width: w, height: h)
+        let box = scene.bounds.size
+        for (v, up) in [(soft, photo == nil ? 0.5 : 0.22), (pic, focus)] {
+            guard let i = v.image else { continue }
+            let a = i.size.width / i.size.height, w = max(box.width, box.height * a), h = w / a
+            // Faces are mostly near the top, so more is cut from the bottom.
+            v.frame = CGRect(x: (box.width - w) / 2, y: (box.height - h) * up, width: w, height: h)
+        }
     }
 
     /// Scrolling carries the logo up beside the back button, getting smaller as it goes. The picture follows at half the speed.

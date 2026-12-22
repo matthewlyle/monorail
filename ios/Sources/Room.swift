@@ -27,7 +27,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private weak var page: (any Covers)?
     private var fromBar: Bool
     private let washes = UIView(), songs = UIView(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
-    private let shut = UIButton(type: .custom), disc = UIView(), arrow = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)))
+    private let shut = UIButton(type: .custom), disc = UIView(), arrow = UIImageView(image: UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)))
     private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton()
     /// The songs of this record that are arriving, to light up the ones that land.
     private var arriving: Set<String> = []
@@ -96,16 +96,16 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         grab.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
         grab.isAccessibilityElement = false
         for v in [shut, keep] { v.showsLargeContentViewer = true; v.addInteraction(UILargeContentViewerInteraction()) }
-        shut.largeContentTitle = "Close"
+        shut.largeContentTitle = "Back"
         // The circle is small, but what you can touch is bigger.
         shut.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        shut.accessibilityLabel = "Close"
+        shut.accessibilityLabel = "Back"
         shut.configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.disc.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.86, y: 0.86) : .identity } }
         disc.isUserInteractionEnabled = false
-        disc.bounds.size = CGSize(width: 32, height: 32)
-        disc.layer.cornerRadius = 16
+        disc.bounds.size = CGSize(width: 36, height: 36)
+        disc.layer.cornerRadius = 18
         arrow.contentMode = .center
-        arrow.frame = disc.bounds.offsetBy(dx: 0, dy: 1)
+        arrow.frame = disc.bounds.offsetBy(dx: -1, dy: 0)
         disc.addSubview(arrow)
         shut.addSubview(disc)
         let pill = UIView(frame: CGRect(x: 32, y: 20, width: 36, height: 5))
@@ -134,7 +134,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
             spring(0.14) { self.box.transform = self.box.transform.scaledBy(x: 1.03, y: 1.03) } done: { spring(0.5, 0.3) { self.lay() } }
         }
         for v in [washes, box, songs, name, who, keep, grab, shut, queue, foot] { view.addSubview(v) }
-        view.accessibilityElements = [name, who, keep, shut, songs, queue, foot]
+        view.accessibilityElements = [shut, name, who, keep, songs, queue, foot]
         addChild(controls)
         foot.addSubview(controls.view)
         controls.didMove(toParent: self)
@@ -200,9 +200,9 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
         let u = cl(t / 0.7), side = lerp(big, 60, u), k = lerp(1, 0.62, u), w = lerp(1, 0.83, u)
         // The words stay under the cover while it shrinks, then step round its corner.
-        let x = lerp(20, 94, ease(cl((t - 0.66) / 0.2))), h = smallWords
+        let x = lerp(20, 142, ease(cl((t - 0.66) / 0.2))), h = smallWords
         let y = lerp(top + side + 16 - 6 * u, top + (Type.isLarge ? max(0, (60 - h) / 2) : (60 - h) / 2), ease(cl((t - 0.8) / 0.2)))
-        return (CGRect(x: lerp((view.bounds.width - big) / 2, 20, u), y: top, width: side, height: side), CGPoint(x: x, y: y), k, CGPoint(x: x, y: y + titleHeight * k + 3 * (1 - u)), w)
+        return (CGRect(x: lerp((view.bounds.width - big) / 2, 68, u), y: top, width: side, height: side), CGPoint(x: x, y: y), k, CGPoint(x: x, y: y + titleHeight * k + 3 * (1 - u)), w)
     }
 
     override func viewDidLayoutSubviews() {
@@ -251,20 +251,20 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         box.transform = CGAffineTransform(scaleX: k, y: k)
         for v in box.subviews { (v as? Slab)?.corner = coverCorner / k }
         // Beside the cover's top edge, then level with the middle of the small one.
-        shut.frame = CGRect(x: view.bounds.width - 62, y: top - 14 + 14 * now, width: 62, height: 60)
-        disc.center = CGPoint(x: 26, y: 30)
+        shut.frame = CGRect(x: 0, y: top - 12 + 12 * now, width: 64, height: 60)
+        disc.center = CGPoint(x: 38, y: 30)
         name.layer.position = p.name
         name.transform = CGAffineTransform(scaleX: p.nameScale, y: p.nameScale)
-        // The download button is on the artist's line, then a circle beside the close button.
+        // The download button is on the artist's line, then a circle in the corner.
         let u = min(1, max(0, (now - 0.55) / 0.45)), go = u * u * (3 - 2 * u), w = view.bounds.width
         func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * go }
         keep.small = go
         let kw = lerp(keep.wide, KeepButton.high)
         keep.bounds.size = CGSize(width: kw, height: 44)
-        keep.center = CGPoint(x: lerp(w - 20, w - 62) - kw / 2, y: lerp(p.who.y + 5 + line / 2, top + 30))
+        keep.center = CGPoint(x: w - 20 - kw / 2, y: lerp(p.who.y + 5 + line / 2, top + 30))
         // Long names end before the buttons.
-        name.bounds.size.width = go > 0 ? min(wide, (lerp(w - 20, w - 102) - p.name.x) / p.nameScale) : wide
-        whoLabel.bounds.size.width = max(0, min(whoLabel.intrinsicContentSize.width + 2, (lerp(w - 32 - keep.wide, w - 102) - p.who.x) / p.whoScale))
+        name.bounds.size.width = go > 0 ? min(wide, (lerp(w - 20, w - 76) - p.name.x) / p.nameScale) : wide
+        whoLabel.bounds.size.width = max(0, min(whoLabel.intrinsicContentSize.width + 2, (lerp(w - 32 - keep.wide, w - 76) - p.who.x) / p.whoScale))
         who.frame = CGRect(x: p.who.x, y: p.who.y - 8, width: whoLabel.bounds.width * p.whoScale, height: 16 + line)
         whoLabel.layer.position = CGPoint(x: 0, y: 8)
         whoLabel.transform = CGAffineTransform(scaleX: p.whoScale, y: p.whoScale)
