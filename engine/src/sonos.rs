@@ -399,7 +399,8 @@ impl Speakers {
 
     pub fn state(&self, id: &str) -> Result<State> {
         let (state, at, link) = self.raw(id)?;
-        if link.is_empty() && let Some(m) = self.heir(id) {
+        // Taken out in the Sonos app, a real speaker stops but keeps the song's address, so stopping is what counts.
+        if (link.is_empty() || state == "stopped") && let Some(m) = self.heir(id) {
             return self.state(&m).map(|s| State { lead: Some(m), ..s });
         }
         let mut all = self.sent.lock().unwrap();
@@ -413,9 +414,15 @@ impl Speakers {
 
     /// A room that joined this one and now plays its song by itself. It takes over the songs and the others.
     fn heir(&self, id: &str) -> Option<String> {
-        let along = self.along.lock().unwrap().get(id).cloned()?;
-        let m = along.iter().find(|m| self.raw(m).is_ok_and(|r| r.2.contains("mark=tt")))?.clone();
+        let along = self.along.lock().unwrap().get(id).cloned().filter(|w| !w.is_empty())?;
+        let find = || along.iter().find(|m| self.raw(m).is_ok_and(|r| r.2.contains("mark=tt"))).cloned();
+        // The first room stops a moment before the other one takes over.
+        let m = (0..3).find_map(|i| {
+            if i > 0 { thread::sleep(Duration::from_millis(250)) }
+            find()
+        })?;
         self.pass(id, &m, along);
+        if let Ok(r) = self.room(id) { let _ = self.clear(id, &r.base); }
         Some(m)
     }
 }

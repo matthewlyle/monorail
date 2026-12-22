@@ -22,14 +22,19 @@ class Room:
         if not s.mute:s.heard.append(round(s.at))
     def hold(s):s.at=s.pos()
 R=[Room('Era',P),Room('Living Room 2',P+1)]
-def alone(r):
+def alone(r,how=''):
     if r.lead:r.lead=None;r.uri='';r.state='STOPPED';r.at=0;return
     rest=[y for y in R if y.lead is r]
     if not rest:return
     # The others carry on without it, and the first of them takes over.
-    n=rest[0];at=r.pos();n.lead=None;n.uri,n.next,n.state,n.at,n.since,n.len=r.uri,r.next,r.state,at,time.time(),r.len
-    for y in rest[1:]:y.lead=n
-    r.uri=r.next='';r.state='STOPPED';r.at=0
+    n=rest[0];at=r.pos();u,x,st,ln,t=r.uri,r.next,r.state,r.len,time.time()
+    def over():
+        n.lead=None;n.uri,n.next,n.state,n.at,n.since,n.len=u,x,st,at,t,ln
+        for y in rest[1:]:y.lead=n
+    threading.Timer(.4,over).start() if how=='late' else over()
+    # A real one stops but keeps the address. `clean` is one that doesn't.
+    r.next='';r.state='STOPPED';r.at=0
+    if how=='clean':r.uri=''
 def fetch(u):
     try:return urllib.request.urlopen(urllib.request.Request(u,headers={'Range':'bytes=0-99'}),timeout=4).status in(200,206)
     except Exception:return False
@@ -47,7 +52,7 @@ class H(BaseHTTPRequestHandler):
                 if k=='reset':r.reset();r.fix=None
                 elif k=='len':r.fix=r.len=float(v)
                 elif k in('vol','mute'):setattr(r,k,int(v))
-                elif k=='takeout':alone(r)
+                elif k=='takeout':alone(r,v)
                 elif k=='joinother':r.lead=next(x for x in R if x is not r);r.uri='x-rincon:'+r.lead.id
                 elif k=='down':r.down=v=='1'
                 elif k=='noseek':r.noseek=v=='1'

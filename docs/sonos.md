@@ -76,7 +76,6 @@ Checked with pretend speakers (`tools/fake_sonos.py`), and with one song on the 
 - Clicking another room, or This Mac, moves the music there and stops all the others. Quitting stops them all.
 - Rooms joined or taken out in the Sonos app show in the list while it's open. If the first is taken out there, tinytunes follows the one that carries on.
 - With the arrow keys on a room: + and - do the same, left and right change its volume.
-- Only checked with pretend speakers. How a real one hands over when the first room is taken out in the Sonos app is an assumption.
 
 **The handover.** The wait is hidden instead. The song keeps playing where it is while the new room loads it muted, aims for where the song will be by then, and corrects itself until it's within about a second. Then the room is heard and the old place stops. It works from the Mac to a room and from room to room; back to the Mac was already quick. If the room fails, the music never stops. Pausing, skipping or jumping on the way stops the old place at once. In a song's last 15 seconds it moves the plain way. A converted song can't be corrected, so it may be a little out.
 
@@ -88,6 +87,11 @@ On the Era, one song moved from the Mac twice (from 0:41 and 1:31): the switch c
 - The Era paused and resumed for the group. The Beam's own answers don't show a pause while it's joined: it says it's playing.
 - Taking the first room out (Era to Beam) took 1.25 s. The two overlapped for about 0.1 s, but the Beam came in about 0.7 s ahead, so the song skips a little. The Beam is also quiet while it gets ready, because it leaves the group first. That's why it now asks Sonos to pass the group on (`DelegateGroupCoordinationTo`, which both speakers offer). With pretend speakers nothing is skipped or silent. A speaker that refuses still gets the old way. Not tried on the real ones yet.
 - The Era joined the Beam 0.4 s after plus, and This Mac stopped both. Both were empty, on their own, and put back to 45 and 37 afterwards.
-- Not tried: taking the first room out in the Sonos app.
+
+**Again with the new handover, 22 December 2026.** One song at volume 7 for about a minute, from the speakers' own reports:
+
+- Taking the first room out (Era to Beam) no longer skips. The Beam had the song about half a second after minus, within about 0.1 s of where the Era was.
+- The Beam was then told to leave from outside tinytunes, with the same command its own app is assumed to use. The Era carried on by itself, but tinytunes showed paused: a real speaker stops and keeps the song's address, and the pretend one didn't. tinytunes now follows the room that carries on, and takes the address off the other. That fix is only checked with pretend speakers, which now behave like the real one.
+- Not tried on real speakers: one song into the next, and converted songs.
 
 Four checks: the `rooms`, `roomtrouble`, `handover` and `both` parts of the bench, each with its own pair of pretend speakers in `TINYTUNES_SPEAKERS`. With a test server and no `TINYTUNES_SPEAKERS`, the app finds no rooms at all, so a check can't reach a real one.
