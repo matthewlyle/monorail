@@ -345,7 +345,6 @@ final class FaceCell: UICollectionViewCell {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override var isHighlighted: Bool { didSet { if isHighlighted != oldValue { spring(0.25) { self.contentView.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity } } } }
 
     func show(_ a: Artist.Near) {
         loading?.cancel()

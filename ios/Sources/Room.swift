@@ -28,6 +28,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18))
     private let veil = Fade([.clear, .black, .black, .clear], [0, 0.1, 0.8, 1])
     private var controls: UIHostingController<Controls>!
+    /// This drag began with the songs at their top.
+    private var atTop = false
     private let swipe = UIPanGestureRecognizer(), queue = QueueView(), foot = Foot()
     private var front: Front?, coming: Front?, comingTo: Record?, way = 0
     private var titleHeight: CGFloat = 34, travel: CGFloat = 1, laid = CGSize.zero, laidTop: CGFloat = 0
@@ -228,8 +230,12 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     func scrollViewDidScroll(_ s: UIScrollView) { lay() }
 
+    func scrollViewWillBeginDragging(_ s: UIScrollView) { atTop = s.contentOffset.y <= 0 && !inTime(s.panGestureRecognizer.location(in: view)) }
+
     /// It stops with the cover big or small, never in between.
     func scrollViewWillEndDragging(_ s: UIScrollView, withVelocity v: CGPoint, targetContentOffset t: UnsafeMutablePointer<CGPoint>) {
+        // Apple's drag to close misses a quick flick, and the songs take it instead. Letting go closes Room then.
+        if atTop, s.contentOffset.y < 0, !queue.open, !isBeingDismissed, transitionCoordinator == nil, v.y < -0.4 || v.y <= 0 && s.panGestureRecognizer.translation(in: view).y > 110 { return dismiss(animated: true) }
         if t.pointee.y > 0, t.pointee.y < travel { t.pointee.y = v.y == 0 ? (t.pointee.y > travel / 2 ? travel : 0) : v.y > 0 ? travel : 0 }
     }
 
@@ -280,8 +286,11 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         }
     }
 
-    func tableView(_ t: UITableView, previewForHighlightingContextMenuWithConfiguration c: UIContextMenuConfiguration) -> UITargetedPreview? {
-        guard let p = c.identifier as? IndexPath, let cell = t.cellForRow(at: p) else { return nil }
+    func tableView(_ t: UITableView, previewForHighlightingContextMenuWithConfiguration c: UIContextMenuConfiguration) -> UITargetedPreview? { lifted(c) }
+    func tableView(_ t: UITableView, previewForDismissingContextMenuWithConfiguration c: UIContextMenuConfiguration) -> UITargetedPreview? { lifted(c) }
+
+    private func lifted(_ c: UIContextMenuConfiguration) -> UITargetedPreview? {
+        guard let p = c.identifier as? IndexPath, let cell = list.cellForRow(at: p) else { return nil }
         let q = UIPreviewParameters()
         q.backgroundColor = front.map { UIColor(model.colours($0.album).key) } ?? .darkGray
         q.visiblePath = UIBezierPath(roundedRect: cell.contentView.bounds.insetBy(dx: 8, dy: 0), cornerRadius: 14)

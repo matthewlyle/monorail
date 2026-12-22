@@ -5,6 +5,8 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     private let pages: [Page]
     let bar = Bar(), flight = TitleFlight()
     private var titleWas: TitleFlight.Shown?
+    /// A picture of the page you're leaving, for the next one to fade in over.
+    private var pageWas: UIView?
     private let notice = label(.round(13, .semibold), grey)
 
     init(model: Model) {
@@ -106,6 +108,13 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     func tabBarController(_ c: UITabBarController, shouldSelectTab t: UITab) -> Bool {
         if t === selectedTab, page?.deep == false { page?.toTop() }
         titleWas = page?.title(in: view)
+        pageWas = nil
+        if t !== selectedTab, let v = selectedViewController?.view {
+            // Its title is left out, because the letters are on their way.
+            let y = titleWas.map { v.convert($0.at, from: view).y + 16 } ?? 0, r = CGRect(x: 0, y: y, width: v.bounds.width, height: v.bounds.height - y)
+            pageWas = v.resizableSnapshotView(from: r, afterScreenUpdates: false, withCapInsets: .zero)
+            pageWas?.frame = r
+        }
         return true
     }
 
@@ -116,8 +125,11 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         guard let v = selectedViewController?.view else { return }
         view.layoutIfNeeded()
         if !model.calm { flight.go(from: titleWas, to: page?.title(in: view)) }
+        let was = pageWas
+        pageWas = nil
+        if let was { v.superview?.insertSubview(was, belowSubview: v) }
         v.alpha = 0
-        UIView.animate(withDuration: 0.15, delay: 0, options: .allowUserInteraction) { v.alpha = 1 }
+        UIView.animate(withDuration: 0.18, delay: 0, options: .allowUserInteraction) { v.alpha = 1 } completion: { _ in was?.removeFromSuperview() }
     }
 }
 

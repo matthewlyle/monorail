@@ -22,6 +22,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     /// Covers across.
     private static var across = settings.object(forKey: "across") as? Int ?? 3
     private var across = Page.across, laid: CGFloat = 0
+    /// The grid as it was before a pinch, while it fades.
+    private weak var old: UIView?
 
     init(_ name: String, deep: Bool = false) {
         self.name = name
@@ -151,14 +153,19 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         }
     }
 
-    func collectionView(_ c: UICollectionView, contextMenuConfiguration m: UIContextMenuConfiguration, highlightPreviewForItemAt p: IndexPath) -> UITargetedPreview? {
+    func collectionView(_ c: UICollectionView, contextMenuConfiguration m: UIContextMenuConfiguration, highlightPreviewForItemAt p: IndexPath) -> UITargetedPreview? { lifted(p) }
+    /// Without this, the cover fades out and leaves a hole for a moment.
+    func collectionView(_ c: UICollectionView, contextMenuConfiguration m: UIContextMenuConfiguration, dismissalPreviewForItemAt p: IndexPath) -> UITargetedPreview? { lifted(p) }
+
+    /// What rises when you hold something, and goes back afterwards.
+    private func lifted(_ p: IndexPath) -> UITargetedPreview? {
         let q = UIPreviewParameters()
-        if let t = c.cellForItem(at: p) as? SongTile {
+        if let t = list.cellForItem(at: p) as? SongTile {
             q.backgroundColor = UIColor(white: 0.15, alpha: 1)
             q.visiblePath = UIBezierPath(roundedRect: t.contentView.bounds.insetBy(dx: -8, dy: 0), cornerRadius: 14)
             return UITargetedPreview(view: t.contentView, parameters: q)
         }
-        guard let v = source(p) else { return nil }
+        guard let v = source(p), v.window != nil else { return nil }
         q.backgroundColor = .clear
         q.visiblePath = UIBezierPath(roundedRect: v.bounds, cornerRadius: v.layer.cornerRadius > coverCorner ? v.layer.cornerRadius : coverCorner)
         return UITargetedPreview(view: v, parameters: q)
@@ -277,16 +284,33 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         Self.across = n
         settings.set(n, forKey: "across")
         UISelectionFeedbackGenerator().selectionChanged()
-        let y = was.frame.midY - list.contentOffset.y
-        spring(0.46, 0.16) { [self] in
-            list.setCollectionViewLayout(layout(), animated: false)
-            list.layoutIfNeeded()
-            if let a = list.layoutAttributesForItem(at: p) {
-                let low = -list.adjustedContentInset.top, high = max(low, list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom)
-                list.contentOffset.y = min(max(a.frame.midY - y, low), high)
-            }
-            list.layoutIfNeeded()
-        }
+        regrid(p, was)
+    }
+
+    /// The whole grid zooms on one cover, and the old one fades into the new. Covers never cross each other on the way.
+    private func regrid(_ p: IndexPath, _ was: UICollectionViewLayoutAttributes) {
+        old?.removeFromSuperview()
+        list.transform = .identity
+        let a = CGPoint(x: was.frame.midX, y: was.frame.midY - list.contentOffset.y), ghost = list.snapshotView(afterScreenUpdates: false)
+        list.setCollectionViewLayout(layout(), animated: false)
+        list.layoutIfNeeded()
+        guard let now = list.layoutAttributesForItem(at: p) else { return }
+        let low = -list.adjustedContentInset.top, high = max(low, list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom)
+        list.contentOffset.y = min(max(now.frame.midY - a.y, low), high)
+        list.layoutIfNeeded()
+        guard let ghost else { return }
+        let b = CGPoint(x: now.frame.midX, y: now.frame.midY - list.contentOffset.y), k = now.frame.width / was.frame.width, c = list.center
+        func moved(_ p: CGPoint, to q: CGPoint, _ s: CGFloat) -> CGAffineTransform { CGAffineTransform(translationX: q.x - c.x - s * (p.x - c.x), y: q.y - c.y - s * (p.y - c.y)).scaledBy(x: s, y: s) }
+        old = ghost
+        ghost.frame = list.frame
+        ghost.isUserInteractionEnabled = false
+        view.insertSubview(ghost, aboveSubview: list)
+        if !model.calm { list.transform = moved(b, to: a, 1 / k) }
+        UIView.animate(withDuration: 0.24 * slow, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) { ghost.alpha = 0 }
+        UIView.animate(springDuration: 0.42 * slow, bounce: 0.1, options: .allowUserInteraction) { [self] in
+            list.transform = .identity
+            if !model.calm { ghost.transform = moved(a, to: b, k) }
+        } completion: { _ in ghost.removeFromSuperview() }
     }
 }
 

@@ -21,10 +21,6 @@ final class TileCell: UICollectionViewCell {
     /// What Room grows out of.
     var source: UIView { entry?.look == .hero || entry?.look == .cover ? covers[0] : box }
 
-    override var isHighlighted: Bool {
-        didSet { if isHighlighted != oldValue { spring(0.25) { [self] in contentView.transform = isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity } } }
-    }
-
     func show(_ e: Entry) {
         entry = e
         let n = switch e.look { case .mosaic: e.covers.count < 4 ? 1 : 4; case .stack: min(3, e.covers.count); default: 1 }
