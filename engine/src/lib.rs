@@ -145,7 +145,10 @@ enum Request {
     Rooms,
     /// `moving` when the song is still playing somewhere else and should come out in step with it.
     RoomPlay { room: String, song: sonos::Song, at: f64, #[serde(default)] moving: bool },
-    RoomNext { room: String, song: Option<sonos::Song> },
+    /// Everything that follows, so the room can play on without the app. The answer is whether there's more to send.
+    RoomFill { room: String, songs: Vec<sonos::Song> },
+    /// A room still playing from before the app was closed.
+    RoomFind,
     RoomResume { room: String },
     RoomPause { room: String },
     RoomSeek { room: String, to: f64 },
@@ -216,7 +219,7 @@ impl Engine {
             dir: dir.into(),
             index: RwLock::new(search::Index::new(&library)),
             client: Client::new(client_id.into()),
-            speakers: Default::default(),
+            speakers: sonos::Speakers::new(client_id, dir),
             server: RwLock::new(None),
             library: RwLock::new(library),
             palettes: RwLock::new(palettes),
@@ -435,7 +438,8 @@ impl Engine {
             }
             Request::Rooms => v(serde_json::to_value(self.speakers.find())),
             Request::RoomPlay { room, song, at, moving } => { self.speakers.play(&self.client, &self.server()?, &room, &song, at, moving)?; Ok(Value::Null) }
-            Request::RoomNext { room, song } => { self.speakers.next(&self.client, &self.server()?, &room, song.as_ref())?; Ok(Value::Null) }
+            Request::RoomFill { room, songs } => Ok(json!(self.speakers.fill(&self.client, &self.server()?, &room, &songs)?)),
+            Request::RoomFind => v(serde_json::to_value(self.speakers.found())),
             Request::RoomResume { room } => { self.speakers.resume(&room)?; Ok(Value::Null) }
             Request::RoomPause { room } => { self.speakers.pause(&room)?; Ok(Value::Null) }
             Request::RoomSeek { room, to } => { self.speakers.seek(&room, to)?; Ok(Value::Null) }

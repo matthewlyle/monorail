@@ -52,7 +52,7 @@ let settings: UserDefaults = {
     init() {
         let env = ProcessInfo.processInfo.environment
         let folder = env["TINYTUNES_FOLDER"].map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "tinytunes")
-        let id = settings.string(forKey: "clientID") ?? UUID().uuidString
+        let id = testing ? "tinytunes-test" : settings.string(forKey: "clientID") ?? UUID().uuidString
         settings.set(id, forKey: "clientID")
         engine = Engine(folder: folder, clientID: id)
         art = ArtStore(engine: engine)
@@ -73,10 +73,100 @@ let settings: UserDefaults = {
         player.upcoming = { [weak self] in self.flatMap { ($0.queue.first ?? $0.after.first)?.track } }
         player.heard = { [weak self, engine] t in self?.justPlayed.insert(t.album); Task { let _: Done? = try? await engine.call("heard", ["album": t.album, "track": t.id]) } }
         player.counted = { [engine] t in Task { let _: Done? = try? await engine.call("played", ["track": t.id, "ms": t.ms]) } }
-        player.record = { [weak self] t in self?.lists.byID[t.album] }
-        if account == nil { stage = .signedOut } else { Task { await update() } }
+        player.ahead = { [weak self] in self.map { Array(($0.queue + $0.after).prefix(200)) } ?? [] }
+        player.reached = { [weak self] id in self?.reached(id) }
+        player.over = { [weak self] l in
+            guard let self else { return }
+            played = Array((played + l).suffix(5))
+            queue = []
+            after = []
+        }
+        player.kept = { [weak self] in self?.keep() }
+        file = folder.appending(path: "room.json")
+        left = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Left.self, from: $0) }
+        speakers.found = { [weak self] in self?.pickUp() }
+        // The songs a room was given are known by these numbers, so new ones start after them.
+        queued = left?.lines.flatMap(\.self).map(\.id).max() ?? 0
+        if account == nil { stage = .signedOut } else {
+            Task { await update() }
+            if left != nil { speakers.find() }
+        }
         paths.pathUpdateHandler = { [weak self] _ in DispatchQueue.main.async { self?.wandered() } }
         paths.start(queue: .main)
+    }
+
+    // MARK: A room that plays on
+
+    /// What a room was playing, and everything around it, for when the app opens again.
+    private struct Left: Codable {
+        struct Line: Codable { let id: Int, playlist: String?, record: String, track: String, album: String, index: Int, mine: Bool }
+        let room: String, at: Double, when: Date, told: Bool, playing: Bool
+        /// Played, playing, next, and the similar one's.
+        let lines: [[Line]]
+    }
+    @ObservationIgnored private var left: Left?
+    @ObservationIgnored private var file: URL!
+    @ObservationIgnored private var picking = false
+
+    private func keep() {
+        guard let r = player.room, let s = player.song else {
+            if player.song != nil { left = nil }
+            if left == nil { try? FileManager.default.removeItem(at: file) }
+            return
+        }
+        left = nil
+        let lines = [played, [s], queue, after].map { l in
+            l.map { q in Left.Line(id: q.id, playlist: q.record.kind == .playlist ? q.record.id : nil, record: q.record.id, track: q.track.id, album: q.album.id, index: q.index, mine: q.mine) }
+        }
+        let l = Left(room: r.id, at: player.seconds, when: .now, told: player.told, playing: player.playing, lines: lines)
+        try? JSONEncoder().encode(l).write(to: file, options: .atomic)
+    }
+
+    private nonisolated struct Found: Decodable, Sendable { let room: Room, now: Player.RoomState }
+
+    /// Finds the room that was left playing and shows what it's on now.
+    private func pickUp() {
+        guard let l = left, !picking, player.song == nil, speakers.rooms.contains(where: { $0.id == l.room }) else { return }
+        picking = true
+        Task {
+            defer { picking = false }
+            guard let f: Found? = try? await engine.call("room_find"), player.song == nil else { return }
+            left = nil
+            guard let f, f.now.state != "stopped" else {
+                // It came to the end, or something else is on. Songs from here don't stay in its queue.
+                try? FileManager.default.removeItem(at: file)
+                let now: Player.RoomState? = try? await engine.call("room_state", ["room": l.room])
+                let _: Done? = try? await engine.call("room_leave", ["room": l.room])
+                if l.playing, now?.ended == true, player.song == nil {
+                    player.finished(l.lines.dropFirst().flatMap { $0.compactMap(line) }, at: l.at, ago: Date.now.timeIntervalSince(l.when), told: l.told)
+                }
+                return
+            }
+            let all = l.lines.map { $0.compactMap(line) }
+            guard all.count == 4, let s = all[1].first, all.contains(where: { $0.contains { $0.id == f.now.item } }) else { return }
+            played = all[0]
+            queue = all[2] + queue
+            after = all[3]
+            if !after.isEmpty { seed = (queue.last ?? s).album.id }
+            withAnimation(.snappy46) { player.pickUp(f.room, s, at: l.at, ago: max(0, Date.now.timeIntervalSince(l.when)), told: l.told, playing: l.playing, f.now) }
+            speakers.find()
+        }
+    }
+
+    private func line(_ l: Left.Line) -> Queued? {
+        guard let a = lists.byID[l.album], let t = songs(Lists.record(a)).first(where: { $0.id == l.track }) else { return nil }
+        let r = l.playlist.flatMap { id in lists.library.playlists.first { $0.id == id } }.map(lists.record) ?? Lists.record(lists.byID[l.record] ?? a)
+        return Queued(id: l.id, record: r, track: t, index: l.index, album: a, mine: l.mine)
+    }
+
+    /// The room is on another song in the list.
+    private func reached(_ id: Int) -> (Queued, Bool)? {
+        if let i = played.lastIndex(where: { $0.id == id }) { return rewind(i).map { ($0, false) } }
+        let l = queue + after
+        guard let i = l.firstIndex(where: { $0.id == id }), let q = advance(i) else { return nil }
+        // The room still has the ones it passed, so going back there can land on them.
+        played = Array((played + l[..<i]).suffix(5))
+        return (q, true)
     }
 
     // MARK: What each app does

@@ -31,6 +31,8 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
     @ObservationIgnored private var wanted: [String: Double] = [:]
     @ObservationIgnored private var sending: Set<String> = []
     @ObservationIgnored private var watch: Task<Void, Never>?
+    /// The network was asked and there are rooms.
+    @ObservationIgnored var found: () -> Void = {}
 
     init(engine: Engine, player: Player) {
         self.engine = engine
@@ -82,6 +84,7 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
             }
             if l != rooms { rooms = l }
             for r in l { if let v = r.volume { heard(r.id, v) } }
+            found()
         }
     }
 

@@ -25,7 +25,7 @@ Recommended: direct.
 - Choosing a room moves the song there, at the same second. Choosing This Mac brings it back.
 - The queue, skipping, seeking and Room work the same. Each room has its own volume in the list.
 - Changes made in the Sonos app show up in tinytunes.
-- The speaker gets the queue too, so with tinytunes closed it plays to the end of it. A new similar album needs tinytunes open.
+- The speaker gets the queue too, so with tinytunes closed it plays to the end of it. See "Playing on without the app".
 
 ## The key to the server
 
@@ -49,6 +49,29 @@ One 24-bit, 44.1 kHz FLAC song on the Era, 21 December 2026, sent straight from 
 - It used the server's public address, because that's the one the app has saved. The home address also answers over https from this Mac, but the Era hasn't tried it.
 - Not tried: songs above 48 kHz, going straight from one song to the next, how long the key lasts, and the Beam.
 
+## Playing on without the app
+
+**Decided.** Quitting, or the Mac going to sleep, doesn't stop a room. To stop it, pause before quitting, or use the Sonos app.
+
+- The room gets the list as it is on screen: up to 200 songs, topped up as it plays. That includes the similar album already in the list. A further one needs tinytunes open.
+- Songs go after whatever is already in the room's own Sonos queue. Only songs from here are ever taken out, and shuffle or repeat is put back afterwards.
+- Changing the list changes only what's different on the speaker. A long list goes in parts, so pausing never waits for it.
+- Opening tinytunes again finds the room and shows the song it's on, the list and the rooms playing along. If it has finished, any songs from here come off its queue.
+- Songs chosen in the Sonos app, forward or back, show in tinytunes.
+- Each song's address says which copy of the app sent it, so the Mac and the phone don't take over each other's music.
+- Songs that finished meanwhile count as played in Plex only when the room is on a later song or came to the end by itself, and enough time went by to have heard them all.
+- After waking, tinytunes gives the network 45 seconds before it decides a room is gone.
+- The key stays on the speaker until the music is moved, let go of, or found finished. **Not known:** how long the server keeps it working. If it runs out, or the server restarts, the room stops there.
+
+**On both real rooms, 22 December 2026,** at volume 7, for a little under two minutes. These are the speakers' own reports:
+
+- The Era took a list of 42 songs in about 2.5 seconds, and played after 1 second.
+- With tinytunes closed it went on to the next song by itself, one the server converts from 96 kHz.
+- Opened again, tinytunes showed that song at the right second. Taking a song out, skipping, and adding the Beam worked.
+- Taking the Era out moved the whole list to the Beam, without a jump. It went on to the next song there too.
+- At the end the Beam stopped and went back to the first place in its queue. Opening tinytunes took the songs off it.
+- Both had empty queues beforehand, so keeping someone's own songs and shuffle is only checked with pretend speakers. So is the Mac going to sleep.
+
 ## The speaker list
 
 **Decided.** The row is the volume: the white fill behind a room's name shows how loud it is, and dragging across the row changes it. A click alone never changes the volume. Clicking another room moves the music there; plus adds a room, minus takes it out. In Room the list opens to the right of its button, clear of the song controls. Mockup: `mockups/sonos/index.html`.
@@ -62,18 +85,17 @@ Checked with pretend speakers (`tools/fake_sonos.py`), and with one song on the 
 - Moving back stopped the Era, took the link off it, and its volume was put back.
 - Still not tried on a real speaker: one song into the next, and converted songs.
 
-- The button is in the bar only when there are rooms. The list, moving a song at the same second, play, pause, skip, jump and volume work. The speaker is given one song ahead, so it goes straight on.
+- The button is in the bar only when there are rooms. The list, moving a song at the same second, play, pause, skip, jump and volume work. The speaker has the whole list, so it goes straight on.
 - Pausing, stopping or changing the volume in the Sonos app shows here.
 - When a room can't be reached or plays something else, the song moves back to this Mac **paused**, and the list says why. The mockup had it carry on playing on the Mac. Paused is safer: a dropped connection shouldn't start music out of a laptop.
-- Quitting tinytunes stops the room and takes the key off it.
+- Quitting tinytunes leaves a room playing. Quitting while it's paused lets go of it and takes the key off.
 - Songs Sonos can't play as they are (above 48 kHz, more than two channels) are converted by the server to 320 kbps MP3. Jumping in one sends it again from there. Not tried against the real server.
 - A room that couldn't be reached is stopped once it answers again, for up to five minutes.
-- Not built: playing on with tinytunes closed.
 
 **Several rooms.** Once a speaker is playing, every other room has a plus, which turns into a minus when it has joined. Sonos keeps joined rooms in step itself (`x-rincon:` on the joining room), and the first one carries on without a break. Each room keeps its own volume. This Mac can't be kept in step with a speaker, so it has neither sign.
 
 - Minus on a joined room quiets it. Minus on the first room moves the song to the next one with the handover below.
-- Clicking another room, or This Mac, moves the music there and stops all the others. Quitting stops them all.
+- Clicking another room, or This Mac, moves the music there and stops all the others.
 - Rooms joined or taken out in the Sonos app show in the list while it's open. If the first is taken out there, tinytunes follows the one that carries on.
 - With the arrow keys on a room: + and - do the same, left and right change its volume.
 
@@ -101,4 +123,4 @@ On the Era, one song moved from the Mac twice (from 0:41 and 1:31): the switch c
 - **But the Beam went on to the next song.** A converted song is one stream, and another room can't pick it up partway. So minus on the first room now loads a converted song fresh in the other one, with a small skip, and when it's taken out elsewhere tinytunes brings the song back. Both are only checked with pretend speakers, which now do the same as the Beam.
 - Not tried: how long the key lasts.
 
-Four checks: the `rooms`, `roomtrouble`, `handover` and `both` parts of the bench, each with its own pair of pretend speakers in `TINYTUNES_SPEAKERS`. With a test server and no `TINYTUNES_SPEAKERS`, the app finds no rooms at all, so a check can't reach a real one.
+The checks are the `rooms`, `roomtrouble`, `handover`, `both`, `long`, `leave` and `back` parts of the bench (`back` opens the app again after `leave`), each with its own pair of pretend speakers in `TINYTUNES_SPEAKERS`. With a test server and no `TINYTUNES_SPEAKERS`, the app finds no rooms at all, so a check can't reach a real one.
