@@ -430,7 +430,7 @@ final class Pages: NSView {
         p.layoutSubtreeIfNeeded()
         if let stack, !model.calm {
             from!.0.away = from!.1
-            p.shelf.fan(p.shelf.convert(stack, from: p), out: true) {}
+            p.shelf.fan(p.shelf.convert(stack, from: p), front: from!.0.entries[from!.1].covers.first, out: true) {}
         } else { p.appear(true, time: 0.13) }
         old.appear(false, time: 0.13) { [weak self] in if let self, old !== self.current { old.isHidden = true } }
     }
@@ -443,7 +443,7 @@ final class Pages: NSView {
             let to = under.reveal(s, i)
             addSubview(p)
             p.fadeHead()
-            p.shelf.fan(p.shelf.convert(to, from: p), out: false) {
+            p.shelf.fan(p.shelf.convert(to, from: p), front: s.entries[i].covers.first, out: false) {
                 p.removeFromSuperview()
                 s.away = nil
             }

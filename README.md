@@ -8,4 +8,4 @@ A music player for your own Plex library. Mac first.
 - `mockups/`: the approved mockup, and one for filters.
 - `tools/fake_plex.py`: a stand-in Plex server for tests.
 
-To time every movement without a Plex account, start the stand-in server, then run the app with `TINYTUNES_TEST_SERVER`, `TINYTUNES_FOLDER` and `TINYTUNES_BENCH=<folder for pictures>` set. `TINYTUNES_SLOW=8` slows everything down. `TINYTUNES_PART` picks a single check: `pages`, `slow`, `clicks`, `fast`, `scroll`, `queue`, `qslow` or `qtime`. `TINYTUNES_CALM=1` behaves as if Reduce Motion were on. `TINYTUNES_QUIET=1` keeps the window behind everything else.
+To time every movement without a Plex account, start the stand-in server, then run the app with `TINYTUNES_TEST_SERVER`, `TINYTUNES_FOLDER` and `TINYTUNES_BENCH=<folder for pictures>` set. `TINYTUNES_SLOW=8` slows everything down. `TINYTUNES_PART` picks a single check: `pages`, `slow`, `clicks`, `fast`, `scroll`, `queue`, `qslow`, `qtime`, `title`, `titlecheck`, `tabspeed`, `stack` or `press`. `TINYTUNES_CALM=1` behaves as if Reduce Motion were on. `TINYTUNES_QUIET=1` keeps the window behind everything else.

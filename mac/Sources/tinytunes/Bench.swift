@@ -26,8 +26,13 @@ final class Bench: NSObject {
         let link = w.contentView!.displayLink(target: b, selector: #selector(tick))
         link.add(to: .main, forMode: .common)
         print("window \(w.windowNumber)")
-        func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
-        Task { @MainActor in
+        Task { await drive(m, w, b) }
+    }
+
+    private static func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+
+    /// Not optimised: it only gives orders, and optimising something this long makes every build take minutes.
+    @_optimize(none) private static func drive(_ m: Model, _ w: NSWindow, _ b: Bench) async {
             await wait(3500)
             let only = ProcessInfo.processInfo.environment["TINYTUNES_PART"] ?? "all", v = m.view!, mark = ProcessInfo.processInfo.environment["TINYTUNES_BENCH"]!
             print("albums \(m.lists.library.albums.count), trouble \(m.trouble ?? "none")")
@@ -66,7 +71,7 @@ final class Bench: NSObject {
             @MainActor func names() -> [String] { m.queue.map(\.track.title) }
             @MainActor func right(_ p: CGPoint) -> [String] { v.queue.menu(for: NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: p.x, y: v.bounds.height - p.y), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)?.items.map(\.title) ?? [] }
             @MainActor func found() async { for _ in 0..<40 where m.after.isEmpty { await wait(50) } }
-            if only == "queue" {
+            @_optimize(none) @MainActor func part1() async {
                 let q = v.queue, al = m.lists.library.albums
                 @MainActor func at(_ i: Int, cover: Bool = false) -> CGPoint { q.middle(m.queue[i].id, cover: cover)! }
                 if m.similar { m.toggleSimilar() }
@@ -107,7 +112,8 @@ final class Bench: NSObject {
                 w.setContentSize(NSSize(width: 720, height: 560)); await wait(600); await still("small"); w.setContentSize(NSSize(width: 1500, height: 950)); await wait(600); await still("large")
                 check("nothing out of place", q.stray == 0); rest("end"); return NSApp.terminate(nil)
             }
-            if only == "similar" {
+            if only == "queue" { return await part1() }
+            @_optimize(none) @MainActor func part2() async {
                 let q = v.queue, al = m.lists.library.albums, i = al.firstIndex { $0.tracks > 3 && $0.tracks < 8 && !$0.genres.isEmpty && $0.thumb != nil }!
                 if !m.similar { m.toggleSimilar() }
                 check("nothing follows before anything plays", m.after.isEmpty)
@@ -145,7 +151,8 @@ final class Bench: NSObject {
                 await wait(900); check("still in place after that \(q.why)", q.stray == 0 && m.face?.id == m.player.song?.album.id)
                 m.close(); await wait(700); rest("similar"); return NSApp.terminate(nil)
             }
-            if only == "filter" {
+            if only == "similar" { return await part2() }
+            @_optimize(none) @MainActor func part3() async {
                 m.sort = .artist; m.hidesSingles = false
                 m.go(to: .albums); await wait(700)
                 let p = v.pages.tabs[.albums] as! GridPage, f = p.filter!, all = m.lists.library.albums, right = v.bounds.width * 0.95, y: CGFloat = 92
@@ -174,11 +181,12 @@ final class Bench: NSObject {
                 w.setContentSize(NSSize(width: 720, height: 560)); m.go(to: .albums); await wait(600); m.menu = .filter(f.id); await wait(600); await still("small-menu"); f.toggle(genre: "Rock"); f.toggle(decade: 2020); f.toggleLossless(); m.menu = nil; await wait(800); await still("small"); f.clear(); await wait(500)
                 rest("end"); return NSApp.terminate(nil)
             }
+            if only == "filter" { return await part3() }
             @MainActor func letters(_ t: String, _ gap: Int = 20) async {
                 for c in t { NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: String(c), charactersIgnoringModifiers: String(c), isARepeat: false, keyCode: c == " " ? 49 : 0)!, atStart: false); await wait(gap) }
                 await wait(250)
             }
-            if only == "search" {
+            @_optimize(none) @MainActor func part4() async {
                 m.go(to: .albums); await wait(700)
                 await letters("asap"); check("typing opens search (\(m.query), \(m.hits.first?.title ?? "none"))", m.searching && m.query == "asap" && m.hits.first?.title == "A$AP Rocky" && m.hits.first?.kind == .artist); await still("asap")
                 await key(125); check("down chooses the next (\(m.chosen))", m.chosen == 1); let h = m.hits[1]; await still("down")
@@ -205,7 +213,8 @@ final class Bench: NSObject {
                 w.setContentSize(NSSize(width: 720, height: 560)); await wait(500); await letters("the way that you make me feel tonight"); await still("small-long"); await key(53); await letters("a"); await still("small"); await key(53)
                 rest("end"); return NSApp.terminate(nil)
             }
-            if only == "stime" {
+            if only == "search" { return await part4() }
+            @_optimize(none) @MainActor func part5() async {
                 m.go(to: .albums); await wait(700)
                 var took: [Double] = []
                 for q in ["a", "as", "asa", "asap", "k", "ke", "ken", "love", "the", "e", "zz"] { for _ in 0..<5 { let t = CACurrentMediaTime(); let _: [Hit]? = try? Engine.shared.now("search", ["text": q, "limit": 6]); took.append((CACurrentMediaTime() - t) * 1000) } }
@@ -216,12 +225,14 @@ final class Bench: NSObject {
                 await b.part("open a result") { for q in ["blue", "love", "the"] { for c in q { press(String(c)) }; await wait(400); if let i = m.hits.firstIndex(where: { $0.kind == .record }) { timed { m.pick(i, []) } }; await wait(900); m.close(); await wait(700) } }; said("opening")
                 return NSApp.terminate(nil)
             }
-            if only == "sslow" {
+            if only == "stime" { return await part5() }
+            @_optimize(none) @MainActor func part6() async {
                 m.go(to: .albums); await wait(700); await letters("blue"); let i = m.hits.firstIndex { $0.kind == .record } ?? 0
                 m.pick(i, []); for n in 1...4 { await ms(20); await still("fly-\(n)") }
                 return NSApp.terminate(nil)
             }
-            if only == "ftime" {
+            if only == "sslow" { return await part6() }
+            @_optimize(none) @MainActor func part7() async {
                 m.sort = .artist; m.go(to: .albums); await wait(700); let p = v.pages.tabs[.albums] as! GridPage, f = p.filter!
                 await b.part("menu") { for _ in 0..<5 { timed { m.menu = .filter(f.id) }; await wait(600); m.menu = nil; await wait(600) } }; said("menu")
                 await b.part("filter, menu closed") { for i in 0..<10 { timed { f.toggle(genre: f.genreList[i % 5].id) }; await wait(600) } }; said("filter"); f.clear(); await wait(600)
@@ -230,12 +241,14 @@ final class Bench: NSObject {
                 await b.part("sort") { for s in [Sort.year, .title, .added, .artist] { timed { m.sort = s }; await wait(700) } }; said("sort")
                 return NSApp.terminate(nil)
             }
-            if only == "fslow" {
+            if only == "ftime" { return await part7() }
+            @_optimize(none) @MainActor func part8() async {
                 m.sort = .artist; m.go(to: .albums); await wait(600); let f = (v.pages.tabs[.albums] as! GridPage).filter!
                 m.menu = .filter(f.id); for i in 1...5 { await still("menu-\(i)") }; await ms(700); m.menu = nil; for i in 1...3 { await still("close-\(i)") }; await ms(500); m.sorting = true; for i in 1...3 { await still("sort-\(i)") }; await ms(500); m.menu = .filter(f.id); await ms(600); f.toggle(genre: "Emo"); await ms(80); await still("sift-1"); await ms(110); await still("sift-2"); await ms(700); m.menu = nil; await ms(80); await still("shut-1"); await ms(600); f.clear(); await ms(120); await still("back-1"); await ms(600); await still("back-2")
                 return NSApp.terminate(nil)
             }
-            if only == "qslow" {
+            if only == "fslow" { return await part8() }
+            @_optimize(none) @MainActor func part9() async {
                 m.go(to: .albums); await wait(600); let s = v.pages.current.shelves[0]
                 for i in 0..<4 { m.enqueue(s, i) }; await ms(700); m.enqueue(s, 8); await ms(140); await still("drop-1"); await ms(180); await still("drop-2"); await ms(700)
                 open(9); await ms(800); m.play(); await ms(800)
@@ -244,10 +257,12 @@ final class Bench: NSObject {
                 m.showQueue(false); await ms(70); await still("close-1"); await ms(120); await still("close-2"); await ms(800); await still("closed")
                 rest("end"); return NSApp.terminate(nil)
             }
-            if only == "off" {
+            if only == "qslow" { return await part9() }
+            @_optimize(none) @MainActor func part10() async {
                 check("with the server off, it says so", m.trouble == "Can't reach your Plex server."); check("and keeps the records and the sign-in", m.stage == .ready && m.lists.library.albums.count > 900)
                 check("no speakers, no button", !m.bar.speakers); await still("off"); rest("end"); return NSApp.terminate(nil)
             }
+            if only == "off" { return await part10() }
             if ["rooms", "roomtrouble", "handover", "both", "handquit"].contains(only) {
                 /// Two pretend Sonos rooms. See tools/fake_sonos.py.
                 let first = Int(ProcessInfo.processInfo.environment["TINYTUNES_SPEAKERS"]!.split(separator: ",")[0].split(separator: ":").last!)!, p = m.player, s = m.speakers
@@ -364,7 +379,7 @@ final class Bench: NSObject {
                 check("the last song ends quietly", await until(8) { p.song == nil && !p.playing }); await wait(500); e = await seen(1); check("with nothing left on the speaker", e.uri.isEmpty && e.state == "STOPPED")
                 rest("end"); return NSApp.terminate(nil)
             }
-            if only == "turn" || only == "rslow" {
+            @_optimize(none) @MainActor func part11() async {
                 let q = v.queue, al = m.lists.library.albums; if !m.similar { m.toggleSimilar() }
                 m.go(to: .albums); await wait(600); m.start([Lists.record(al.first { $0.tracks == 4 && !$0.genres.isEmpty && $0.thumb != nil }!)]); await found(); m.showQueue(true); await ms(900); await wait(300)
                 if only == "rslow" {
@@ -379,7 +394,8 @@ final class Bench: NSObject {
                 q.scrollTo(q.end); let end = q.refreshAt; for _ in 0..<6 { m.refresh(); await wait(700) }; await wait(900); check("the button stays put scrolled down too \(q.why)", q.refreshAt == end && q.stray == 0)
                 return NSApp.terminate(nil)
             }
-            if only == "qtime" {
+            if only == "turn" || only == "rslow" { return await part11() }
+            @_optimize(none) @MainActor func part12() async {
                 m.go(to: .albums); await wait(600); let s = v.pages.current.shelves[0]
                 for i in 0..<12 { m.enqueue(s, i) }; await wait(900)
                 await b.part("queue on a page") { for _ in 0..<6 { timed { m.showQueue(true) }; await wait(700); m.showQueue(false); await wait(700) } }; said("queue")
@@ -390,7 +406,8 @@ final class Bench: NSObject {
                 await b.part("move") { for i in 0..<8 { timed { m.move([m.queue[i % 2].id], to: 1 - i % 2) }; await wait(300) } }; said("move")
                 print("song starts, ms: \(m.player.startTimes.map { Int($0) })"); return NSApp.terminate(nil)
             }
-            if only == "pages" {
+            if only == "qtime" { return await part12() }
+            @_optimize(none) @MainActor func part13() async {
                 for t in Tab.allCases { m.go(to: t); await wait(900); await still("\(t)") }
                 open(3); await wait(900); await still("collection"); m.back(); await wait(900)
                 for t in Tab.allCases.dropFirst() { m.go(to: t); await wait(400); for y in [40, 165] as [CGFloat] { v.pages.current.scroll(to: y); await wait(200); await still("edge-\(t)-\(Int(y))") }; v.pages.current.scroll(to: 0) }
@@ -403,7 +420,8 @@ final class Bench: NSObject {
                 open(4, 1); await wait(1200); await still("home-room"); if m.isOpen, let a = m.reading?.artist { m.openArtist(a); await wait(1000); await still("artist") }
                 rest("end"); return NSApp.terminate(nil)
             }
-            if only == "slow" {
+            if only == "pages" { return await part13() }
+            @_optimize(none) @MainActor func part14() async {
                 m.go(to: .albums); await wait(500); open(3); await ms(20); await still("corner-1"); await ms(60); await still("corner-2"); await ms(900); await still("corner-3"); m.close(); await ms(900); m.go(to: .home); await wait(500); open(0); await ms(110); await still("hero-open"); await ms(900); m.close(); await ms(110); await still("hero-close"); await ms(900)
                 m.go(to: .playlists); await wait(500); open(1); await ms(110); await still("list-open"); await ms(900); m.play(4); await ms(110); await still("bar-shrinking"); await ms(900); m.skip(1); await ms(110); await still("song-change"); await ms(900)
                 m.close(); await ms(110); await still("list-close"); await ms(900); await still("list-closed")
@@ -411,7 +429,8 @@ final class Bench: NSObject {
                 m.go(to: .collections); await wait(500); open(3); await ms(90); await still("fan-1"); await ms(110); await still("fan-2"); await ms(900); await still("fan-3"); m.back(); await ms(110); await still("gather"); await ms(900); await still("gathered")
                 rest("end"); return NSApp.terminate(nil)
             }
-            if only == "title" {
+            if only == "slow" { return await part14() }
+            @_optimize(none) @MainActor func part15() async {
                 /// The top of the window as pixels, to compare the page's own words with the letters in flight.
                 for (n, to) in [("home-albums", Tab.albums), ("albums-playlists", .playlists), ("playlists-collections", .collections), ("collections-home", .home)] {
                     await still("\(n)-0"); m.go(to: to)
@@ -420,12 +439,14 @@ final class Bench: NSObject {
                 }
                 return NSApp.terminate(nil)
             }
-            if only == "tabspeed" {
+            if only == "title" { return await part15() }
+            @_optimize(none) @MainActor func part16() async {
                 for t in Tab.allCases { m.go(to: t); await wait(500) }; answers = []
                 await b.part("tabs") { for _ in 0..<5 { for t in Tab.allCases { timed { m.go(to: t) }; await wait(700) } } }; said("tab")
                 await b.part("quick tabs") { for _ in 0..<12 { for t in Tab.allCases { timed { m.go(to: t) }; await wait(70) } } }; said("quick tab"); return NSApp.terminate(nil)
             }
-            if only == "titlecheck" {
+            if only == "tabspeed" { return await part16() }
+            @_optimize(none) @MainActor func part17() async {
                 let f = v.pages.flight
                 @MainActor func settled(_ n: String) async { await ms(800); check(n, !f.flying && !m.titleFlying && f.layer.sublayers == nil) }
                 m.go(to: .albums); check("the letters set off", f.flying && m.titleFlying && f.layer.sublayers?.count == 10); await settled("and hand over to the page")
@@ -438,7 +459,28 @@ final class Bench: NSObject {
                 m.go(to: .home); await ms(60); m.go(to: .albums); open(2); await settled("opening a record partway"); m.go(to: .home); check("closing one from the bar has no flight", !f.flying); await ms(800)
                 let fl = (v.pages.tabs[.albums] as! GridPage).filter!; m.go(to: .albums); await ms(800); fl.toggle(genre: "Rock"); await ms(700); m.go(to: .playlists); await ms(800); m.go(to: .albums); await ms(560); await still("filtered-7"); await settled("with a filter on"); await still("filtered-0"); return NSApp.terminate(nil)
             }
-            if only == "press" {
+            if only == "titlecheck" { return await part17() }
+            @_optimize(none) @MainActor func part18() async {
+                m.go(to: .home); await ms(900); await still("stack-0")
+                var differ = 0
+                @MainActor func round(_ s: Shelf, _ i: Int, _ name: String, filtered: Bool = false, shot: Bool = false) async {
+                    let e = s.entries[i], f = e.covers[0].id
+                    m.go(s, i); let page = v.pages.current.shelves[0]
+                    if page.entries.first?.covers.first?.id != f { differ += 1 }
+                    check("\(name) opens with its own cover in front", page.topCover == f); if shot { await ms(70); await still("\(name)-open") }
+                    await ms(600)
+                    if filtered { page.show(page.entries.filter { $0.covers.first?.id != f }); (v.pages.current as? GridPage)?.arrange() }
+                    m.back(); check("\(name) closes with it in front", page.topCover == f); if shot { await ms(60); await still("\(name)-close-1"); await ms(90); await still("\(name)-close-2") }
+                    await ms(600); if shot { await still("\(name)-after") }
+                    check("\(name) is whole again", s.away == nil && !v.pages.isDeep)
+                }
+                for s in v.pages.current.shelves { for (i, e) in s.entries.enumerated() where e.look == .stack { await round(s, i, "home \(i)", shot: true); await round(s, i, "home \(i) filtered", filtered: true) } }
+                check("some pages are in another order than their stack", differ > 0); print("\(differ) differ")
+                m.go(to: .collections); await ms(900); let s = v.pages.current.shelves[0]; for i in [0, 3] { await round(s, i, "collection \(i)") }
+                return NSApp.terminate(nil)
+            }
+            if only == "stack" { return await part18() }
+            @_optimize(none) @MainActor func part19() async {
                 @MainActor func send(_ t: NSEvent.EventType, _ p: CGPoint) async { NSApp.postEvent(NSEvent.mouseEvent(with: t, location: NSPoint(x: p.x, y: v.bounds.height - p.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false); await ms(260) }
                 @MainActor func size(_ s: Shelf, _ i: Int) -> CGFloat { s.pressedSize(i) }
                 for (t, i) in [(Tab.home, 0), (.albums, 2), (.playlists, 1), (.collections, 1)] {
@@ -448,14 +490,17 @@ final class Bench: NSObject {
                     await send(.leftMouseDragged, away); await send(.leftMouseUp, away); check("letting go elsewhere opens nothing", !m.isOpen && !v.pages.isDeep)
                     await send(.leftMouseDown, p); await send(.leftMouseUp, p); check("letting go on it opens it", m.isOpen || v.pages.isDeep); await ms(500); if m.isOpen { m.close() } else { m.back() }; await ms(900); check("and it's back at its size", size(s, i) == 1)
                 }
+                m.go(to: .albums); await ms(900); open(1); await ms(700); m.play(); await ms(600); m.close(); await ms(700)
+                let q = CGPoint(x: v.queue.button.midX, y: v.queue.button.midY); await send(.mouseMoved, q); v.queue.over(q); await still("queue-hover")
+                m.showQueue(true); await ms(900); check("the close button, in the same place, is lit", v.queue.isLit); v.queue.over(v.queue.closeAt); check("the close button lights up", v.queue.isLit); await still("close-hover"); await until(4) { v.queue.hasRefresh }; v.queue.scrollTo(150); await ms(100); v.queue.over(v.queue.refreshAt); check("and so does refresh", v.queue.isLit); await still("refresh-hover")
+                v.queue.over(CGPoint(x: 300, y: 300)); check("and nothing else", !v.queue.isLit); m.showQueue(false); await ms(700)
                 m.go(to: .albums); await ms(900); let s = v.pages.current.shelves[0], p = middle(1)
                 for _ in 0..<12 { NSApp.postEvent(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: p.x, y: v.bounds.height - p.y), modifierFlags: .shift, timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false); await wait(20); NSApp.postEvent(NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: p.x, y: v.bounds.height - p.y), modifierFlags: .shift, timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false); await wait(20) }
-                await ms(700); check("quick presses settle", size(s, 1) == 1); m.play(); await ms(600)
-                let q = CGPoint(x: v.queue.button.midX, y: v.queue.button.midY); await send(.mouseMoved, q); v.queue.over(q); await still("queue-hover")
-                m.showQueue(true); await ms(900); check("the light goes when the queue opens", !v.queue.isLit); v.queue.over(v.queue.closeAt); check("the close button lights up", v.queue.isLit); await still("close-hover"); await until(4) { v.queue.hasRefresh }; v.queue.over(v.queue.refreshAt); check("and so does refresh", v.queue.isLit); await still("refresh-hover")
-                v.queue.over(CGPoint(x: 300, y: 300)); check("and nothing else", !v.queue.isLit); m.showQueue(false); await ms(700); m.go(to: .albums); await ms(600); await still("lit-albums"); open(2); await ms(900); m.play(); await ms(700); await still("lit-room"); return NSApp.terminate(nil)
+                await ms(700); check("quick presses settle", size(s, 1) == 1);
+                await still("lit-albums"); open(2); await ms(900); m.play(); await ms(700); await still("lit-room"); return NSApp.terminate(nil)
             }
-            if only == "clicks" {
+            if only == "press" { return await part19() }
+            @_optimize(none) @MainActor func part20() async {
                 let y = v.bounds.height - 45
                 await click(tabX(1), y); check("clicking Albums in the bar", m.tab == .albums)
                 await click(middle(2).x, middle(2).y); check("clicking a cover opens it", m.isOpen && m.reading?.title == m.lists.library.albums[2].title)
@@ -485,7 +530,8 @@ final class Bench: NSObject {
                 w.setContentSize(NSSize(width: 720, height: 560)); await wait(600); await still("small-albums"); m.go(to: .home); await wait(500); await still("small-home"); open(1, 0); await wait(900); await still("small-room"); w.setContentSize(NSSize(width: 1500, height: 950)); await wait(600); await still("large-room"); m.close(); await wait(800); await still("large-home")
                 rest("end"); return NSApp.terminate(nil)
             }
-            if only == "fast" {
+            if only == "clicks" { return await part20() }
+            @_optimize(none) @MainActor func part21() async {
                 var g = SystemRandomNumberGenerator()
                 for gap in [0, 0, 0, 0, 5, 5, 25, 60, 120, 240] {
                     for _ in 0..<(gap < 100 ? 60 : 24) {
@@ -523,12 +569,14 @@ final class Bench: NSObject {
                 }
                 await still("end"); return NSApp.terminate(nil)
             }
-            if only == "scroll" {
+            if only == "fast" { return await part21() }
+            @_optimize(none) @MainActor func part22() async {
                 m.go(to: .albums); await wait(600)
                 @MainActor func flick(_ n: String, _ speed: CGFloat, up: Bool) async { await b.part(n) { for i in 0..<240 { v.pages.current.scroll(to: CGFloat(up ? 240 - i : i) * speed); await wait(8) } } }
                 await flick("first time down", 24, up: false); await flick("back up", 24, up: true); await flick("down again", 24, up: false); await flick("very fast, new covers", 60, up: false); await flick("very fast, seen covers", 60, up: true)
                 return NSApp.terminate(nil)
             }
+            if only == "scroll" { return await part22() }
             m.go(to: .albums); await wait(600)
             await b.part("open and close") { for i in 0..<6 { open(i); await wait(650); m.close(); await wait(650) } }; said("open")
             await b.part("step") { open(6); await wait(650); answers = []; for _ in 0..<10 { timed { m.step(1) }; await wait(450) } }; said("step")
@@ -546,7 +594,6 @@ final class Bench: NSObject {
             await b.part("scroll, very fast") { for i in 0..<200 { v.pages.current.scroll(to: CGFloat(i) * 60); await wait(8) } }
             print("song starts, ms: \(m.player.startTimes.map { Int($0) })")
             NSApp.terminate(nil)
-        }
     }
 
     /// The window as it looks on screen. An app may always picture its own windows.

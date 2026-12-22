@@ -327,20 +327,39 @@ final class Shelf: NSView {
         ring.frame = (hero ? r : entries[selected].look == .stack ? cover(selected) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)).insetBy(dx: -6, dy: -6)
     }
 
-    /// A stack opens out into its records, or its records gather back into the stack.
-    func fan(_ stack: CGRect, out: Bool, done: @escaping () -> Void) {
+    /// For the checks: the cover on top while a stack opens or closes.
+    var topCover: String? { tiles.values.max { $0.box.zPosition < $1.box.zPosition }?.entry?.covers.first?.id }
+
+    /// A stack opens out into its records, or its records gather back into the stack. The page can be in another order than the stack, so the stack says which record is on its front.
+    func fan(_ stack: CGRect, front: Album?, out: Bool, done: @escaping () -> Void) {
+        var top = entries.firstIndex { $0.covers.first?.id == front?.id }
+        if top == nil, !out, let front {
+            // A filter can hide the front record. It still has to be there when the stack closes.
+            entries.append(Entry(go: .artist(""), title: "", sub: "", covers: [front], look: .cover))
+            top = entries.count - 1
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock(done)
+        // The front record may be further down the page than what's on screen.
+        if let top, tiles[top] == nil {
+            let t = spare.popLast() ?? Tile()
+            tiles[top] = t
+            put(t, top)
+            if t.box.superlayer == nil { layer!.addSublayer(t.box) }
+            t.box.isHidden = false
+        }
         for (i, t) in tiles {
-            let r = rect(i), k = stack.width / side
+            let r = rect(i), k = stack.width / side, isTop = i == (top ?? 0)
             // The stack's place, measured from this tile's middle to its cover's middle.
             let dx = stack.midX - r.midX, dy = stack.midY - r.midY + k * (r.height - side) / 2
             let packed = CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), k, k, 1)
-            let from = t.box.animation(forKey: "transform") == nil ? (out ? packed : CATransform3DIdentity) : t.box.presentation()?.transform ?? packed
-            t.box.zPosition = CGFloat(100 - i)
+            // From far down a long page it would fly past too fast to see, so it starts just outside the screen.
+            let near = isTop && !out && !visibleRect.isEmpty ? min(max(r.minY, visibleRect.minY - r.height), visibleRect.maxY) - r.minY : 0
+            let from = t.box.animation(forKey: "transform") == nil ? (out ? packed : CATransform3DMakeTranslation(0, near, 0)) : t.box.presentation()?.transform ?? packed
+            t.box.zPosition = isTop ? 101 : CGFloat(100 - i)
             t.box.spring("transform", from, out ? CATransform3DIdentity : packed, time: 0.34)
-            if i > 2 { t.box.spring("opacity", t.box.animation(forKey: "opacity") == nil ? (out ? 0 : 1) : t.box.presentation()?.opacity ?? 0, out ? 1 : 0, time: out ? 0.22 : 0.18) }
+            if !isTop, i > 2 { t.box.spring("opacity", t.box.animation(forKey: "opacity") == nil ? (out ? 0 : 1) : t.box.presentation()?.opacity ?? 0, out ? 1 : 0, time: out ? 0.22 : 0.18) }
             t.fadeWords(from: out ? 0 : 1, to: out ? 1 : 0)
         }
         CATransaction.commit()

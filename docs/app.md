@@ -163,6 +163,14 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - **Glass:** only on the bar and small floating controls, never on covers, lists or the queue. Apple says to keep it off content.
 - **Tab pages** are always black. **Decided.** Colour belongs to Room, so opening a record feels like walking into it.
 
+## Titles, hover and press
+
+- **Page titles:** changing tab makes the letters travel. Letters both names share move to their new place, the rest blur in or out, and the number counts to its new value. **Decided** ("Letters travel", `../mockups/titles`).
+- Opened collections and artists, and titles you've scrolled away, fade instead. So does everything with Reduce Motion on.
+- **Press:** a cover shrinks slightly while held, and comes back if you slide off it. Buttons dip.
+- **Hover:** buttons brighten a little under the pointer. Covers don't react to hover.
+- **Stacks** open from and close onto the cover on their front, even when the page inside is in another order or filtered.
+
 ## What Apple gives us, and what we build
 
 Checked in the macOS 27 SDK and Apple's design guidance.

@@ -63,7 +63,7 @@ private struct Tabs: View {
                         }
                         .frame(width: BarPlace.tab, height: 48).contentShape(.rect)
                     }
-                    .buttonStyle(Dip(model.barInk, lights: !on || small)).opacity(small && !on ? 0 : 1).allowsHitTesting(!small || on)
+                    .buttonStyle(Dip(shape: small ? AnyShape(Rectangle().inset(by: -5)) : AnyShape(Capsule()), ink: model.barInk, lights: !on || small)).opacity(small && !on ? 0 : 1).allowsHitTesting(!small || on)
                     .accessibilityLabel(small ? "Back to \(t.name)" : t.name).accessibilityAddTraits(on ? .isSelected : []).accessibilityHidden(small && !on)
                 }
             }
