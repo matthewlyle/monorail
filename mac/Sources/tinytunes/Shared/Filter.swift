@@ -22,14 +22,17 @@ import SwiftUI
     @ObservationIgnored private static var made = 0
     @ObservationIgnored let id: Int
 
-    init() {
+    /// A page you can see at a glance doesn't need filters.
+    @ObservationIgnored private let least: Int
+
+    init(least: Int = 12) {
+        self.least = least
         Self.made += 1
         id = Self.made
     }
 
     var isOn: Bool { !genres.isEmpty || !decades.isEmpty || unplayed || lossless }
-    /// A page you can see at a glance doesn't need filters.
-    var isWorthIt: Bool { isOn || total >= 12 }
+    var isWorthIt: Bool { isOn || total >= least }
     private(set) var total = 0
 
     private enum Part { case genre, decade, unplayed, lossless }

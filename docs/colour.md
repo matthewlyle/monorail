@@ -6,7 +6,7 @@ Status: method chosen, 21 December 2026, approved by Matt for Room. It has run o
 
 ## What it must do
 
-1. Feel like the cover. You should be able to guess the record from the window's colours.
+1. Feel like the cover. You should be able to guess the album from the window's colours.
 2. Always leave text readable.
 3. Give the same answer for the same cover every time, on Mac and iPhone.
 4. Never make the listener wait.
@@ -14,19 +14,19 @@ Status: method chosen, 21 December 2026, approved by Matt for Room. It has run o
 
 ## What comes out
 
-One small saved record per cover, a few hundred bytes:
+One small saved album per cover, a few hundred bytes:
 
 | Name | What it is | Where it shows |
 |---|---|---|
 | `tone` | dark, light or vivid | The whole window |
-| `wash` | A 6 by 6 grid of soft colours | Behind the record in Room |
+| `wash` | A 6 by 6 grid of soft colours | Behind the album in Room |
 | `ink` | Main text colour | Titles, playing track, controls |
 | `dim` | Quieter text colour | Artist, other tracks, times |
 | `key` | The one colour you'd remember | Holding a cover's space until it loads |
 | `key ink` | Text colour that reads on `key` | Anything set on `key` |
 | `version` | Which version of these rules made it | Not shown |
 
-The code still works out a version per tone, from when the queue mixed several covers in one wash. The app only needs the record's own tone.
+The code still works out a version per tone, from when the queue mixed several covers in one wash. The app only needs the album's own tone.
 
 ## The method: setting and subject
 
@@ -60,10 +60,10 @@ APCA is a second opinion and [isn't part of WCAG 3 as of April 2026](https://adr
 
 ## Drawing it
 
-- The wash is still. Nothing is drawn while a record plays.
-- When the record changes, the new wash sweeps across as one wide, soft edge, in the same direction as the cover: from the right for the next record, from the left for the previous one. It takes 0.62 seconds, and most of the change happens early.
+- The wash is still. Nothing is drawn while an album plays.
+- When the album changes, the new wash sweeps across as one wide, soft edge, in the same direction as the cover: from the right for the next album, from the left for the previous one. It takes 0.62 seconds, and most of the change happens early.
 - The cover slides over the old one on a spring of about 0.42 seconds. The words fade out, change colour while hidden, and fade back in.
-- Opening the queue doesn't change the colours or move the playing record.
+- Opening the queue doesn't change the colours or move the playing album.
 - A new change can interrupt one in progress. It starts from what's on screen, with no jump.
 - Blend in Oklab so the middle of a change doesn't go grey.
 - Add fine noise to the wash so slow gradients don't show bands.
@@ -71,20 +71,20 @@ APCA is a second opinion and [isn't part of WCAG 3 as of April 2026](https://adr
 
 ## The queue
 
-The queue is black with white text, on every record. It takes no colour from the covers, and opening it doesn't change the room.
+The queue is black with white text, on every album. It takes no colour from the covers, and opening it doesn't change the room.
 
 ## When it runs
 
 - Once per cover, in the background, when the cover is first seen. The answer is saved.
 - Again only when the cover changes or the rules' `version` goes up.
-- If a record plays before its colours are ready, keep the current wash and flow when they arrive.
+- If an album plays before its colours are ready, keep the current wash and flow when they arrive.
 - With no cover, use a neutral dark wash.
 
 ## Speed
 
 Measured on an M3 Pro: about 6 ms a cover, not counting opening the image. All 810 covers took 0.9 seconds, 6 at a time.
 
-Targets: under 5 ms a cover on iPhone, and no colour work when changing records. Neither has been measured yet.
+Targets: under 5 ms a cover on iPhone, and no colour work when changing albums. Neither has been measured yet.
 
 ## Results on the library
 

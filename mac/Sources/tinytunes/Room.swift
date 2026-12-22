@@ -89,8 +89,9 @@ private struct Row: View {
             HStack(spacing: 14) {
                 Text(number, format: .number).monospacedDigit().frame(width: 26, alignment: .trailing)
                 Text(track.artist.map { "\(track.title), \($0)" } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
-                Spacer(minLength: 0)
-                Text(clock(Double(track.ms) / 1000)).monospacedDigit().opacity(on || over ? 1 : 0)
+                // The add button appears in this gap, so it never covers a long title.
+                Spacer(minLength: 34)
+                Text(clock(Double(track.ms) / 1000)).monospacedDigit()
             }
             .font(.system(size: 16, design: .rounded)).foregroundStyle(on || over ? colours.ink : colours.dim)
             .frame(height: 34).contentShape(.rect)

@@ -35,8 +35,8 @@ import SwiftUI
     private(set) var tab = Tab.home
     /// The title is on its way from one page to another, so the pages leave it out.
     var titleFlying = false
-    /// The menu that's open on a page. A filter menu belongs to one page's filter.
-    enum Menu: Equatable { case sort, filter(Int) }
+    /// The menu that's open on a page. A filter menu belongs to one page's filter, and so does an artist's sort menu.
+    enum Menu: Equatable { case sort, filter(Int), records(Int) }
     var menu: Menu? { didSet { if menu != oldValue { view?.pages.current.arrange() } } }
     var sorting: Bool { get { menu == .sort } set { menu = newValue ? .sort : nil } }
     var sort: Sort { didSet { settings.set(sort.rawValue, forKey: "sort"); showAlbums(moving: true) } }
@@ -140,7 +140,7 @@ import SwiftUI
             open(r, first: e.covers[0], from: p.place(s, i), plate: plate, radius: e.look == .hero ? 16 : e.look == .mosaic && e.covers.count > 3 ? 0 : coverCorner)
             s.away = i
         case .collection(let c): push(c.title, lists.inside(c), from: (s, i))
-        case .artist(let a): push(a, lists.by(a), from: (s, i))
+        case .artist(let a): push(artist: a, from: (s, i))
         }
     }
 
@@ -148,16 +148,20 @@ import SwiftUI
         view?.pages.push(Heading(title: title, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() }), e, from: from)
     }
 
-    func back() { if view?.pages.isDeep == true { view?.pages.back() } }
-
-    /// Every record by an artist. From Room, the cover shrinks into its place among them.
-    func openArtist(_ name: String) {
-        openPage(name, lists.by(name))
+    private func push(artist name: String, from: (Shelf, Int)?) {
+        view?.pages.push(artist: name, lists.by(name), from: from, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() })
     }
 
-    private func openPage(_ title: String, _ e: [Entry]) {
-        guard !e.isEmpty else { return }
-        push(title, e, from: nil)
+    func back() { if view?.pages.isDeep == true { view?.pages.back() } }
+
+    /// An artist's page, from Room, search or another artist. One that's already there under Room is only uncovered.
+    func openArtist(_ name: String) {
+        guard !lists.by(name).isEmpty else { return }
+        openPage { if (view?.pages.current as? ArtistPage)?.name != name { push(artist: name, from: nil) } }
+    }
+
+    private func openPage(_ show: () -> Void) {
+        show()
         origin = nil
         fromBar = false
         close()
@@ -290,6 +294,23 @@ import SwiftUI
 
     /// Everything the page shows, so with filters on, only what's left.
     private func playPage() { start(view?.pages.current.shelves.first?.entries.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+
+    /// Plays one song, then the rest of its record.
+    func play(_ t: Track) {
+        guard let (r, i) = home(of: t) else { return }
+        begin([r], at: i)
+    }
+
+    func enqueue(_ t: Track, next: Bool = false) {
+        guard let (r, i) = home(of: t) else { return }
+        add(waiting(r).filter { $0.index == i }, next: next, from: nil)
+    }
+
+    private func home(of t: Track) -> (Record, Int)? {
+        guard let a = lists.byID[t.album] else { return nil }
+        let r = Lists.record(a)
+        return songs(r).firstIndex { $0.id == t.id }.map { (r, $0) }
+    }
 
     override func follow() {
         let was = nowRecord, from = flying
@@ -464,7 +485,9 @@ import SwiftUI
         case .artist: return openArtist(h.source)
         case .collection:
             guard let c = lists.library.collections.first(where: { $0.id == h.source }) else { return }
-            return openPage(c.title, lists.inside(c))
+            let e = lists.inside(c)
+            guard !e.isEmpty else { return }
+            return openPage { push(c.title, e, from: nil) }
         case .playlist:
             guard let p = lists.library.playlists.first(where: { $0.id == h.source }) else { return }
             r = lists.record(p)

@@ -118,7 +118,7 @@ private struct Line: View {
 
     private var sub: String {
         switch hit.kind {
-        case .artist, .collection: Lists.count(hit.n, "record")
+        case .artist, .collection: Lists.count(hit.n, "album")
         case .playlist: Lists.count(hit.n, "song")
         case .record: album.artist
         case .song: "\(album.artist), \(album.title)"

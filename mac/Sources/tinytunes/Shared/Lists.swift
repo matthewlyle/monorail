@@ -20,8 +20,12 @@ struct Lists {
         Entry(go: .record(Self.record(a)), title: a.title, sub: sub ?? a.artist, covers: [a], look: .cover, mark: mark)
     }
 
-    func albums(_ sort: Sort, hidesSingles: Bool) -> [Entry] {
-        let all = library.albums.filter { !hidesSingles || $0.tracks > 3 }
+    /// Every record, or one artist's. On an artist's page the line under a record is its year.
+    func albums(_ sort: Sort, hidesSingles: Bool, by artist: String? = nil) -> [Entry] {
+        let all = library.albums.filter { (artist == nil || $0.artist == artist) && (!hidesSingles || $0.tracks > 3) }
+        func tile(_ a: Album, sub: String? = nil, mark: String) -> Entry {
+            self.tile(a, sub: artist == nil ? sub : a.year.map(String.init) ?? "", mark: mark)
+        }
         // The library comes sorted by artist, which also settles every tie.
         func ordered(_ before: (Album, Album) -> Bool?) -> [Album] {
             all.enumerated().sorted { a, b in before(a.element, b.element) ?? (a.offset < b.offset) }.map(\.element)
@@ -60,16 +64,14 @@ struct Lists {
 
     func collections() -> [Entry] {
         library.collections.map { c in
-            Entry(go: .collection(c), title: c.title, sub: Self.count(c.albums.count, "record"), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack)
+            Entry(go: .collection(c), title: c.title, sub: Self.count(c.albums.count, "album"), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack)
         }
     }
 
     func inside(_ c: Collection) -> [Entry] { c.albums.compactMap { byID[$0] }.map { tile($0) } }
 
     func by(_ artist: String) -> [Entry] {
-        library.albums.enumerated().filter { $0.element.artist == artist }
-            .sorted { ($1.element.year ?? 0, $0.offset) < ($0.element.year ?? 0, $1.offset) }
-            .map { tile($0.element, sub: $0.element.year.map(String.init) ?? "") }
+        albums(.year, hidesSingles: false, by: artist)
     }
 
     func home(_ h: HomeList) -> (again: [Entry], new: [Entry]) {
@@ -81,7 +83,7 @@ struct Lists {
             let l = x.albums.compactMap { byID[$0] }
             guard let first = l.first else { return nil }
             guard let artist = x.artist else { return tile(first) }
-            return Entry(go: .artist(artist), title: artist, sub: Self.count(l.count, "record"), covers: Array(l.prefix(3)), look: .stack)
+            return Entry(go: .artist(artist), title: artist, sub: Self.count(l.count, "album"), covers: Array(l.prefix(3)), look: .stack)
         }
         return (again, new)
     }

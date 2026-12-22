@@ -192,6 +192,8 @@ let settings: UserDefaults = {
             }
             // With nothing new, what you're looking at is left alone.
             let new: Int = try await engine.call("prepare_covers")
+            // Artists take a while the first time, and nothing waits for them.
+            Task { [engine] in let _: Done? = try? await engine.call("prepare_artists") }
             let had = palettes.count
             palettes = try await engine.call("palettes")
             guard new > 0 || palettes.count != had else { return }

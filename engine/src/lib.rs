@@ -1,5 +1,6 @@
 //! The engine every tinytunes app shares. An app sends one JSON request and gets one JSON reply:
 //! `{"ok": …}` or `{"error": "…"}`. Calls block, so apps make them off the main thread.
+mod artist;
 pub mod colour;
 mod genre;
 pub mod home;
@@ -8,6 +9,7 @@ mod search;
 mod similar;
 mod sonos;
 
+use artist::{Facts, Person};
 use colour::Palette;
 use home::Heard;
 use plex::{Client, Item, Play, Result, Server};
@@ -51,6 +53,9 @@ pub struct Track {
     pub part: String,
     #[serde(default)]
     pub played: Option<u64>,
+    /// How many times.
+    #[serde(default)]
+    pub plays: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -77,6 +82,8 @@ pub(crate) struct Library {
     playlists: Vec<Playlist>,
     #[serde(default)]
     collections: Vec<Collection>,
+    #[serde(default)]
+    artists: Vec<Person>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -97,6 +104,8 @@ pub struct Engine {
     /// Plays the server hasn't been told about, oldest first.
     plays: Mutex<Vec<Play>>,
     reporting: Mutex<()>,
+    /// Held while artists are being looked up, so it only happens once at a time.
+    learning: Mutex<()>,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +130,12 @@ enum Request {
     Search { text: String, limit: usize },
     /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
     Similar { album: String, not: HashSet<String>, ask: bool },
+    /// An artist's page. Without `ask` it answers from what's saved, without the server.
+    Artist { name: String, ask: bool },
+    /// Finds out about every artist, slowly, so their pages open complete.
+    PrepareArtists,
+    /// One of the server's pictures, at least this large if it has it.
+    Picture { path: String, width: u32, height: u32 },
     Cover { album: String, size: u32 },
     Palettes,
     /// Gets every cover that isn't stored yet, and its colours.
@@ -182,7 +197,7 @@ fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Alb
         let Some(part) = t.media.into_iter().flat_map(|m| m.parts).map(|p| p.key).find(|k| !k.is_empty()) else { continue };
         let album = t.parent_rating_key;
         by_album.entry(album.clone()).or_default().push(Track {
-            id: t.rating_key, album, title: t.title, artist: t.original_title, disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), part, played: t.last_viewed_at,
+            id: t.rating_key, album, title: t.title, artist: t.original_title, disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), part, played: t.last_viewed_at, plays: t.view_count,
         });
     }
     for l in by_album.values_mut() {
@@ -208,6 +223,7 @@ impl Engine {
             heard: RwLock::new(read(&dir.join("heard.json")).unwrap_or_default()),
             plays: Mutex::new(read(&dir.join("plays.json")).unwrap_or_default()),
             reporting: Mutex::new(()),
+            learning: Mutex::new(()),
         }
     }
 
@@ -242,9 +258,11 @@ impl Engine {
             let t = sc.spawn(|| self.client.all(&s, 10, "id"));
             (a.join().unwrap(), self.client.all(&s, 9, "titleSort"), t.join().unwrap())
         });
-        let (albums, tracks) = arrange(artists?, albums?, tracks?);
+        let artists = artists?;
+        let people = artists.iter().map(|a| Person { id: a.rating_key.clone(), name: a.title.clone(), photo: a.thumb.clone(), art: a.art.clone() }).collect();
+        let (albums, tracks) = arrange(artists, albums?, tracks?);
         let (playlists, collections) = self.lists(&s, &albums)?;
-        let l = Library { server: s.id, albums, tracks, playlists, collections };
+        let l = Library { server: s.id, albums, tracks, playlists, collections, artists: people };
         save(&self.dir.join("library.json"), &l)?;
         let index = search::Index::new(&l);
         *self.library.write().unwrap() = l;
@@ -267,7 +285,7 @@ impl Engine {
             Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| Some(Track {
                 part: t.media.into_iter().flat_map(|m| m.parts).map(|p| p.key).find(|k| !k.is_empty())?,
                 id: t.rating_key, album: t.parent_rating_key, title: t.title, artist: Some(t.original_title.unwrap_or(t.grandparent_title)),
-                disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at,
+                disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at, plays: t.view_count,
             })).collect() })
         }).filter(|p| !p.tracks.is_empty()).collect();
         p.sort_by_key(|p| (std::cmp::Reverse(p.played), p.title.to_lowercase()));
@@ -299,12 +317,84 @@ impl Engine {
 
     /// The path of a stored cover, getting it first if needed. The name changes when the cover does.
     fn cover(&self, thumb: &str, size: u32) -> Result<PathBuf> {
-        let name: String = thumb.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-        let p = self.dir.join("covers").join(format!("{name}-{size}.jpg"));
+        self.picture(thumb, (size, size), size.to_string(), true)
+    }
+
+    fn picture(&self, path: &str, size: (u32, u32), name: String, upscale: bool) -> Result<PathBuf> {
+        let p = self.dir.join("covers").join(format!("{}-{name}.jpg", path.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()));
         if !p.exists() {
-            write(&p, &self.client.picture(&self.server()?, thumb, size)?)?;
+            write(&p, &self.client.picture(&self.server()?, path, size, upscale)?)?;
         }
         Ok(p)
+    }
+
+    fn facts(&self, id: &str) -> Option<Facts> {
+        read::<Facts>(&self.dir.join("artists").join(format!("{id}.json"))).filter(|f| f.version == artist::VERSION)
+    }
+
+    /// Asks the server and TheAudioDB about an artist, and keeps the answer.
+    fn learn(&self, p: &Person) -> Result<Facts> {
+        if !p.id.bytes().all(|b| b.is_ascii_digit()) { return Err("bad artist".into()) }
+        let dir = self.dir.join("artists");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let plex = self.client.about(&self.server()?, &p.id)?;
+        let db = artist::brainz(&plex).map_or(Ok(Value::Null), |b| self.client.audio_db(b));
+        let mut whole = db.is_ok();
+        let db = db.unwrap_or_default();
+        let mut f = Facts::new(&plex, &db);
+        let mut get = |key: &str, name: String, make: fn(&[u8]) -> Result<Vec<u8>>| -> Option<String> {
+            let url = db[key].as_str().filter(|u| !u.is_empty())?;
+            match self.client.audio_db_picture(url) {
+                Ok(b) => make(&b).and_then(|b| write(&dir.join(&name), &b)).ok().map(|()| name),
+                Err(e) => { whole &= e == "status 404" || e == "bad picture"; None }
+            }
+        };
+        f.logo = get("strArtistLogo", format!("{}.png", p.id), artist::logo);
+        if p.art.is_none() { f.back = get("strArtistFanart", format!("{}.jpg", p.id), |b| Ok(b.to_vec())) }
+        if whole { f.at = now() } else if let Some(old) = self.facts(&p.id) {
+            // Not being able to reach it now doesn't lose what it said before.
+            f = Facts { logo: old.logo, back: old.back, from: old.from, kind: old.kind, ..f };
+        }
+        save(&dir.join(format!("{}.json", p.id)), &f)?;
+        Ok(f)
+    }
+
+    fn prepare_artists(&self) {
+        let Ok(_one) = self.learning.try_lock() else { return };
+        let all = self.library.read().unwrap().artists.clone();
+        let mut missed = 0;
+        for p in all.iter().filter(|p| self.facts(&p.id).is_none_or(|f| f.at + artist::KEEPS < now())) {
+            match self.learn(p) {
+                Ok(f) if f.at > 0 => missed = 0,
+                _ => missed += 1,
+            }
+            // Not now, then. It carries on the next time the library is read.
+            if missed > 4 { return }
+            // TheAudioDB allows 30 a minute.
+            thread::sleep(std::time::Duration::from_millis(2300));
+        }
+    }
+
+    fn artist(&self, name: &str, ask: bool) -> Result<Value> {
+        let person = self.library.read().unwrap().artists.iter().find(|p| p.name == name).cloned();
+        let f = person.as_ref().and_then(|p| if ask { self.learn(p).ok() } else { None }.or_else(|| self.facts(&p.id)));
+        let l = self.library.read().unwrap();
+        let mut top: Vec<&Track> = l.albums.iter().filter(|a| a.artist == name).filter_map(|a| l.tracks.get(&a.id)).flatten().filter(|t| t.plays > 0).collect();
+        top.sort_by_key(|t| std::cmp::Reverse((t.plays, t.played)));
+        // The same song can be on a single and a record.
+        let mut seen = HashSet::new();
+        top.retain(|t| seen.insert(t.title.to_lowercase()));
+        top.truncate(6);
+        // One or two songs aren't favourites yet.
+        if top.len() < 3 { top.clear() }
+        let known = f.is_some();
+        let f = f.unwrap_or_default();
+        let owned: HashSet<&str> = l.albums.iter().map(|a| a.artist.as_str()).collect();
+        let similar: Vec<Value> = f.similar.iter().filter(|s| *s != name && owned.contains(s.as_str())).take(8)
+            .map(|s| json!({ "name": s, "photo": l.artists.iter().find(|p| p.name == *s).and_then(|p| p.photo.as_ref()) })).collect();
+        let file = |n: Option<String>| n.map(|n| self.dir.join("artists").join(n)).filter(|p| p.exists());
+        Ok(json!({ "name": name, "bio": f.bio, "kind": f.kind, "from": f.from, "similar": similar, "top": top, "logo": file(f.logo), "back": file(f.back),
+            "photo": person.as_ref().and_then(|p| p.photo.as_ref()), "art": person.as_ref().and_then(|p| p.art.as_ref()), "known": known }))
     }
 
     fn colour(&self, thumb: &str) -> Result<()> {
@@ -401,6 +491,12 @@ impl Engine {
                 Ok(json!(similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), &album, &not, &near)))
             }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
+            Request::Artist { name, ask } => self.artist(&name, ask),
+            Request::PrepareArtists => { self.prepare_artists(); Ok(Value::Null) }
+            Request::Picture { path, width, height } => {
+                if !path.starts_with('/') { return Err("bad picture".into()) }
+                Ok(json!(self.picture(&path, (width, height), format!("{width}x{height}"), false)?))
+            }
             Request::Cover { album, size } => {
                 let thumb = self.library.read().unwrap().albums.iter().find(|a| a.id == album).and_then(|a| a.thumb.clone()).ok_or("no cover")?;
                 Ok(json!(self.cover(&thumb, size)?))

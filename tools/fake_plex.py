@@ -9,7 +9,7 @@ PL={}
 for p in R['pls']:PL.setdefault(p['pid'],(p['title'],[]))[1].append(p['t'])
 CO={}
 for c in R['cols']:CO.setdefault(c['cid'],(c['title'],[]))[1].append(c['a'])
-VW={}
+VW={};VN={(v['artist'],v['album'],v['title']):v['n'] for v in R['views']}
 for v in R['views']:VW[(v['artist'],v['album'],v['title'])]=v['at']
 BY={}
 for a in R['albums']:BY[a['id']]=a
@@ -23,11 +23,21 @@ for t in R['tracks']:
 TR={t['id']:t for t in R['tracks']}
 def heard(i,at):t=TR[i];SEEN[i]=at;LAST[t['a']]=max(LAST.get(t['a'],0),at)
 def track(t):
-    a=BY.get(t['a'],{});return dict(ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac")])])
+    a=BY.get(t['a'],{});return dict(ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t),'viewCount':VN.get((a.get('artist'),a.get('title'),t['title']),1)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac")])])
 def meta(t):
-    if t=='8':return [dict(ratingKey='ar'+n,title=n,titleSort=s) for n,s in AR.items()]
-    if t=='9':return [dict(ratingKey=str(a['id']),title=a['title'],parentTitle=a['artist'],parentRatingKey='ar'+a['artist'],year=a['year'] or 0,addedAt=a['added'],Genre=[dict(tag=g) for g in a.get('genres',[])],**({'lastViewedAt':LAST[a['id']]} if a['id'] in LAST else {}),**({'thumb':f"/library/metadata/{a['id']}/thumb/1"} if str(a['id']) in ART else {})) for a in R['albums']]
+    if t=='8':return [person(i) for i in ANAME]
+    if t=='9':return [dict(ratingKey=str(a['id']),title=a['title'],parentTitle=a['artist'],parentRatingKey=AID[a['artist']],year=a['year'] or 0,addedAt=a['added'],Genre=[dict(tag=g) for g in a.get('genres',[])],**({'lastViewedAt':LAST[a['id']]} if a['id'] in LAST else {}),**({'thumb':f"/library/metadata/{a['id']}/thumb/1"} if str(a['id']) in ART else {})) for a in R['albums']]
     return [track(t) for t in R['tracks']]
+# Real bios, photos and logos, when the artist page's mockup is here. It isn't in git.
+M=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../mockups/artist');AID={n:str(900000+i) for i,n in enumerate(AR)};ANAME={v:k for k,v in AID.items()}
+try:PEOPLE=json.loads(open(M+'/data.js').read()[9:])['a']
+except OSError:PEOPLE={}
+def picture(n,k):
+    p=PEOPLE.get(n);f=p and f"{M}/img/{p['id']}-{k}";return f if f and os.path.exists(f) else None
+def person(i):
+    n=ANAME[i];p=PEOPLE.get(n,{});g=lambda l:[dict(tag=x) for x in l];art=p.get('plexart') and picture(n,'b0.jpg')
+    return dict(ratingKey=i,title=n,titleSort=AR[n],summary=p.get('bio',''),Genre=g(p.get('genres',[])),Style=g(p.get('styles',[])),Similar=g(p.get('sim',[])),Guid=[dict(id=f'mbid://00000000-0000-0000-0000-000000{i}')],
+        **({'thumb':f'/library/metadata/{i}/thumb/1'} if picture(n,'p.jpg') else {}),**({'art':f'/library/metadata/{i}/art/1'} if art else {}))
 class H(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def log_message(s,*a):pass
@@ -43,11 +53,18 @@ class H(BaseHTTPRequestHandler):
     def go(s):
         u=urlparse(s.path);q=parse_qs(u.query);j=lambda d:s.out(json.dumps({'MediaContainer':d}).encode(),'application/json')
         loose=u.path.startswith('/library/parts/') or u.path.endswith('/start.mp3')
+        # A stand-in for TheAudioDB. It must never be sent the token.
+        if u.path.startswith('/audiodb/'):
+            if s.headers.get('X-Plex-Token') or 'X-Plex' in u.query or HOW.get('nodb'):return s.out(b'','text/plain',503)
+            i=q['i'][0][-6:] if 'i' in q else u.path.split('/')[2];n=ANAME[i];p=PEOPLE.get(n,{});at=f"http://{s.headers['Host']}/audiodb/{i}/"
+            if 'i' not in q:return s.out(open(picture(n,u.path.split('/')[3]),'rb').read(),'image/png')
+            return s.out(json.dumps({'artists':[dict(strGenre=p.get('kind'),strCountry=p.get('frm'),strArtistLogo=picture(n,'l.png') and at+'l.png',strArtistFanart=picture(n,'b0.jpg') and at+'b0.jpg')] if p else None}).encode(),'application/json')
         if u.path not in ('/identity','/plays','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
         # For the checks: what was reported as played, plays from another device, and a server that's too busy.
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/do':
-            if 'busy' in q:HOW['busy']=q['busy'][0]=='1'
+            for k in('busy','nodb'):
+                if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
         if u.path=='/:/timeline':
@@ -58,6 +75,7 @@ class H(BaseHTTPRequestHandler):
             PLAYS.append({'track':str(i),'at':int(q['updatedAt'][0]),'when':int(time.time()),'ok':ok});heard(i,int(q['updatedAt'][0]));return j({'playbackState':'complete'})
         if u.path=='/identity':return j({'machineIdentifier':'fake'})
         if u.path=='/security/token':return j({} if os.environ.get('NOKEY') else {'token':'transient-test'})
+        if m:=re.match(r'/library/metadata/(9\d{5})$',u.path):return j({'Metadata':[person(m[1])]}) if m[1] in ANAME else s.out(b'','text/plain',404)
         # Every tenth song is one Sonos can't play as it is.
         if m:=re.match(r'/library/metadata/(\d+)$',u.path):return j({'Metadata':[dict(track(TR[int(m[1])]),Media=[dict(audioCodec='flac',Part=[dict(Stream=[dict(streamType=2,samplingRate=96000 if int(m[1])%10==0 else 44100,channels=2)])])])]})
         if u.path.endswith('/start.mp3'):return s.out(b'x'*4096,'audio/mpeg')
@@ -74,7 +92,9 @@ class H(BaseHTTPRequestHandler):
             near=sorted(R['albums'],key=lambda b:(b is not a,b['artist']!=a['artist'],-len(g&set(b.get('genres',[]))),random.Random(b['id']*7+a['id']).random()))
             return j({'Metadata':[dict(ratingKey=str(b['id']),title=b['title']) for b in near[:int(q['limit'][0])]]})
         if u.path=='/photo/:/transcode':
-            i=q['url'][0].split('/')[3];return s.out(open(f"{S if int(q['width'][0])<=320 else L}/{i}.jpg",'rb').read(),'image/jpeg')
+            i,k=q['url'][0].split('/')[3:5]
+            if i in ANAME:return s.out(open(picture(ANAME[i],'b0.jpg' if k=='art' else 'p.jpg'),'rb').read(),'image/jpeg')
+            return s.out(open(f"{S if int(q['width'][0])<=320 else L}/{i}.jpg",'rb').read(),'image/jpeg')
         if u.path.startswith('/library/parts/'):
             b=open(SONG,'rb').read();m=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range',''))
             if not m:return s.out(b,'audio/flac',extra={'Accept-Ranges':'bytes'})

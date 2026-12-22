@@ -5,3 +5,5 @@ build/
 .DS_Store
 mockups/tabs/
 mockups/filters/data.js
+mockups/artist/img/
+mockups/artist/data.js

@@ -25,7 +25,7 @@ Recommended: direct.
 - Choosing a room moves the song there, at the same second. Choosing This Mac brings it back.
 - The queue, skipping, seeking and Room work the same. Each room has its own volume in the list.
 - Changes made in the Sonos app show up in tinytunes.
-- The speaker gets the queue too, so with tinytunes closed it plays to the end of it. A new similar record needs tinytunes open.
+- The speaker gets the queue too, so with tinytunes closed it plays to the end of it. A new similar album needs tinytunes open.
 
 ## The key to the server
 
