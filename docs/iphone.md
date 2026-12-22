@@ -41,7 +41,8 @@ The same player, made for on the go: your whole library, downloads for when ther
 - The controls are plain, large symbols with no circle behind them, like Apple Music and the Mac. Previous and Next come out of Play when the music starts, and bounce when pressed. The time bar thickens while you drag it, and the song moves when you let go. **Decided** 22 December 2026.
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
 - The cover glows in its own colours. Black parts give no light, and on a pale background the glow is weaker.
-- Swipe down to close, or tap the back button at the top left. It stays there when you scroll, with the small cover beside it. The cover goes back to its place in the grid. **Decided** 22 December 2026, in place of a down arrow at the top right.
+- Swipe down to close. There's no button: a small bar at the top shows it, and tapping that closes too, which is also what VoiceOver finds. The cover goes back to its place in the grid. **Decided** 22 December 2026, after a down arrow and a back button both looked out of place.
+- A short pull or a quick flick is enough, from anywhere but the time bar. Once the songs are scrolled, pull from the cover and names at the top. This drag is our own: Apple's springs back unless you pull a long way.
 
 **An artist's page.** The Mac's, laid out for a phone. Matt asked for it on 22 December 2026. Tap the artist's name in Room, or one of their covers on Home.
 

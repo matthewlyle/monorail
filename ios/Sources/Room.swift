@@ -27,16 +27,15 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private weak var page: (any Covers)?
     private var fromBar: Bool
     private let washes = UIView(), songs = UIView(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
-    private let shut = UIButton(type: .custom), disc = UIView(), arrow = UIImageView(image: UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)))
     private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton()
     /// The songs of this record that are arriving, to light up the ones that land.
     private var arriving: Set<String> = []
     private let veil = Fade([.clear, .black, .black, .clear], [0, 0.1, 0.8, 1])
     private var controls: UIHostingController<Controls>!
-    /// This drag began with the songs at their top.
-    private var atTop = false
-    private let swipe = UIPanGestureRecognizer(), queue = QueueView(), foot = Foot()
+    private let swipe = UIPanGestureRecognizer(), pull = UIPanGestureRecognizer(), queue = QueueView(), foot = Foot()
     private var front: Front?, coming: Front?, comingTo: Record?, way = 0
+    /// The space at the top when a drag began. It would shrink as the page moves down.
+    private var held: CGFloat?
     private var titleHeight: CGFloat = 34, travel: CGFloat = 1, laid = CGSize.zero, laidTop: CGFloat = 0
     /// There are more songs than fit.
     private var long = false
@@ -57,7 +56,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         o.alignmentRectProvider = { [weak self] _ in self.map { $0.place($0.now).cover } }
         o.interactiveDismissShouldBegin = { [weak self] c in
             guard let self, c.willBegin, !queue.open else { return false }
-            return swipe.state != .changed && (list.contentOffset.y <= 0 || c.location.y < 130) && !inTime(c.location)
+            // Dragging down is ours, further below.
+            return abs(c.velocity.dx) > abs(c.velocity.dy) && canPull(c.location)
         }
         preferredTransition = model.calm ? .crossDissolve : .zoom(options: o) { [weak self] _ in self?.source }
     }
@@ -94,21 +94,10 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         who.addSubview(whoLabel)
         who.addAction(UIAction { [weak self] _ in if let a = self?.state.record.artist { model.openArtist(a) } }, for: .touchUpInside)
         grab.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        grab.isAccessibilityElement = false
-        for v in [shut, keep] { v.showsLargeContentViewer = true; v.addInteraction(UILargeContentViewerInteraction()) }
-        shut.largeContentTitle = "Back"
-        // The circle is small, but what you can touch is bigger.
-        shut.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        shut.accessibilityLabel = "Back"
-        shut.configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.disc.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.86, y: 0.86) : .identity } }
-        disc.isUserInteractionEnabled = false
-        disc.bounds.size = CGSize(width: 36, height: 36)
-        disc.layer.cornerRadius = 18
-        arrow.contentMode = .center
-        arrow.frame = disc.bounds.offsetBy(dx: -1, dy: 0)
-        disc.addSubview(arrow)
-        shut.addSubview(disc)
-        let pill = UIView(frame: CGRect(x: 32, y: 20, width: 36, height: 5))
+        grab.accessibilityLabel = "Close"
+        keep.showsLargeContentViewer = true
+        keep.addInteraction(UILargeContentViewerInteraction())
+        let pill = UIView(frame: CGRect(x: 82, y: 20, width: 36, height: 5))
         pill.layer.cornerRadius = 2.5
         pill.isUserInteractionEnabled = false
         pill.tag = 1
@@ -133,8 +122,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
             front?.art.cover.shine()
             spring(0.14) { self.box.transform = self.box.transform.scaledBy(x: 1.03, y: 1.03) } done: { spring(0.5, 0.3) { self.lay() } }
         }
-        for v in [washes, box, songs, name, who, keep, grab, shut, queue, foot] { view.addSubview(v) }
-        view.accessibilityElements = [shut, name, who, keep, songs, queue, foot]
+        for v in [washes, box, songs, name, who, keep, grab, queue, foot] { view.addSubview(v) }
+        view.accessibilityElements = [grab, name, who, keep, songs, queue, foot]
         addChild(controls)
         foot.addSubview(controls.view)
         controls.didMove(toParent: self)
@@ -143,6 +132,9 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         swipe.addTarget(self, action: #selector(swiped))
         swipe.delegate = self
         view.addGestureRecognizer(swipe)
+        pull.addTarget(self, action: #selector(pulled))
+        pull.delegate = self
+        view.addGestureRecognizer(pull)
         queue.spot = { [weak self] in
             guard let self, state.here, let s = front?.art else { return nil }
             return s.convert(s.bounds, to: view)
@@ -186,7 +178,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private var wide: CGFloat { view.bounds.width - 40 }
     /// How far the cover has shrunk.
     private var now: CGFloat { min(1, max(0, list.contentOffset.y / travel)) }
-    private var top: CGFloat { max(view.safeAreaInsets.top, 20) + 10 }
+    private var top: CGFloat { max(held ?? view.safeAreaInsets.top, 20) + 10 }
     private var head: CGFloat { top + big + 16 + titleHeight + 12 + line }
     /// The artist's line.
     private var line: CGFloat { Type.tall(24, 18) }
@@ -200,9 +192,9 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
         let u = cl(t / 0.7), side = lerp(big, 60, u), k = lerp(1, 0.62, u), w = lerp(1, 0.83, u)
         // The words stay under the cover while it shrinks, then step round its corner.
-        let x = lerp(20, 142, ease(cl((t - 0.66) / 0.2))), h = smallWords
+        let x = lerp(20, 94, ease(cl((t - 0.66) / 0.2))), h = smallWords
         let y = lerp(top + side + 16 - 6 * u, top + (Type.isLarge ? max(0, (60 - h) / 2) : (60 - h) / 2), ease(cl((t - 0.8) / 0.2)))
-        return (CGRect(x: lerp((view.bounds.width - big) / 2, 68, u), y: top, width: side, height: side), CGPoint(x: x, y: y), k, CGPoint(x: x, y: y + titleHeight * k + 3 * (1 - u)), w)
+        return (CGRect(x: lerp((view.bounds.width - big) / 2, 20, u), y: top, width: side, height: side), CGPoint(x: x, y: y), k, CGPoint(x: x, y: y + titleHeight * k + 3 * (1 - u)), w)
     }
 
     override func viewDidLayoutSubviews() {
@@ -219,7 +211,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         box.bounds = CGRect(x: 0, y: 0, width: big, height: big)
         for v in box.subviews { v.bounds = box.bounds; v.center = CGPoint(x: big / 2, y: big / 2) }
         for v in washes.subviews { v.frame = washes.bounds }
-        grab.frame = CGRect(x: s.width / 2 - 50, y: top - 38, width: 100, height: 36)
+        grab.frame = CGRect(x: s.width / 2 - 100, y: top - 38, width: 200, height: 38)
         queue.frame = view.bounds
         foot.frame = CGRect(x: 0, y: s.height - Controls.high, width: s.width, height: Controls.high)
         controls.view.frame = foot.bounds
@@ -250,9 +242,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         box.layer.position = p.cover.origin
         box.transform = CGAffineTransform(scaleX: k, y: k)
         for v in box.subviews { (v as? Slab)?.corner = coverCorner / k }
-        // Beside the cover's top edge, then level with the middle of the small one.
-        shut.frame = CGRect(x: 0, y: top - 12 + 12 * now, width: 64, height: 60)
-        disc.center = CGPoint(x: 38, y: 30)
         name.layer.position = p.name
         name.transform = CGAffineTransform(scaleX: p.nameScale, y: p.nameScale)
         // The download button is on the artist's line, then a circle in the corner.
@@ -275,13 +264,44 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     func scrollViewDidScroll(_ s: UIScrollView) { lay() }
 
-    func scrollViewWillBeginDragging(_ s: UIScrollView) { atTop = s.contentOffset.y <= 0 && !inTime(s.panGestureRecognizer.location(in: view)) }
-
     /// It stops with the cover big or small, never in between.
     func scrollViewWillEndDragging(_ s: UIScrollView, withVelocity v: CGPoint, targetContentOffset t: UnsafeMutablePointer<CGPoint>) {
-        // Apple's drag to close misses a quick flick, and the songs take it instead. Letting go closes Room then.
-        if atTop, s.contentOffset.y < 0, !queue.open, !isBeingDismissed, transitionCoordinator == nil, v.y < -0.4 || v.y <= 0 && s.panGestureRecognizer.translation(in: view).y > 110 { return dismiss(animated: true) }
         if t.pointee.y > 0, t.pointee.y < travel { t.pointee.y = v.y == 0 ? (t.pointee.y > travel / 2 ? travel : 0) : v.y > 0 ? travel : 0 }
+    }
+
+    /// Dragging down from here closes Room: anywhere while the cover is large, and from the cover and words once it's small.
+    private func canPull(_ p: CGPoint) -> Bool {
+        let c = place(now)
+        return !queue.open && swipe.state != .changed && !inTime(p) && (list.contentOffset.y <= 4 || p.y < max(c.cover.maxY, c.who.y + line) + 10)
+    }
+
+    /// Apple's drag springs back unless you go far, misses a quick flick, and can't be told otherwise. This one closes on a short pull or a flick.
+    @objc private func pulled() {
+        let t = pull.translation(in: view.superview), v = pull.velocity(in: view.superview).y
+        switch pull.state {
+        case .began, .changed:
+            if held == nil {
+                held = view.safeAreaInsets.top
+                list.panGestureRecognizer.isEnabled = false
+                // A mask, because closing resets the page's own corners.
+                let m = UIView(frame: view.bounds)
+                m.backgroundColor = .black
+                m.layer.cornerRadius = 55
+                m.layer.cornerCurve = .continuous
+                view.mask = m
+            }
+            if model.calm { return }
+            let y = max(0, t.y), k = 1 - 0.16 * min(1, y / 400)
+            view.transform = CGAffineTransform(translationX: t.x * 0.35, y: y * 0.7).scaledBy(x: k, y: k)
+        default:
+            list.panGestureRecognizer.isEnabled = true
+            if pull.state == .ended, v > 300 || (t.y > 60 && v > -60) { return dismiss(animated: true) }
+            spring(0.4, 0.1) { self.view.transform = .identity } done: { [self] in
+                guard pull.state != .began, pull.state != .changed else { return }
+                held = nil
+                view.mask = nil
+            }
+        }
     }
 
     /// The time bar has its own dragging.
@@ -302,8 +322,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         keep.show(r, c)
         list.reloadData()
         grab.viewWithTag(1)?.backgroundColor = ink.withAlphaComponent(0.35)
-        disc.backgroundColor = ink.withAlphaComponent(0.16)
-        arrow.tintColor = ink
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -361,7 +379,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         if on { if small { view.bringSubviewToFront(queue) } else { view.insertSubview(queue, belowSubview: foot) } }
         foot.accessibilityElementsHidden = on && small
         list.isScrollEnabled = long && !on
-        for v in [songs, name, who, keep, shut] { v.accessibilityElementsHidden = on }
+        for v in [songs, name, who, keep, grab] { v.accessibilityElementsHidden = on }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
@@ -481,12 +499,18 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     }
 
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if g === pull {
+            let v = pull.velocity(in: view), p = pull.location(in: view), t = pull.translation(in: view)
+            return v.y > abs(v.x) && canPull(CGPoint(x: p.x - t.x, y: p.y - t.y))
+        }
         guard g === swipe else { return true }
         guard !queue.open else { return false }
         let v = swipe.velocity(in: view), p = swipe.location(in: view)
         // The very edge is for going back.
         return abs(v.x) > abs(v.y) * 1.2 && p.x > 24 && box.frame.insetBy(dx: -20, dy: -10).contains(p)
     }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { g === pull && o !== swipe }
 
     @objc private func swiped() {
         let x = swipe.translation(in: view).x, d = x < 0 ? 1 : -1
