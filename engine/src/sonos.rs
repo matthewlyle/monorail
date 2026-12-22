@@ -208,6 +208,12 @@ impl Speakers {
         Speakers { agent, rooms: Default::default(), owner: client.chars().filter(char::is_ascii_alphanumeric).take(12).collect(), asked: Default::default(), plays: Default::default(), modes: Mutex::new(crate::read(&file).unwrap_or_default()), file, editing: Default::default(), key: Default::default(), count: AtomicU64::new(start), along: Default::default(), changes: Default::default() }
     }
 
+    /// Another server's songs have the same numbers, and its own key.
+    pub fn forget(&self) {
+        self.plays.lock().unwrap().clear();
+        *self.key.lock().unwrap() = None;
+    }
+
     /// The song this is the address of, when it was sent from here.
     fn mine(&self, link: &str) -> Option<Mark> { Mark::read(link).filter(|m| m.owner == self.owner) }
 

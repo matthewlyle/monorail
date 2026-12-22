@@ -33,6 +33,17 @@ nonisolated struct Server: Codable, Sendable {
     var sendable: [String: any Sendable] { ["id": id, "name": name, "url": url, "token": token, "section": section, "others": others ?? []] }
 }
 
+/// Every music library the account can reach.
+nonisolated struct Listing: Decodable, Equatable, Sendable {
+    struct Library: Decodable, Equatable, Sendable { let section: String, title: String, albums: Int }
+    /// `reached` is false for a server that's switched off. Its libraries are the ones it had last time.
+    struct Server: Decodable, Equatable, Sendable, Identifiable { let id: String, name: String, owned: Bool, reached: Bool, libraries: [Library] }
+    var who = "", servers: [Server] = []
+}
+
+/// One library on one server.
+nonisolated struct Shelfmark: Equatable, Sendable { let server: String, section: String }
+
 nonisolated struct EngineError: Error { let code: String }
 
 /// The Rust engine. Its calls block, so each one runs on a background queue.

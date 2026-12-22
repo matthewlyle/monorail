@@ -4,6 +4,7 @@ mod artist;
 pub mod colour;
 mod genre;
 pub mod home;
+mod libraries;
 pub mod plex;
 mod search;
 mod similar;
@@ -12,10 +13,11 @@ mod sonos;
 use artist::{Facts, Person};
 use colour::Palette;
 use home::Heard;
+pub use libraries::App;
 use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
 
 /// The size a grid cover is stored at. Colours are always worked out from this copy.
 const SMALL: u32 = 320;
@@ -95,7 +97,7 @@ struct Palettes {
 pub struct Engine {
     dir: PathBuf,
     client: Client,
-    speakers: sonos::Speakers,
+    speakers: Arc<sonos::Speakers>,
     server: RwLock<Option<Server>>,
     library: RwLock<Library>,
     index: RwLock<search::Index>,
@@ -106,6 +108,8 @@ pub struct Engine {
     reporting: Mutex<()>,
     /// Held while artists are being looked up, so it only happens once at a time.
     learning: Mutex<()>,
+    /// Set when the library has just been fetched, so opening it doesn't fetch it again.
+    fresh: AtomicBool,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +122,15 @@ enum Request {
     UseServer { server: Server },
     /// Moves to the best address from here. The reply is the server, to keep.
     Locate { account: String },
+    /// Every music library the account can reach. Without `ask` it's what was there last time.
+    Libraries { account: String, ask: bool },
+    /// Gets another library ready while this one stays in use. The reply is its server, to keep once it's open.
+    PrepareLibrary { account: String, server: String, section: String },
+    /// Another library was chosen, or this one after all.
+    StopPreparing,
+    OpenLibrary { server: String, section: String },
+    /// Removes everything that was saved.
+    Forget,
     Library,
     /// The songs of one record, or of several one after another.
     Tracks { albums: Vec<String> },
@@ -210,7 +223,7 @@ fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Alb
 }
 
 impl Engine {
-    pub fn open(dir: &Path, client_id: &str) -> Self {
+    fn new(dir: &Path, client: Client, speakers: Arc<sonos::Speakers>) -> Self {
         let _ = fs::create_dir_all(dir.join("covers"));
         let palettes = read::<Palettes>(&dir.join("palettes.json")).filter(|p| p.version == colour::VERSION)
             .unwrap_or(Palettes { version: colour::VERSION, all: HashMap::new() });
@@ -218,8 +231,8 @@ impl Engine {
         Engine {
             dir: dir.into(),
             index: RwLock::new(search::Index::new(&library)),
-            client: Client::new(client_id.into()),
-            speakers: sonos::Speakers::new(client_id, dir),
+            client,
+            speakers,
             server: RwLock::new(None),
             library: RwLock::new(library),
             palettes: RwLock::new(palettes),
@@ -227,6 +240,7 @@ impl Engine {
             plays: Mutex::new(read(&dir.join("plays.json")).unwrap_or_default()),
             reporting: Mutex::new(()),
             learning: Mutex::new(()),
+            fresh: AtomicBool::new(false),
         }
     }
 
@@ -253,19 +267,24 @@ impl Engine {
     }
 
     fn sync(&self) -> Result<()> {
+        // It was fetched a moment ago, to be opened.
+        if self.fresh.swap(false, Ordering::Relaxed) { return Ok(()) }
         // First, so the library that comes back already knows about them.
         self.report();
         let s = self.server()?;
+        let wanted = || self.server().is_ok();
         let (artists, albums, tracks) = thread::scope(|sc| {
-            let a = sc.spawn(|| self.client.all(&s, 8, "titleSort"));
-            let t = sc.spawn(|| self.client.all(&s, 10, "id"));
-            (a.join().unwrap(), self.client.all(&s, 9, "titleSort"), t.join().unwrap())
+            let a = sc.spawn(|| self.client.all(&s, 8, "titleSort", wanted));
+            let t = sc.spawn(|| self.client.all(&s, 10, "id", wanted));
+            (a.join().unwrap(), self.client.all(&s, 9, "titleSort", wanted), t.join().unwrap())
         });
         let artists = artists?;
         let people = artists.iter().map(|a| Person { id: a.rating_key.clone(), name: a.title.clone(), photo: a.thumb.clone(), art: a.art.clone() }).collect();
         let (albums, tracks) = arrange(artists, albums?, tracks?);
         let (playlists, collections) = self.lists(&s, &albums)?;
         let l = Library { server: s.id, albums, tracks, playlists, collections, artists: people };
+        // Signed out, or moved to another library, in the meantime.
+        self.server()?;
         save(&self.dir.join("library.json"), &l)?;
         let index = search::Index::new(&l);
         *self.library.write().unwrap() = l;
@@ -302,12 +321,12 @@ impl Engine {
 
     /// Does six at a time and keeps the order.
     fn together<T: Sync, R: Send>(&self, all: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-        let next = std::sync::atomic::AtomicUsize::new(0);
+        let next = AtomicUsize::new(0);
         let mut done: Vec<(usize, R)> = thread::scope(|sc| {
             let l: Vec<_> = (0..6).map(|_| sc.spawn(|| {
                 let mut mine = Vec::new();
                 loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(x) = all.get(i) else { return mine };
                     mine.push((i, f(x)));
                 }
@@ -425,15 +444,10 @@ impl Engine {
         match r {
             Request::Pin => v(serde_json::to_value(self.client.pin()?)),
             Request::PinToken { id, code } => Ok(json!(self.client.pin_token(id, &code)?)),
-            Request::FindServer { account } => {
-                let s = self.client.find_server(&account)?;
-                *self.server.write().unwrap() = Some(s.clone());
-                v(serde_json::to_value(s))
-            }
-            Request::UseServer { server } => { *self.server.write().unwrap() = Some(server); Ok(Value::Null) }
             Request::Locate { account } => {
                 let s = self.client.locate(&account, &self.server()?)?;
-                *self.server.write().unwrap() = Some(s.clone());
+                // Another library may be open by now, and this one has stopped.
+                if let Some(old) = &mut *self.server.write().unwrap() { *old = s.clone() }
                 v(serde_json::to_value(s))
             }
             Request::Rooms => v(serde_json::to_value(self.speakers.find())),
@@ -517,29 +531,23 @@ impl Engine {
                 if !part.starts_with('/') { return Err("bad part".into()) }
                 Ok(json!({ "url": format!("{}{part}", s.url), "token": s.token }))
             }
+            _ => Err("not here".into()),
         }
-    }
-
-    pub fn call(&self, request: &str) -> String {
-        match serde_json::from_str(request).map_err(|e| e.to_string()).and_then(|r| self.handle(r)) {
-            Ok(v) => json!({ "ok": v }),
-            Err(e) => json!({ "error": e }),
-        }.to_string()
     }
 }
 
 /// # Safety
 /// Both arguments are valid C strings.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tt_open(dir: *const c_char, client_id: *const c_char) -> *const Engine {
+pub unsafe extern "C" fn tt_open(dir: *const c_char, client_id: *const c_char) -> *const App {
     let s = |p| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
-    Arc::into_raw(Arc::new(Engine::open(Path::new(&s(dir)), &s(client_id))))
+    Arc::into_raw(Arc::new(App::open(Path::new(&s(dir)), &s(client_id))))
 }
 
 /// # Safety
 /// `engine` came from `tt_open`, and `request` is a valid C string. Give the reply to `tt_free`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tt_call(engine: *const Engine, request: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn tt_call(engine: *const App, request: *const c_char) -> *mut c_char {
     let (e, r) = unsafe { (&*engine, CStr::from_ptr(request).to_string_lossy()) };
     let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| e.call(&r))).unwrap_or_else(|_| r#"{"error":"crash"}"#.into());
     CString::new(reply).unwrap_or_default().into_raw()

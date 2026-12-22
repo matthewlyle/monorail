@@ -4,7 +4,7 @@ import SwiftUI
 /// Checks run behind everything else, so they don't interrupt whoever is using the Mac.
 private let quiet = ProcessInfo.processInfo.environment["TINYTUNES_QUIET"] != nil
 
-final class Delegate: NSObject, NSApplicationDelegate {
+final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let model = Model()
     private var window: NSWindow!
 
@@ -26,14 +26,18 @@ final class Delegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
         }
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model] e in model.key(e) ? nil : e }
-        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [model] e in !model.searching && stage.queue.takes(e) ? nil : e }
-        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model] e in model.scrolled(e); return e }
+        // Settings has its own keys and clicks.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model, window] e in e.window === window && model.key(e) ? nil : e }
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [model, window] e in e.window === window && !model.searching && model.view?.queue.takes(e) == true ? nil : e }
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model, window] e in if e.window === window { model.scrolled(e) }; return e }
         if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil { Bench.run(model, window) }
     }
 
     func applicationWillTerminate(_ n: Notification) { model.player.quit() }
     func applicationDidBecomeActive(_ n: Notification) { model.returned() }
+
+    @objc func showSettings(_ s: Any?) { SettingsWindow.show(model, quiet: quiet) }
+    func validateMenuItem(_ i: NSMenuItem) -> Bool { i.action != #selector(showSettings(_:)) || model.stage == .ready }
 
     @objc func tab(_ i: NSMenuItem) { Tab(rawValue: i.tag).map(model.go(to:)) }
     @objc func larger() { model.zoom(1) }
@@ -53,7 +57,7 @@ func menu() -> NSMenu {
         top.submenu = m
         bar.addItem(top)
     }
-    add("tinytunes", [("About tinytunes", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
+    add("tinytunes", [("About tinytunes", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
     add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), String($0.rawValue + 1)) } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
     add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
     return bar

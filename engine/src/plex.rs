@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use crate::sonos::once;
-use std::{sync::mpsc, thread, time::{Duration, Instant}};
+use std::{collections::HashSet, sync::{atomic::{AtomicUsize, Ordering}, mpsc}, thread, time::{Duration, Instant}};
 use ureq::Agent;
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -46,13 +46,28 @@ struct PinReply {
     token: Option<String>,
 }
 
-#[derive(Deserialize)]
+/// The server checks run against, instead of plex.tv and everything else.
+const PAGE: usize = 4000;
+
+fn test() -> Option<String> { std::env::var("TINYTUNES_TEST_SERVER").ok() }
+
+fn plex_tv() -> String { test().map_or(PLEX_TV.into(), |b| b + "/plextv") }
+
+/// A music library on a server.
+#[derive(Debug)]
+pub struct Music {
+    pub section: String,
+    pub title: String,
+    pub albums: u64,
+}
+
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Resource {
-    name: String,
-    client_identifier: String,
+pub(crate) struct Resource {
+    pub name: String,
+    pub client_identifier: String,
     provides: String,
-    owned: bool,
+    pub owned: bool,
     access_token: Option<String>,
     #[serde(default)]
     connections: Vec<Connection>,
@@ -206,27 +221,44 @@ impl Client {
         Ok(r.token.filter(|t| !t.is_empty()))
     }
 
+    /// The account's name on plex.tv, to show who is signed in.
+    pub fn who(&self, account: &str) -> Option<String> {
+        let v: Value = self.get(&format!("{}/api/v2/user", plex_tv()), Some(account)).ok()?;
+        ["email", "username", "title"].iter().find_map(|k| v[k].as_str().filter(|s| !s.is_empty())).map(Into::into)
+    }
+
+    /// Every server the account can use.
+    pub(crate) fn servers(&self, account: &str) -> Result<Vec<Resource>> {
+        let all: Vec<Resource> = self.get(&format!("{}/api/v2/resources?includeHttps=1&includeRelay=1", plex_tv()), Some(account))?;
+        Ok(all.into_iter().filter(|r| r.provides.split(',').any(|p| p == "server")).collect())
+    }
+
+    /// A server at the quickest address that answers. Its section isn't chosen yet.
+    pub(crate) fn reach(&self, r: &Resource) -> Option<Server> {
+        let token = r.access_token.clone()?;
+        let url = self.quickest(&tiers(&r.connections), &token, &r.client_identifier)?;
+        Some(Server { id: r.client_identifier.clone(), name: r.name.clone(), url, token, section: String::new(), others: vec![] })
+    }
+
     /// The account's own server with music on it, at the quickest address that answers.
     pub fn find_server(&self, account: &str) -> Result<Server> {
-        let all: Vec<Resource> = self.get(&format!("{PLEX_TV}/api/v2/resources?includeHttps=1&includeRelay=1"), Some(account))?;
-        let servers: Vec<_> = all.into_iter().filter(|r| r.provides.split(',').any(|p| p == "server")).collect();
+        let servers = self.servers(account)?;
         let mut best: Option<(bool, u64, Server)> = None;
         let mut error = "no-server";
         // All at once, so a server that's switched off doesn't hold up the rest.
         let found: Vec<_> = thread::scope(|sc| {
-            let l: Vec<_> = servers.iter().map(|r| sc.spawn(|| self.quickest(&tiers(&r.connections), r.access_token.as_deref()?, &r.client_identifier))).collect();
+            let l: Vec<_> = servers.iter().map(|r| sc.spawn(|| self.reach(r))).collect();
             l.into_iter().map(|h| h.join().ok().flatten()).collect()
         });
-        for (r, url) in servers.iter().zip(found) {
-            let Some(token) = r.access_token.clone() else { continue };
-            let Some(url) = url else {
-                error = "unreachable";
+        for (r, s) in servers.iter().zip(found) {
+            let Some(s) = s else {
+                if r.access_token.is_some() { error = "unreachable" }
                 continue;
             };
-            for (section, albums) in self.music(&url, &token).unwrap_or_default() {
+            for m in self.music(&s.url, &s.token).unwrap_or_default() {
                 // Another server on the account can have a few records on it. The main library is the largest.
-                if best.as_ref().is_none_or(|b| (r.owned, albums) > (b.0, b.1)) {
-                    best = Some((r.owned, albums, Server { id: r.client_identifier.clone(), name: r.name.clone(), url: url.clone(), token: token.clone(), section, others: vec![] }));
+                if best.as_ref().is_none_or(|b| (r.owned, m.albums) > (b.0, b.1)) {
+                    best = Some((r.owned, m.albums, Server { section: m.section, ..s.clone() }));
                 }
             }
         }
@@ -237,7 +269,7 @@ impl Client {
     /// One that's further away waits a moment, in case a home one is about to answer.
     fn quickest(&self, all: &[(u8, String)], token: &str, server: &str) -> Option<String> {
         let (tx, rx) = mpsc::channel();
-        for (tier, uri) in all.iter().filter(|(_, u)| u.starts_with("https://")).cloned() {
+        for (tier, uri) in all.iter().filter(|(_, u)| u.starts_with("https://") || test().is_some_and(|_| u.starts_with("http://127.0.0.1:"))).cloned() {
             let (tx, me, token, server) = (tx.clone(), self.clone(), token.to_owned(), server.to_owned());
             thread::spawn(move || {
                 let ok = me.get::<Value>(&format!("{uri}/identity"), None)
@@ -263,7 +295,7 @@ impl Client {
     /// Plex doesn't always list every address that works, so ones that worked before are tried too.
     pub fn locate(&self, account: &str, s: &Server) -> Result<Server> {
         let known = once(std::iter::once(s.url.clone()).chain(s.others.clone()));
-        let listed = self.get::<Vec<Resource>>(&format!("{PLEX_TV}/api/v2/resources?includeHttps=1&includeRelay=1"), Some(account)).ok()
+        let listed = self.servers(account).ok()
             .and_then(|l| l.into_iter().find(|r| r.client_identifier == s.id));
         let token = listed.as_ref().and_then(|r| r.access_token.clone()).unwrap_or_else(|| s.token.clone());
         let mut all = listed.map(|r| tiers(&r.connections)).unwrap_or_default();
@@ -294,20 +326,54 @@ impl Client {
         format!("/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F{track}&mediaIndex=0&partIndex=0&protocol=http&directPlay=0&directStream=0&musicBitrate=320&maxAudioBitrate=320&offset={}&session={session}&X-Plex-Client-Identifier={}&X-Plex-Product=tinytunes&X-Plex-Platform=Chrome&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DmusicProfile%26context%3Dstreaming%26protocol%3Dhttp%26container%3Dmp3%26audioCodec%3Dmp3%29&", at.floor() as u64, self.id)
     }
 
-    /// Every music library on a server, and how many albums it has.
-    pub fn music(&self, url: &str, token: &str) -> Result<Vec<(String, u64)>> {
+    /// Every music library on a server.
+    pub fn music(&self, url: &str, token: &str) -> Result<Vec<Music>> {
         let v: Value = self.get(&format!("{url}/library/sections"), Some(token))?;
-        v["MediaContainer"]["Directory"].as_array().into_iter().flatten()
-            .filter(|d| d["type"] == "artist").filter_map(|d| d["key"].as_str())
-            .map(|k| {
+        v["MediaContainer"]["Directory"].as_array().into_iter().flatten().filter(|d| d["type"] == "artist")
+            .filter_map(|d| Some((d["key"].as_str()?, d["title"].as_str().unwrap_or("Music"))))
+            .map(|(k, title)| {
                 let r: Reply<Value> = self.get(&format!("{url}/library/sections/{k}/all?type=9&X-Plex-Container-Start=0&X-Plex-Container-Size=0"), Some(token))?;
-                Ok((k.to_owned(), r.container.total))
+                Ok(Music { section: k.into(), title: title.into(), albums: r.container.total })
             }).collect()
     }
 
     /// `kind` is Plex's number for a type: 8 artist, 9 album, 10 track.
-    pub fn all(&self, s: &Server, kind: u8, sort: &str) -> Result<Vec<Item>> {
-        self.items(s, &format!("/library/sections/{}/all?type={kind}&sort={sort}", s.section))
+    /// Fetched in pages, since a server can take minutes over a large library in one go.
+    /// It stops early once `wanted` says no.
+    pub fn all(&self, s: &Server, kind: u8, sort: &str, wanted: impl Fn() -> bool + Sync) -> Result<Vec<Item>> {
+        let path = format!("/library/sections/{}/all?type={kind}&sort={sort}", s.section);
+        let page = |start: usize| -> Result<Container<Value>> {
+            if !wanted() { return Err("stopped".into()) }
+            let r: Reply<Value> = self.get(&format!("{}{path}&X-Plex-Container-Start={start}&X-Plex-Container-Size={PAGE}", s.url), Some(&s.token))?;
+            Ok(r.container)
+        };
+        let first = page(0)?;
+        let total = first.total as usize;
+        let mut all = first.metadata;
+        let next = AtomicUsize::new(1);
+        // Three at a time, to go easy on someone's server.
+        let rest: Vec<Result<Vec<(usize, Vec<Value>)>>> = thread::scope(|sc| {
+            let l: Vec<_> = (0..3).map(|_| sc.spawn(|| {
+                let mut mine = Vec::new();
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i * PAGE >= total { return Ok(mine) }
+                    match page(i * PAGE).or_else(|_| page(i * PAGE)) {
+                        Ok(p) => mine.push((i, p.metadata)),
+                        Err(e) => { next.store(total, Ordering::Relaxed); return Err(e) }
+                    }
+                }
+            })).collect();
+            l.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let mut rest: Vec<_> = rest.into_iter().collect::<Result<Vec<_>>>()?.into_iter().flatten().collect();
+        rest.sort_by_key(|p| p.0);
+        all.extend(rest.into_iter().flat_map(|p| p.1));
+        let mut seen = HashSet::new();
+        all.retain(|v| v["ratingKey"].as_str().is_none_or(|k| seen.insert(k.to_string())));
+        // Something moved between two pages. All at once can't miss any.
+        if all.len() < total { return self.items(s, &path) }
+        Ok(all.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
     }
 
     /// An item Plex sends in a shape we don't expect is left out, so it can't cost the whole library.
@@ -330,13 +396,13 @@ impl Client {
     /// What TheAudioDB has on an artist, or nothing. It's asked by MusicBrainz ID, and told nothing else.
     pub fn audio_db(&self, brainz: &str) -> Result<Value> {
         // Checks have their own.
-        let base = std::env::var("TINYTUNES_TEST_SERVER").map_or(AUDIO_DB.into(), |b| b + "/audiodb");
+        let base = test().map_or(AUDIO_DB.into(), |b| b + "/audiodb");
         let mut v: Value = self.outside(&format!("{base}/artist-mb.php?i={brainz}"))?.body_mut().with_config().limit(4 << 20).read_json().map_err(fail)?;
         Ok(v["artists"][0].take())
     }
 
     pub fn audio_db_picture(&self, url: &str) -> Result<Vec<u8>> {
-        let test = std::env::var("TINYTUNES_TEST_SERVER").is_ok_and(|b| url.starts_with(&(b + "/audiodb/")));
+        let test = test().is_some_and(|b| url.starts_with(&(b + "/audiodb/")));
         if !test && !AUDIO_DB_PICTURES.iter().any(|h| url.starts_with(h)) { return Err("bad picture".into()) }
         self.outside(url)?.body_mut().with_config().limit(12 << 20).read_to_vec().map_err(fail)
     }

@@ -71,6 +71,47 @@ final class Bench: NSObject {
             @MainActor func names() -> [String] { m.queue.map(\.track.title) }
             @MainActor func right(_ p: CGPoint) -> [String] { v.queue.menu(for: NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: p.x, y: v.bounds.height - p.y), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)?.items.map(\.title) ?? [] }
             @MainActor func found() async { for _ in 0..<40 where m.after.isEmpty { await wait(50) } }
+            @_optimize(none) @MainActor func part26() async {
+                func ask(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/do?" + q)!) }
+                func about() -> String { let a = m.lists.library.albums; return "\(a.count) albums, first \(a.first?.title ?? "none")" }
+                let home = Shelfmark(server: "fake", section: "5"), cabin = Shelfmark(server: "cabin", section: "5"), live = Shelfmark(server: "fake", section: "3")
+                await until(5) { !m.isEmptyLibrary }
+                // An album whose number means another album on the second server.
+                var r = URLRequest(url: URL(string: ProcessInfo.processInfo.environment["OTHER"]! + "/library/sections/5/all?type=9")!); r.setValue("test", forHTTPHeaderField: "X-Plex-Token")
+                let twinID = ((try? JSONSerialization.jsonObject(with: await URLSession.shared.data(for: r).0)) as? [String: [String: Any]])?["MediaContainer"]?["Metadata"].flatMap { ($0 as? [[String: Any]])?.first?["ratingKey"] as? String } ?? ""
+                let first = m.lists.library, one = first.albums.first { $0.id == twinID }!
+                await key(43, ",", .command); SettingsWindow.show(m, quiet: true); let sw = SettingsWindow.open!
+                await still("before"); picture(sw, "\(mark)/finding.png")
+                check("it lists both servers", await until(8) { m.listed && m.listing.servers.map(\.name) == ["Home server", "Cabin"] })
+                check("with their libraries (\(m.listing.servers.map { $0.libraries.map(\.title) }))", m.listing.servers.map { $0.libraries.map(\.title) } == [["Live recordings", "Music"], ["Music"]])
+                check("and who's signed in", m.listing.who == "sam@example.com"); check("the one in use is marked", m.shelfmark == home)
+                await wait(500); picture(sw, "\(mark)/settings.png")
+                // Everything open that could be left behind.
+                m.go(to: .albums); await wait(400); open(3); await wait(700); m.play(); await wait(1500); m.showQueue(true); await wait(600)
+                let small = await m.art.load(one, ArtStore.small), was = small?.dataProvider?.data, colours = m.colours(one)
+                check("music plays, with a queue", m.player.playing && !m.queue.isEmpty && m.isOpen)
+                m.change(to: cabin); check("the old library stays while it's fetched", m.heading == cabin && m.lists.library == first && m.player.playing); await wait(60); picture(sw, "\(mark)/changing.png")
+                check("then the other one opens", await until(15) { m.shelfmark == cabin && m.lists.library.albums.count == 212 }); print("  \(about())")
+                check("the music stopped and the queue is empty", m.player.song == nil && !m.player.playing && m.line.isEmpty && !m.isOpen && !m.queueOpen && m.shown == nil && m.tab == .home)
+                await until(12) { !m.isUpdating }
+                await wait(600); await still("cabin-home"); m.go(to: .albums); await wait(900); await still("cabin-albums")
+                let twin = m.lists.byID[one.id]!, new = await m.art.load(twin, ArtStore.small)
+                check("album \(one.id) is another one here (\(one.title) / \(twin.title))", twin.title != one.title); check("with its own cover", new != nil && was != nil && new!.dataProvider!.data != was)
+                check("and its own colours", m.colours(twin) != colours); check("Home has nothing of the last one", ((try? m.engine.now("home") as HomeList)?.again.allSatisfy { m.lists.byID[$0.album] != nil }) == true)
+                await click(tabX(0), v.bounds.height - 45); check("clicks still work", m.tab == .home)
+                let w2 = m.view!; m.go(to: .albums); await wait(500); let s2 = w2.pages.current.shelves[0]; m.go(s2, 0); await wait(700); m.play(); check("music from it plays", await until(5) { m.player.playing && m.player.seconds > 0.5 }); await still("cabin-room"); m.close(); await wait(500)
+                await ask("dark=1"); m.list(); check("a server that's off says so", await until(10) { m.listing.servers.last?.reached == false && m.listing.servers.last?.libraries.count == 1 }); await wait(300); picture(sw, "\(mark)/off.png"); await ask("dark=0")
+                let t = CACurrentMediaTime(); m.change(to: home); check("back again is quick", await until(8) { m.shelfmark == home }); print("  back in \(Int((CACurrentMediaTime() - t) * 1000)) ms, \(about())")
+                check("with the same albums and colours", m.lists.library.albums.map(\.title) == first.albums.map(\.title) && m.colours(m.lists.byID[one.id]!) == colours)
+                m.change(to: live); await wait(40); m.change(to: home); check("choosing the one in use again cancels", m.heading == nil); await wait(2000); check("and it stays", m.shelfmark == home)
+                m.change(to: cabin); m.change(to: live); check("the last one chosen wins", await until(8) { m.shelfmark == live && m.heading == nil }); await wait(1500); check("and stays (\(about()))", m.shelfmark == live && m.lists.library.albums.count == 13)
+                m.change(to: Shelfmark(server: "gone", section: "1")); check("one that isn't there says so", await until(10) { m.refusal != nil && m.heading == nil }); check("and nothing changes", m.shelfmark == live && m.lists.library.albums.count == 13); await wait(300); picture(sw, "\(mark)/refused.png")
+                let folder = URL(filePath: ProcessInfo.processInfo.environment["TINYTUNES_FOLDER"]!)
+                func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+                print("  files \(files())"); m.start([Lists.record(m.lists.library.albums[0])]); await wait(800); SettingsWindow.open?.close(); m.signOut(); await wait(700)
+                check("signing out stops the music and goes back to the start", m.stage == .signedOut && m.player.song == nil && m.lists.library.albums.isEmpty); check("and leaves nothing behind (\(files()))", !files().contains { ["library.json", "heard.json", "listing.json", "libraries", "artists", "palettes.json"].contains($0) })
+                check("Settings can't be opened then", { SettingsWindow.show(m, quiet: true); return SettingsWindow.open == nil }()); await still("signedout"); NSApp.terminate(nil)
+            }
             @_optimize(none) @MainActor func part1() async {
                 let q = v.queue, al = m.lists.library.albums
                 @MainActor func at(_ i: Int, cover: Bool = false) -> CGPoint { q.middle(m.queue[i].id, cover: cover)! }
@@ -263,7 +304,7 @@ final class Bench: NSObject {
                 check("no speakers, no button", !m.bar.speakers); await still("off"); rest("end"); return NSApp.terminate(nil)
             }
             if only == "off" { return await part10() }
-            if ["rooms", "roomtrouble", "handover", "both", "handquit", "leave", "back", "long"].contains(only) {
+            if ["rooms", "roomtrouble", "handover", "both", "handquit", "roomchange", "leave", "back", "long"].contains(only) {
                 /// Two pretend Sonos rooms. See tools/fake_sonos.py.
                 let first = Int(ProcessInfo.processInfo.environment["TINYTUNES_SPEAKERS"]!.split(separator: ",")[0].split(separator: ":").last!)!, p = m.player, s = m.speakers
                 func get(_ port: Int, _ path: String) async -> Data { (try? await URLSession.shared.data(for: URLRequest(url: URL(string: "http://127.0.0.1:\(port)/\(path)")!, cachePolicy: .reloadIgnoringLocalCacheData)))?.0 ?? Data() }
@@ -313,6 +354,13 @@ final class Bench: NSObject {
                 if only == "handquit" {
                     let era = s.rooms[0].id, den = s.rooms[1].id; m.start([rec]); await wait(1200); s.move(to: era); _ = await until { !p.waiting }; s.press(.join, den); await wait(1500)
                     s.press(.part, era); await wait(Int(ProcessInfo.processInfo.environment["TINYTUNES_AFTER"] ?? "5")!); return NSApp.terminate(nil)
+                }
+                if only == "roomchange" {
+                    let era = s.rooms[0].id, cabin = Shelfmark(server: "cabin", section: "5")
+                    m.start([rec]); await wait(1200); s.move(to: era); check("the room plays", await until(8) { let x = await seen(); return x.state == "PLAYING" && !p.waiting })
+                    m.change(to: cabin); check("changing library stops the room", await until(12) { let x = await seen(); return x.state != "PLAYING" && m.shelfmark == cabin && p.song == nil }); await wait(1500)
+                    m.start([Lists.record(m.lists.library.albums[2])]); check("the next one plays on it", await until(8) { let x = await seen(); return x.state == "PLAYING" && !p.waiting }); let port = await seen().uri; check("from the other server", port.contains("32471"))
+                    m.signOut(); check("signing out stops it too", await until(8) { let x = await seen(); return x.state != "PLAYING" && m.stage == .signedOut }); await wait(800); return NSApp.terminate(nil)
                 }
                 if only == "both" {
                     @MainActor func sign(_ i: Int) -> CGPoint { let f = SpeakerList.frame(m); return CGPoint(x: f.maxX - 38, y: row(i).y) }
@@ -443,6 +491,7 @@ final class Bench: NSObject {
                 q.scrollTo(q.end); let end = q.refreshAt; for _ in 0..<6 { m.refresh(); await wait(700) }; await wait(900); check("the button stays put scrolled down too \(q.why)", q.refreshAt == end && q.stray == 0)
                 return NSApp.terminate(nil)
             }
+            if only == "settings" { return await part26() }
             if only == "turn" || only == "rslow" { return await part11() }
             @_optimize(none) @MainActor func part12() async {
                 m.go(to: .albums); await wait(600); let s = v.pages.current.shelves[0]

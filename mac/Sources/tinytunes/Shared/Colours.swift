@@ -1,6 +1,6 @@
 import SwiftUI
 
-nonisolated struct Colours: Decodable, Sendable {
+nonisolated struct Colours: Decodable, Equatable, Sendable {
     let key: Color, keyInk: Color, ink: Color, dim: Color, wash: [Color], tone: String
 
     private enum Key: String, CodingKey { case key, keyInk = "key_ink", ink, dim, wash, tone }
