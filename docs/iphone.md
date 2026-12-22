@@ -33,7 +33,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
 - Swipe down to close. The cover goes back to its place in the grid.
 
-**Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **To review**, with the mockup. The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs.
+**Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **Decided.** The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs.
 
 **Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room.
 
@@ -62,7 +62,7 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 
 ## Downloads
 
-- A round arrow button in Room downloads the record or playlist. The cover goes grey, then its colour rises from the bottom as the songs arrive, and each song lights up in the list. When it's done, the ring becomes a tick and a ring of light crosses the room. **To review.** Tap the tick to remove the download.
+- A round arrow button in Room downloads the record or playlist. The cover goes grey, then its colour rises from the bottom as the songs arrive, and each song lights up in the list. When it's done, the ring becomes a tick and a ring of light crosses the room. **Decided.** Tap the tick to remove the download.
 - Original files. **Decided.** They're exact copies from the server.
 - Downloading carries on in the background. If the address changes on the way, such as when you leave home, it starts again at the new one.
 - A playlist that changes in Plex gets its new songs the next time the app is open on Wi-Fi.
@@ -144,7 +144,7 @@ Not confirmed:
 
 ## Order
 
-1. **Mockups** of Home, Albums, Room at rest and scrolled, the queue, search, a download in progress, no connection, and the Lock Screen, with real covers at iPhone size. Then the main movements. Matt approves these before any app code.
+1. **Mockups** of Home, Albums, Room at rest and scrolled, the queue, search, a download in progress, no connection, and the Lock Screen, with real covers at iPhone size. Then the main movements. Matt approves these before any app code. **Approved 22 December 2026**, in `../mockups/iphone/index.html`.
 2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same.
 3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early.
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets.
