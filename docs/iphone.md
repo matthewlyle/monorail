@@ -1,0 +1,163 @@
+# tinytunes for iPhone
+
+Status: draft for Matt to agree, 22 December 2026. Nothing is built yet. Mockups come first.
+
+**Decided** marks Matt's choices. Everything else is a proposal. Anything not mentioned works as on the Mac (`app.md`).
+
+## What the first version is
+
+The same player, made for on the go: your whole library, downloads for when there's no signal, and playback that carries on with the phone locked.
+
+| In the first version | Straight after | Later |
+|---|---|---|
+| The four tabs, Room, the queue, similar records, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
+| Downloads you pick. **Decided.** | | Widgets, Siri and Shortcuts, Spotlight, CarPlay |
+| Lock Screen, Dynamic Island, AirPods and AirPlay | | Lyrics, artist logos |
+| Reduce Motion, VoiceOver and larger text | | |
+
+- iPhone only, on iOS 27. **Decided.** Upright only.
+- It's installed from Matt's Mac with their paid personal account. No App Store.
+
+## Screens
+
+**The bar.** Apple's own tab bar, in glass, with the four tabs and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there.
+
+**Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit two across to start with, and pinching changes that. Tapping the tab you're on goes to its top. Sort and filter are round buttons at the top.
+
+**Room.** One record in its cover's colours. **Decided.**
+
+- The cover fills the width, with the title and songs under it.
+- Scroll up and the cover shrinks into the top corner, and the title goes with it.
+- The song, its times and the controls stay at the bottom, under your thumb.
+- Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
+- Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
+- Swipe down to close. The cover goes back to its place in the grid.
+
+**Queue.** The button is at the bottom right of Room. The black shape grows up from it until it fills the screen above the controls, which stay. Swipe down and it shrinks back into the button. **Decided.** The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs.
+
+**Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room.
+
+**Holding a cover or a song** opens Play, Play Next, Add to Queue and, for a record or playlist, Download.
+
+**Settings** is one short page: mobile data quality, how much space downloads use, and signing out. It opens from a small button at the top of Home.
+
+## Movements
+
+The rule stays: things turn into other things. The springs in `app.md` carry over.
+
+| Movement | Who makes it |
+|---|---|
+| A cover, or the small one in the bar, growing into Room and back | Apple's zoom, lined up on the cover. It follows your finger on the way out. |
+| The bar shrinking, and the playing record joining it | Apple |
+| The search button opening into search | Apple |
+| The room's colours changing with the record | Us, as on the Mac |
+| The cover shrinking into the corner as the songs come up | Us, tied to your scrolling |
+| The queue growing from its button | Us |
+| Letters travelling between page titles | Us, moved over from the Mac. Try it in a mockup first: titles may be too short-lived on a phone to be worth it. |
+
+A light tap you can feel marks adding to the queue, picking up a song to move it, and a swipe reaching the next record. With Reduce Motion on, movement becomes a short fade.
+
+## Downloads
+
+- A round arrow button in Room downloads the record or playlist. It fills as it goes and ends as a tick. Tap the tick to remove the download.
+- Original files. **Decided.** They're exact copies from the server.
+- Downloading carries on in the background. If the address changes on the way, such as when you leave home, it starts again at the new one.
+- A playlist that changes in Plex gets its new songs the next time the app is open on Wi-Fi.
+- Downloads only use Wi-Fi unless you say otherwise when starting one on mobile data.
+- They're left out of iCloud backup, because they can be fetched again.
+- With no connection, every record stays in place and the ones that can't play are dimmed. The filter has a Downloaded choice. **Decided.**
+- When the queue runs out with no connection, a downloaded record of a similar genre follows. **Decided.**
+
+## Streaming
+
+- On Wi-Fi, the original file. On mobile data, a 320 kbps version made by the server, with a switch to turn that off. **Decided.** Songs that are already that small are sent as they are.
+- A downloaded song always plays from the phone.
+- You can't jump around freely in a song the server is converting, so it's sent again from the new place. The Mac app already does this for Sonos.
+
+## Listening shared with the Mac
+
+Both apps tell the Plex server what you've played, so Pick up again matches on each. **Decided.** This also adds to play counts, history and smart playlists in Plex.
+
+- Today neither app does this. The engine keeps it in a file on that device (`heard.json`).
+- Plays without a connection are kept and sent later, with the time they happened if Plex accepts one.
+- The Mac app needs a small change, which belongs to the Mac session.
+
+## What's shared
+
+**The Rust engine, as it is.** Checked on 22 December 2026: it builds for iPhone and the simulator with no changes, a small program links against it for the phone, and all 17 of its tests pass in an iPhone 17 Pro simulator on iOS 27.0. It hasn't run on a real phone. The app calls it exactly as the Mac does: `tt_open` with a folder, then `tt_call` with JSON in and out.
+
+What the engine needs added or changed:
+
+| Change | Why |
+|---|---|
+| Sign-in names macOS as the device | It's written into the address |
+| Each song's size and format | To show download sizes, and to know what's worth converting |
+| A converted stream for the phone | Today's is made only for Sonos |
+| Telling Plex about plays | Shared Home |
+| Similar records from a given set | For playing without a connection |
+| Being told where speakers are | Sonos, see below |
+
+**Swift files**
+
+| | Files |
+|---|---|
+| Shared as they are | `Engine`, `Lists`, `Colours`. `Account` too, with one setting so it can be read while the phone is locked. |
+| Shared after small edits | `Art`, `Filter`, and `Player`, which uses AppKit only for the Lock Screen picture and one Mac setting. The phone adds an audio session, calls and headphones being unplugged, and a Lock Screen scrubber. |
+| To be split first | `Model` (853 lines). The queue, similar records, sign-in and server logic are plain Swift, but mixed with the window, keys and pointer. The types in `Tiles` (`Record`, `Entry`) and `Queue` (`Queued`), and the colour drawing in `Layers`, need moving out too. |
+| Redone for touch | `Pages`, `Tiles`, `Stage`, `Queue`, `Room`, `Bar`, `Search`, `Title`, `Window`, `main` |
+| Redone with Sonos | `Speakers`: its logic is shared, its list isn't |
+
+Splitting `Model` touches files the Mac session is working in. It should be done there, as a change that leaves the Mac app behaving the same, before the iPhone app starts.
+
+**How the app is made.** The grids, tab bar and zoom use UIKit, with SwiftUI for words, buttons and glass. That's the Mac's split again, for two reasons: SwiftUI alone dropped about a quarter of frames there, and lining the zoom up on the cover is an option we only found in UIKit.
+
+## Sonos, straight after
+
+It can't simply be switched on, for three reasons.
+
+1. **Finding speakers.** The engine asks the whole network, which on iPhone needs a permission Apple grants by request. A developer who asked for it for this same kind of search was [refused and pointed to Bonjour](https://developer.apple.com/forums/thread/838025). Bonjour needs only a line in the app's settings file, and Matt's Mac gets answers to it from the speakers at home. The app would look that way and hand the addresses to the engine.
+2. **A locked phone.** iOS pauses an app that isn't making sound itself. A speaker gets one song ahead today, so it would stop after that. It has to be given the whole queue instead, including the similar record. Carrying on past that needs the app open.
+3. **Lock Screen controls.** Apple's normal ones belong to an app playing on the phone. For a speaker, tinytunes would show a Live Activity with its own pause and skip buttons, as [Sonos's own app does](https://support.sonos.com/en/article/control-sonos-via-ios-live-activity). It lasts up to eight hours.
+
+The temporary key also has to outlast a long queue. How long it lasts isn't known. Giving the speaker the whole queue would let the Mac app play on when closed, too.
+
+## What was checked
+
+Confirmed in Apple's documentation or the iOS 27.1 SDK:
+
+- **Playing while locked:** needs the `playback` audio category and the audio background mode. No permission from Apple.
+- **Lock Screen:** the same Now Playing code as the Mac, plus a command for the scrubber.
+- **Home network:** iOS asks once, the first time. If it's refused, home addresses and speakers can't be reached, so the server is reached at its outside address. The rule covers the Rust engine too.
+- **Multicast** needs Apple's permission. Looking for one named Bonjour service isn't on Apple's list of things that do.
+- **Tab bar with an attached player, shrinking on scroll, and the zoom** are all there. The attached player is iOS 26, and the zoom iOS 18.
+- **Downloads** can carry on while the app is paused, and can be left out of backups.
+- **Signing:** a free account's apps stop after 7 days.
+
+Not confirmed:
+
+- That a paid account's app lasts a year. That comes from [Expo](https://expo.dev/blog/apple-developer-program-explained-free-vs-paid), not from an Apple page we could read.
+- That a Live Activity's buttons can reach a speaker every time while the phone is locked. Apple says they start the app without opening it, but we haven't tried the network part.
+- Anything on a real iPhone.
+
+## Order
+
+1. **Mockups** of Home, Albums, Room at rest and scrolled, the queue, search, a download in progress, no connection, and the Lock Screen, with real covers at iPhone size. Then the main movements. Matt approves these before any app code.
+2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same.
+3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early.
+4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets.
+5. **The queue and similar records.**
+6. **Search, sort and filters.**
+7. **Mobile data quality, downloads and no connection.**
+8. **Shared listening,** on both apps.
+9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version.
+10. **Sonos.**
+
+## Open risks
+
+- **The zoom may not match the Mac's.** Apple's grows a whole page out of the cover. Lined up on the cover it should look right, but swiping to another record and then closing has to land on the new cover. If it doesn't feel right, we build our own, as on the Mac.
+- **Swipes can clash.** Down closes Room, scrolls the songs and closes the queue. Sideways changes the record, and from the left edge goes back. The mockups should settle this.
+- **The gap between songs with the phone locked.** If nothing is ready in time, iOS could pause the app there. The next song is already loaded ahead, and this needs testing on a weak signal.
+- **The key for streaming** goes to Apple's player through an option that isn't in Apple's public headers. It works on the Mac today. If it stops, the app has to fetch the sound itself.
+- **Converted songs** from Matt's real server haven't been tried, on Mac or iPhone.
+- **Speed.** Colours should take under 5 ms a cover on iPhone, which hasn't been measured. The first launch prepares nearly 1,000 covers and should be done on Wi-Fi.
+- **Signing in** must show Plex's page inside the app. Sending you to Safari would pause tinytunes while it waits for the answer.
