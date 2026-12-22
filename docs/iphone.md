@@ -124,10 +124,10 @@ What the engine needs added or changed:
 It can't simply be switched on, for three reasons.
 
 1. **Finding speakers.** The engine asks the whole network, which on iPhone needs a permission Apple grants by request. A developer who asked for it for this same kind of search was [refused and pointed to Bonjour](https://developer.apple.com/forums/thread/838025). Bonjour needs only a line in the app's settings file, and Matt's Mac gets answers to it from the speakers at home. The app would look that way and hand the addresses to the engine.
-2. **A locked phone.** iOS pauses an app that isn't making sound itself. A speaker gets one song ahead today, so it would stop after that. It has to be given the whole queue instead, including the similar record. Carrying on past that needs the app open.
+2. **A locked phone.** iOS pauses an app that isn't making sound itself. The speaker has the whole list, including the similar album, so it plays on. Carrying on past that needs the app open. See "Playing on without the app" in `docs/sonos.md`.
 3. **Lock Screen controls.** Apple's normal ones belong to an app playing on the phone. For a speaker, tinytunes would show a Live Activity with its own pause and skip buttons, as [Sonos's own app does](https://support.sonos.com/en/article/control-sonos-via-ios-live-activity). It lasts up to eight hours.
 
-The temporary key also has to outlast a long queue. How long it lasts isn't known. Giving the speaker the whole queue would let the Mac app play on when closed, too.
+The temporary key also has to outlast a long queue. How long it lasts isn't known.
 
 ## What was checked
 

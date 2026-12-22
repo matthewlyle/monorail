@@ -135,7 +135,7 @@ import SwiftUI
         nowRecord = player.song?.record
         super.follow()
         // The player starts right after this, and a call may have taken the sound away meanwhile.
-        if player.song != nil { try? AVAudioSession.sharedInstance().setActive(true) }
+        if player.song != nil, player.room == nil { try? AVAudioSession.sharedInstance().setActive(true) }
         broken = false
         interrupted = false
         room?.follow(from: was)
@@ -144,7 +144,7 @@ import SwiftUI
 
     override func toggle() {
         interrupted = false
-        if !player.playing { try? AVAudioSession.sharedInstance().setActive(true) }
+        if !player.playing, player.room == nil { try? AVAudioSession.sharedInstance().setActive(true) }
         super.toggle()
         if broken, player.playing { broken = false; player.moved() }
     }
@@ -158,7 +158,8 @@ import SwiftUI
         }
     }
 
-    private func pause() { if player.playing { player.toggle() } }
+    /// Something happened to this phone's sound. A room plays on regardless.
+    private func pause() { if player.playing, player.room == nil { player.toggle() } }
 
     /// Calls, other apps, headphones coming out, and dragging the time on the Lock Screen.
     private func watchPhone() {
@@ -166,7 +167,7 @@ import SwiftUI
         c.addObserver(forName: AVAudioSession.didBecomeInactiveNotification, object: nil, queue: .main) { [weak self] n in
             let taken = (n.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext)?.source == .system
             MainActor.assumeIsolated {
-                guard let self, taken, self.player.playing else { return }
+                guard let self, taken, self.player.playing, self.player.room == nil else { return }
                 self.pause()
                 self.interrupted = true
             }
@@ -182,7 +183,7 @@ import SwiftUI
         c.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] n in
             let code = (n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.code ?? 0
             log.error("song broke off: \(code)")
-            MainActor.assumeIsolated { self?.pause(); self?.broken = true }
+            MainActor.assumeIsolated { guard let self, self.player.room == nil else { return }; self.pause(); self.broken = true }
         }
         MPRemoteCommandCenter.shared().changePlaybackPositionCommand.addTarget { [weak self] e in
             guard let to = (e as? MPChangePlaybackPositionCommandEvent)?.positionTime else { return .commandFailed }
