@@ -334,7 +334,6 @@ final class FaceCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        face.backgroundColor = UIColor(white: 0.17, alpha: 1)
         face.contentMode = .scaleAspectFill
         face.clipsToBounds = true
         face.layer.cornerRadius = Self.side / 2
@@ -351,13 +350,14 @@ final class FaceCell: UICollectionViewCell {
     func show(_ a: Artist.Near) {
         loading?.cancel()
         face.image = nil
+        face.backgroundColor = UIColor(white: 0.17, alpha: 1)
         name.text = a.name
         accessibilityLabel = a.name
         letter.text = a.photo == nil ? String(a.name.prefix(1)) : ""
         guard let p = a.photo else { return }
         loading = Task { [weak self] in
             guard let i = await model.art.picture(p, 320, 320), !Task.isCancelled, let self else { return }
-            UIView.transition(with: face, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.face.image = UIImage(cgImage: i) }
+            UIView.transition(with: face, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.face.image = UIImage(cgImage: i); self.face.backgroundColor = nil }
         }
     }
 

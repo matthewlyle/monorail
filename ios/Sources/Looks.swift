@@ -40,6 +40,8 @@ final class CoverView: UIImageView {
     /// How dark it is, for the ones behind in a stack.
     var shade: CGFloat = 0 { didSet { dark.opacity = Float(shade) } }
     private let dark = CALayer()
+    /// The holding colour. As the view's own background, Apple's zoom would stretch it down the whole page.
+    private let base = CALayer()
 
     init() {
         super.init(frame: .zero)
@@ -50,6 +52,7 @@ final class CoverView: UIImageView {
         layer.minificationFilter = .trilinear
         dark.backgroundColor = UIColor.black.cgColor
         dark.opacity = 0
+        layer.addSublayer(base)
         layer.addSublayer(dark)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -59,10 +62,10 @@ final class CoverView: UIImageView {
         if same, image != nil, !sharp { return }
         album = a
         loading?.cancel()
-        guard let a else { image = nil; backgroundColor = UIColor(white: 0.13, alpha: 1); return }
-        backgroundColor = UIColor(model.colours(a).key)
+        guard let a else { image = nil; hold(UIColor(white: 0.13, alpha: 1)); return }
         let art = model.art, ready = (sharp ? art.ready(a, ArtStore.large) : nil) ?? art.ready(a, ArtStore.small)
         image = ready.map { UIImage(cgImage: $0) }
+        hold(ready == nil ? UIColor(model.colours(a).key) : nil)
         name.isHidden = a.thumb != nil
         if a.thumb == nil {
             name.text = a.title
@@ -72,7 +75,7 @@ final class CoverView: UIImageView {
         guard a.thumb != nil else { return }
         loading = Task { [weak self] in
             if ready == nil, let i = await art.load(a, ArtStore.small), !Task.isCancelled, let self {
-                UIView.transition(with: self, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.image = UIImage(cgImage: i) }
+                UIView.transition(with: self, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.image = UIImage(cgImage: i); self.hold(nil) }
             }
             guard sharp, !Task.isCancelled, art.ready(a, ArtStore.large) == nil || ready == nil else { return }
             // The sharp copy arrives after the cover has finished growing, so decoding never shares its frames.
@@ -81,10 +84,12 @@ final class CoverView: UIImageView {
         }
     }
 
+    private func hold(_ c: UIColor?) { quietly { base.backgroundColor = c?.cgColor; base.isHidden = c == nil } }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         name.frame = bounds.insetBy(dx: 8, dy: 8)
-        quietly { dark.frame = bounds }
+        quietly { base.frame = bounds; dark.frame = bounds }
     }
 }
 
