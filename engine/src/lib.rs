@@ -168,7 +168,8 @@ enum Request {
     /// A song the server makes smaller as it sends it, from a given second. It can't be moved around in.
     SmallStream { track: String, at: f64 },
     /// The Sonos rooms at home. The calls after it are about one of them.
-    Rooms,
+    /// `at` is where the app has found speakers, for a phone, which isn't allowed to ask the whole network.
+    Rooms { at: Option<Vec<String>> },
     /// `moving` when the song is still playing somewhere else and should come out in step with it.
     RoomPlay { room: String, song: sonos::Song, at: f64, #[serde(default)] moving: bool },
     /// Everything that follows, so the room can play on without the app. The answer is whether there's more to send.
@@ -462,7 +463,7 @@ impl Engine {
                 if let Some(old) = &mut *self.server.write().unwrap() { *old = s.clone() }
                 v(serde_json::to_value(s))
             }
-            Request::Rooms => v(serde_json::to_value(self.speakers.find())),
+            Request::Rooms { at } => v(serde_json::to_value(self.speakers.find(at.as_deref()))),
             Request::RoomPlay { room, song, at, moving } => { self.speakers.play(&self.client, &self.server()?, &room, &song, at, moving)?; Ok(Value::Null) }
             Request::RoomFill { room, songs } => Ok(json!(self.speakers.fill(&self.client, &self.server()?, &room, &songs)?)),
             Request::RoomFind => v(serde_json::to_value(self.speakers.found())),

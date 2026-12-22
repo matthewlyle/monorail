@@ -246,11 +246,11 @@ impl Speakers {
     }
 
     /// Looks for rooms. The ones already known are asked first, and the network only when none of them answers.
-    pub fn find(&self) -> Vec<Room> {
+    pub fn find(&self, at: Option<&[String]>) -> Vec<Room> {
         let from = |l: &[String]| l.iter().find_map(|b| self.ask(b, "ZoneGroupTopology", "GetZoneGroupState", "").ok().map(|x| rooms(&x)).filter(|r| !r.is_empty()));
         let change = self.changes.load(Ordering::SeqCst);
         let known: Vec<String> = self.rooms.read().unwrap().values().map(|r| r.base.clone()).collect();
-        let mut l = from(&known).or_else(|| from(&stand_ins().unwrap_or_else(listen))).unwrap_or_default();
+        let mut l = from(&known).or_else(|| from(&stand_ins().unwrap_or_else(|| at.map_or_else(listen, |l| l.iter().filter_map(|p| base(p)).collect())))).unwrap_or_default();
         // One that was taken out in the Sonos app isn't ours to stop any more.
         // One that plays the song by itself has taken over from the first, which `heir` sorts out.
         let was: Vec<(String, String)> = self.along.lock().unwrap().iter().flat_map(|(l, w)| w.iter().map(|m| (l.clone(), m.clone()))).collect();

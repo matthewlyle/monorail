@@ -30,6 +30,7 @@ struct Controls: View {
                 Spacer()
                 time(long, p.forward)
             }
+            .overlay { if here, p.room != nil { rooms.transition(.opacity) } }
             .foregroundStyle(drag == nil ? c.dim : c.ink).offset(y: drag == nil ? 0 : 5).padding(.top, -4)
             keys(here, c).padding(.top, 4)
         }
@@ -65,12 +66,22 @@ struct Controls: View {
         Text(clock(s)).font(.system(size: Type.points(15), design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
     }
 
+    /// Where it plays, when that isn't this iPhone.
+    private var rooms: some View {
+        let s = model.speakers, l = s.playing.map(s.name)
+        return Label(ListFormatter.localizedString(byJoining: l), systemImage: l.count > 1 ? "hifispeaker.2.fill" : "hifispeaker.fill")
+            .labelIconToTitleSpacing(5).font(.system(size: Type.points(14), weight: .semibold, design: .rounded)).lineLimit(1).padding(.horizontal, 60)
+            .contentTransition(.opacity).animation(.easeOut(duration: 0.2), value: l).opacity(drag == nil ? 1 : 0)
+            .accessibilityLabel("Playing on \(ListFormatter.localizedString(byJoining: l))")
+    }
+
     private func keys(_ here: Bool, _ c: Colours) -> some View {
         let playing = here && model.player.playing
         return ZStack {
             HStack {
                 ZStack {
-                    if here { Output(ink: c.ink).frame(width: 44, height: 44).accessibilityLabel("AirPlay").transition(.opacity) }
+                    if here, !model.speakers.rooms.isEmpty { SpeakerKey(c: c).transition(.opacity) }
+                    else if here { Output(ink: c.ink).frame(width: 44, height: 44).accessibilityLabel("AirPlay").transition(.opacity) }
                     else if let a = model.player.song?.album {
                         Button(action: leave) { Small(album: a).frame(width: 36, height: 36).frame(width: 44, height: 60).contentShape(.rect) }
                             .accessibilityLabel("Open what's playing").transition(.opacity)
@@ -121,7 +132,7 @@ private struct Small: UIViewRepresentable {
 }
 
 /// Apple's button for AirPlay and headphones.
-private struct Output: UIViewRepresentable {
+struct Output: UIViewRepresentable {
     let ink: Color
     func makeUIView(context: Context) -> AVRoutePickerView { let v = AVRoutePickerView(); v.prioritizesVideoDevices = false; return v }
     func updateUIView(_ v: AVRoutePickerView, context: Context) { v.tintColor = UIColor(ink); v.activeTintColor = UIColor(ink) }

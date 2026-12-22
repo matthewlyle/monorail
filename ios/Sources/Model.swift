@@ -11,6 +11,7 @@ import SwiftUI
     @ObservationIgnored private var tabs: Tabs?
     @ObservationIgnored weak var room: RoomController?
     @ObservationIgnored private var nowRecord: Record?
+    @ObservationIgnored private var panel: SpeakerPanel?
     /// A call or another app stopped the music, so it carries on afterwards.
     @ObservationIgnored private var interrupted = false
     /// The song broke off, so playing again has to load it again.
@@ -40,6 +41,8 @@ import SwiftUI
         player.source = { [weak self] t, at, plain in self?.source(t, at, plain) }
         downloads.changed = { [weak self] in self?.tabs?.kept() }
         downloads.start(self)
+        speakers.stays = true
+        speakers.places = { [weak self] in self?.net == .wifi ? await Nearby.look() : [] }
         paths.pathUpdateHandler = { [weak self] p in
             let n = p.status != .satisfied ? Net.none : p.usesInterfaceType(.cellular) ? .mobile : .wifi
             DispatchQueue.main.async { self?.reached(n) }
@@ -63,6 +66,7 @@ import SwiftUI
                 player.moved()
                 downloads.check()
             }
+            speakers.find()
         }
     }
 
@@ -149,6 +153,7 @@ import SwiftUI
             let t = Tabs(model: self)
             tabs = t
             window.rootViewController = t
+            if panel == nil { panel = SpeakerPanel(in: window) }
         } else if !(window.rootViewController is UIHostingController<SignIn>) {
             tabs = nil
             replace(UIHostingController(rootView: SignIn(model: self)))
