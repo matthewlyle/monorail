@@ -86,7 +86,8 @@ final class TileCell: UICollectionViewCell {
 
 /// A page's name, how much is on it, and its round buttons.
 final class HeadCell: UICollectionReusableView {
-    private let title = label(TitleFlight.big), count = label(TitleFlight.small, grey), back = UIButton(type: .system), play = UIButton(type: .system)
+    private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", "Back"), play = UIButton.round("play.fill", "Play")
+    private var buttons: [UIButton] = []
     var onBack: (() -> Void)?, onPlay: (() -> Void)?
     /// The letters are on their way here, above the pages.
     var away = false { didSet { for l in [title, count] { l.alpha = away ? 0 : 1 } } }
@@ -106,52 +107,71 @@ final class HeadCell: UICollectionReusableView {
         title.adjustsFontSizeToFitWidth = true
         title.minimumScaleFactor = 0.6
         title.accessibilityTraits = .header
-        for (b, icon, name) in [(back, "chevron.left", "Back"), (play, "play.fill", "Play")] {
-            b.configuration = .glass()
-            b.configuration?.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
-            b.configuration?.cornerStyle = .capsule
-            b.accessibilityLabel = name
-        }
+        count.font = TitleFlight.small
+        count.textColor = grey
         back.addAction(UIAction { [weak self] _ in self?.onBack?() }, for: .touchUpInside)
         play.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
         for v in [title, count, back, play] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ t: String, _ n: Int?, deep: Bool) {
+    func show(_ t: String, _ n: Int?, _ b: [UIButton], deep: Bool) {
         title.text = t
-        count.text = n?.formatted()
+        count.show(n)
+        swap(&buttons, b)
         back.isHidden = !deep
         play.isHidden = !deep
         setNeedsLayout()
     }
+    func tell(_ n: Int?, _ b: [UIButton]) { count.show(n, moving: true); swap(&buttons, b) }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, room = bounds.width - x - cw - 10 - (deep ? 54 : 0)
+        let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, right = CGFloat(buttons.count + (deep ? 1 : 0)) * 52, room = bounds.width - x - cw - 10 - right
         back.frame = CGRect(x: 0, y: 4, width: 44, height: 44)
         play.frame = CGRect(x: bounds.width - 44, y: 4, width: 44, height: 44)
-        title.frame = CGRect(x: x, y: 4, width: min(room, title.intrinsicContentSize.width), height: 44)
+        for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - right + 8 + 52 * CGFloat(i), y: 4, width: 44, height: 44) }
+        // A long name goes on two lines before it gets too small.
+        let one = ((title.text ?? "") as NSString).size(withAttributes: [.font: TitleFlight.big]).width.rounded(.up), two = deep && one * 0.6 > room
+        title.font = two ? .round(19, .bold) : TitleFlight.big
+        title.numberOfLines = two ? 2 : 1
+        title.frame = CGRect(x: x, y: 4, width: two ? min(room, title.sizeThatFits(CGSize(width: room, height: 60)).width) : min(room, one), height: 44)
         count.frame = CGRect(x: title.frame.maxX + 10, y: 14, width: cw, height: 28)
     }
 }
 
 final class NameCell: UICollectionReusableView {
-    private let name = label(.round(22, .bold)), count = label(.digits(22, .bold), grey)
+    private let name = label(.round(22, .bold)), count = Count()
+    private var buttons: [UIButton] = []
     override init(frame: CGRect) {
         super.init(frame: frame)
         name.accessibilityTraits = .header
+        count.font = .digits(22, .bold)
+        count.textColor = grey
         for v in [name, count] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
-    func show(_ t: String, _ n: Int?) {
+    func show(_ t: String, _ n: Int?, _ b: [UIButton]) {
         name.text = t
-        count.text = n?.formatted()
+        count.show(n)
+        swap(&buttons, b)
         setNeedsLayout()
     }
+    func tell(_ n: Int?, _ b: [UIButton]) { count.show(n, moving: true); swap(&buttons, b) }
     override func layoutSubviews() {
         super.layoutSubviews()
         name.frame = CGRect(x: 0, y: 0, width: min(bounds.width, name.intrinsicContentSize.width), height: bounds.height)
         count.frame = CGRect(x: name.frame.maxX + 7, y: 0, width: 80, height: bounds.height)
+        for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - 40 - 48 * CGFloat(buttons.count - 1 - i), y: (bounds.height - 40) / 2, width: 40, height: 40) }
+    }
+}
+
+private extension UICollectionReusableView {
+    /// The page owns these buttons, so one with an open menu is left alone.
+    func swap(_ l: inout [UIButton], _ new: [UIButton]) {
+        for b in l where !new.contains(b) && b.superview === self { b.removeFromSuperview() }
+        for b in new where b.superview !== self { addSubview(b) }
+        l = new
+        setNeedsLayout()
     }
 }

@@ -12,7 +12,7 @@ final class ArtistPage: Page {
 
     init(_ name: String) {
         artist = name
-        super.init(name, deep: true)
+        super.init(name, deep: true, sift: Sift(Sort.allCases.filter { $0 != .artist }, first: .year, least: 4) { model.lists.albums($0, hidesSingles: $1, by: name) })
     }
     required init?(coder: NSCoder) { fatalError() }
     isolated deinit { asking?.cancel() }
@@ -72,9 +72,10 @@ final class ArtistPage: Page {
         }
     }
 
-    private func fill() {
+    override func fill() {
+        let now = sift!.entries()
         var l = [Shelf(name: "Your most played", shape: .songs, tracks: (facts?.top ?? []).filter { model.lists.byID[$0.album] != nil })]
-        l.append(Shelf(name: "Albums", shape: .grid, entries: albums, count: albums.count))
+        l.append(Shelf(name: "Albums", shape: .grid, entries: now, count: now.count, stays: sift!.isNarrow))
         l.append(Shelf(name: "Similar artists you have", shape: .faces, near: facts?.similar ?? []))
         show(l)
     }
@@ -202,7 +203,7 @@ final class ArtistPage: Page {
         words = v
         v.alpha = settled ? 1 : 0
         v.onBio = { [weak self] in self?.toggle() }
-        v.onPlay = { [weak self] in model.start(self?.albums.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+        v.onPlay = { [weak self] in model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         dress()
         return v
     }

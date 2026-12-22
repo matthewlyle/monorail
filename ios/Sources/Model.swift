@@ -49,9 +49,9 @@ import SwiftUI
     override func filled() { tabs?.fill() }
 
     /// Opens a record from a page, or from the small player.
-    func open(_ r: Record, from page: Page?, bar: Bool = false) {
+    func open(_ r: Record, from page: (any Covers)?, bar: Bool = false) {
         guard room == nil, let tabs else { return }
-        let c = RoomController(model: self, record: r, page: page ?? tabs.page, fromBar: bar)
+        let c = RoomController(model: self, record: r, page: page ?? tabs.covers, fromBar: bar)
         room = c
         tabs.present(c, animated: true)
     }

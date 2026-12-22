@@ -1,13 +1,16 @@
 import UIKit
 
 /// A tab, or everything in a collection.
-class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching, UIGestureRecognizerDelegate {
+class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching, UIGestureRecognizerDelegate, Covers {
     struct Shelf {
         enum Shape { case hero, row, grid, songs, faces }
         var name = ""
         let shape: Shape
         var entries: [Entry] = [], tracks: [Track] = [], near: [Artist.Near] = [], count: Int?
-        var size: Int { shape == .songs ? tracks.count : shape == .faces ? near.count : entries.count }
+        /// Stays when nothing in it passes the filters, and says so.
+        var stays = false
+        var isNone: Bool { stays && shape == .grid && entries.isEmpty }
+        var size: Int { shape == .songs ? tracks.count : shape == .faces ? near.count : isNone ? 1 : entries.count }
         /// Whether it would look any different.
         func same(_ o: Shelf) -> Bool {
             name == o.name && shape == o.shape && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.note == $1.note && $0.covers == $1.covers }
@@ -16,7 +19,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     let deep: Bool
     private let name: String
     private var shelves: [Shelf] = []
-    private var count: Int?
+    private(set) var count: Int?
+    let sift: Sift?
     private(set) var list: UICollectionView!
     let edge = Fade([.black, UIColor(white: 0, alpha: 0)], [0.55, 1]), wait = label(.round(16), grey, lines: 0)
     /// Covers across.
@@ -25,10 +29,12 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     /// The grid as it was before a pinch, while it fades.
     private weak var old: UIView?
 
-    init(_ name: String, deep: Bool = false) {
+    init(_ name: String, deep: Bool = false, sift: Sift? = nil) {
         self.name = name
         self.deep = deep
+        self.sift = sift
         super.init(nibName: nil, bundle: nil)
+        sift?.changed = { [weak self] in self?.resift() }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -46,6 +52,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         list.register(TileCell.self, forCellWithReuseIdentifier: "tile")
         list.register(SongTile.self, forCellWithReuseIdentifier: "song")
         list.register(FaceCell.self, forCellWithReuseIdentifier: "face")
+        list.register(NoneCell.self, forCellWithReuseIdentifier: "none")
         list.register(HeadCell.self, forSupplementaryViewOfKind: "head", withReuseIdentifier: "head")
         list.register(NameCell.self, forSupplementaryViewOfKind: "name", withReuseIdentifier: "name")
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
@@ -58,6 +65,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // Search has Apple's bar, and what's opened from it doesn't.
+        navigationController?.setNavigationBarHidden(true, animated: false)
         if across != Self.across { across = Self.across; list.setCollectionViewLayout(layout(), animated: false) }
     }
 
@@ -82,6 +91,80 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         count = n
         list.reloadData()
     }
+
+    /// Shows everything the filters let through, in order.
+    func fill() {
+        guard let e = sift?.entries() else { return }
+        show([Shelf(shape: .grid, entries: e, stays: sift!.isNarrow)], count: e.count)
+    }
+
+    /// After sorting or filtering, covers move to their new places. New ones grow in, and the rest fade away.
+    /// The buttons stay as they are, because one of them has its menu open.
+    private func resift() {
+        guard isViewLoaded, let sift, let s = shelves.firstIndex(where: { $0.shape == .grid }) else { return }
+        let l = sift.entries(), was = shelves[s].size, wasNone = shelves[s].isNone, y = list.contentOffset.y
+        func below() -> CGFloat? { shelves.indices.contains(s + 1) ? list.layoutAttributesForSupplementaryElement(ofKind: "name", at: IndexPath(item: 0, section: s + 1))?.frame.minY : nil }
+        func tiles() -> [TileCell] { list.indexPathsForVisibleItems.filter { $0.section == s }.sorted().compactMap { list.cellForItem(at: $0) as? TileCell } }
+        var old: [Go: (at: CGRect, ghost: UIView?)] = [:]
+        let low = below()
+        for c in tiles() {
+            guard let e = c.entry else { continue }
+            let f = c.contentView.layer.presentation()?.frame ?? c.contentView.frame
+            old[e.go] = (f.offsetBy(dx: c.frame.minX, dy: c.frame.minY), c.contentView.snapshotView(afterScreenUpdates: false))
+        }
+        shelves[s].entries = l
+        shelves[s].stays = sift.isNarrow
+        if shelves[s].count != nil { shelves[s].count = l.count }
+        if count != nil { count = l.count }
+        let now = shelves[s].size, other = wasNone != shelves[s].isNone
+        func items(_ r: Range<Int>) -> [IndexPath] { r.map { IndexPath(item: $0, section: s) } }
+        UIView.performWithoutAnimation {
+            list.performBatchUpdates {
+                if other { list.deleteItems(at: items(0..<was)); list.insertItems(at: items(0..<now)) }
+                else if now < was { list.deleteItems(at: items(now..<was)) }
+                else if now > was { list.insertItems(at: items(was..<now)) }
+            }
+            if !other { list.reconfigureItems(at: items(0..<min(was, now))) }
+            list.contentOffset.y = y
+            list.layoutIfNeeded()
+        }
+        (list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell)?.tell(count, sift.buttons)
+        (list.supplementaryView(forElementKind: "name", at: IndexPath(item: 0, section: s)) as? NameCell)?.tell(shelves[s].count, sift.buttons)
+        resifted()
+
+        let seen = tiles(), stay = Set(seen.compactMap { $0.entry?.go }), end = min(y, max(-list.adjustedContentInset.top, list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom))
+        for (go, o) in old where !stay.contains(go) {
+            guard let g = o.ghost else { continue }
+            g.frame = o.at
+            g.isUserInteractionEnabled = false
+            list.insertSubview(g, at: 0)
+            UIView.animate(withDuration: 0.16 * slow) { g.alpha = 0; if !model.calm { g.transform = CGAffineTransform(scaleX: 0.86, y: 0.86) } } completion: { _ in g.removeFromSuperview() }
+        }
+        for (i, c) in seen.enumerated() {
+            guard let go = c.entry?.go else { continue }
+            let v = c.contentView, o = old[go], wait = Double(min(i, 16))
+            if model.calm { v.layer.fade(from: 0, to: 1, 0.16) } else if let o {
+                UIView.performWithoutAnimation { v.transform = CGAffineTransform(translationX: o.at.midX - c.frame.midX, y: o.at.midY - c.frame.midY) }
+                spring(0.44, 0.16, after: 0.007 * wait * slow) { v.transform = .identity }
+            } else {
+                v.layer.fade(from: 0, to: 1, 0.2, after: 0.08 + 0.012 * wait)
+                v.layer.spring("transform.scale", 0.7, 1, time: 0.34, after: 0.08 + 0.012 * wait)
+            }
+        }
+        // What's under the albums comes along.
+        if !model.calm, let low, let next = below(), low != next {
+            let under = list.indexPathsForVisibleItems.filter { $0.section > s }.compactMap { list.cellForItem(at: $0) } as [UIView]
+                + list.indexPathsForVisibleSupplementaryElements(ofKind: "name").filter { $0.section > s }.compactMap { list.supplementaryView(forElementKind: "name", at: $0) }
+            UIView.performWithoutAnimation { for v in under { v.transform = CGAffineTransform(translationX: 0, y: low - next) } }
+            spring(0.44) { for v in under { v.transform = .identity } }
+        }
+        if end != y { spring(0.44) { self.list.contentOffset.y = end } }
+    }
+
+    /// Sorting or filtering has just changed what's here.
+    func resifted() {}
+    /// The albums the page shows now, in order.
+    var shown: [Entry] { shelves.first { $0.shape == .grid }?.entries ?? [] }
 
     /// Colours have arrived for covers already on screen.
     func recolour() { if isViewLoaded { list.reloadData() } }
@@ -129,6 +212,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     func collectionView(_ c: UICollectionView, didSelectItemAt p: IndexPath) {
         let s = shelves[p.section]
+        if s.isNone { return }
         if s.shape == .songs { return model.play(s.tracks[p.item]) }
         if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face); return }
         switch s.entries[p.item].go {
@@ -141,6 +225,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     func collectionView(_ c: UICollectionView, contextMenuConfigurationForItemsAt l: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
         guard let p = l.first else { return nil }
         let s = shelves[p.section]
+        if s.isNone { return nil }
         if s.shape == .songs {
             let t = s.tracks[p.item]
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
@@ -194,6 +279,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             t.show(s.near[p.item])
             return t
         }
+        if s.isNone {
+            let n = c.dequeueReusableCell(withReuseIdentifier: "none", for: p) as! NoneCell
+            n.onClear = { [weak self] in self?.sift?.clear() }
+            return n
+        }
         let t = c.dequeueReusableCell(withReuseIdentifier: "tile", for: p) as! TileCell
         t.show(s.entries[p.item])
         return t
@@ -201,12 +291,12 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     func collectionView(_ c: UICollectionView, viewForSupplementaryElementOfKind k: String, at p: IndexPath) -> UICollectionReusableView {
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
-        if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count) }
+        if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : []) }
         if let h = v as? HeadCell {
-            h.show(name, count, deep: deep)
+            h.show(name, count, sift?.buttons ?? [], deep: deep)
             h.away = titleAway
             h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
-            h.onPlay = { [weak self] in model.start(self?.shelves.first?.entries.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+            h.onPlay = { [weak self] in model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         }
         return v
     }
@@ -251,6 +341,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
                 s = NSCollectionLayoutSection(group: .horizontal(layoutSize: size(.absolute(FaceCell.side), 134), subitems: [.init(layoutSize: size(.absolute(FaceCell.side), 134))]))
                 s.interGroupSpacing = 16
                 s.orthogonalScrollingBehavior = .continuous
+            case .grid where shelf.isNone:
+                s = NSCollectionLayoutSection(group: .vertical(layoutSize: size(.fractionalWidth(1), 220), subitems: [.init(layoutSize: size(.fractionalWidth(1), 220))]))
             case .grid:
                 let gap: CGFloat = n == 4 ? 10 : 14, side = ((w - 40 - gap * CGFloat(n - 1)) / CGFloat(n)).rounded(.down), h = side + (side < 90 ? 0 : 42)
                 let g = NSCollectionLayoutGroup.horizontal(layoutSize: size(.fractionalWidth(1), h), repeatingSubitem: .init(layoutSize: size(.absolute(side), h)), count: n)
@@ -279,7 +371,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         guard g.state == .changed, g.scale > 1.28 || g.scale < 0.78 else { return }
         let n = min(max(across + (g.scale > 1 ? -1 : 1), 2), 4)
         g.scale = 1
-        guard n != across, let p = ([list.indexPathForItem(at: g.location(in: list))].compactMap { $0 } + list.indexPathsForVisibleItems.sorted()).first(where: { shelves[$0.section].shape == .grid }), let was = list.layoutAttributesForItem(at: p) else { return }
+        guard n != across, let p = ([list.indexPathForItem(at: g.location(in: list))].compactMap { $0 } + list.indexPathsForVisibleItems.sorted()).first(where: { shelves[$0.section].shape == .grid && !shelves[$0.section].isNone }), let was = list.layoutAttributesForItem(at: p) else { return }
         across = n
         Self.across = n
         settings.set(n, forKey: "across")

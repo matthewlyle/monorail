@@ -1,6 +1,6 @@
 import UIKit
 
-/// One black shape in Room. Closed, it's the round button in the corner. Open, it's a list of songs: the last few played, the one playing, what's next, then something similar. With none of those, it's a small card around the button.
+/// One black shape in Room. Closed, it's the round button in the corner. Open, it's a list of songs: the last few played, the one playing, what's next, then something similar. With none of those, it's a card at the bottom.
 final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private enum Part { case played, now, next, after }
     /// A song's place in the list.
@@ -108,10 +108,10 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     /// The round button, which is also where the close button is.
     private var button: CGRect { CGRect(x: bounds.width - 64, y: bounds.height - 78, width: 44, height: 44) }
-    /// The card's corners follow the button's, which sits in the bottom right one.
+    /// As wide as the whole queue, and only as tall as its words. The close button keeps its place.
     private var card: CGRect {
-        let w = min(300, bounds.width - 16), h = 48 + hint.sizeThatFits(CGSize(width: w - 94, height: 999)).height + 20
-        return CGRect(x: button.maxX + 12 - w, y: button.maxY + 12 - h, width: w, height: h)
+        let w = full.width, h = 64 + hint.sizeThatFits(CGSize(width: w - 56, height: 999)).height + 40 + button.height + 26
+        return CGRect(x: full.minX, y: full.maxY - h, width: w, height: h)
     }
     private var full: CGRect { bounds.insetBy(dx: 8, dy: 8) }
     private var wide: CGFloat { full.width - Self.edge * 2 }
@@ -141,12 +141,12 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         head.frame = CGRect(x: 20, y: top, width: bounds.width - 40, height: 40)
         until.frame = CGRect(x: 20, y: top + 40, width: bounds.width - 40, height: 23)
         port.frame = CGRect(x: full.minX, y: top + 68, width: full.width, height: max(1, bounds.height - Self.foot - top - 68))
-        nothing.frame = CGRect(x: card.minX + 20, y: card.minY + 18, width: card.width - 40, height: 26)
-        hint.frame = CGRect(x: card.minX + 20, y: card.minY + 48, width: card.width - 94, height: card.height - 68)
+        nothing.frame = CGRect(x: card.minX + 28, y: card.minY + 28, width: card.width - 56, height: 30)
+        hint.frame = CGRect(x: card.minX + 28, y: card.minY + 64, width: card.width - 56, height: hint.sizeThatFits(CGSize(width: card.width - 56, height: 999)).height)
         cross.frame = button
         fade.gradient.locations = [0, 4 / high, 1 - 34 / high, 1].map { NSNumber(value: $0) }
         scroll.frame = port.bounds
-        put(!open ? button : small ? card : full, !open ? 22 : small ? 34 : radius)
+        put(!open ? button : small ? card : full, !open ? 22 : radius)
         if open { sync() }
     }
 
@@ -386,7 +386,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             icon("list.bullet", false)
         }
         if model.calm {
-            UIView.performWithoutAnimation { put(card, 34); icon("xmark", false); shape.alpha = 0; for v in [nothing, hint] { v.alpha = 1 } }
+            UIView.performWithoutAnimation { put(card, radius); icon("xmark", false); shape.alpha = 0; for v in [nothing, hint] { v.alpha = 1 } }
             UIView.animate(withDuration: 0.16) { self.shape.alpha = 1 } completion: { _ in if mine == self.turn { self.moving = false } }
             return
         }
@@ -395,7 +395,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             UIView.performWithoutAnimation { v.alpha = 0; v.transform = CGAffineTransform(translationX: 14, y: 22) }
             spring(0.4, 0.12, after: (0.14 + 0.03 * Double(i)) * slow) { v.alpha = 1; v.transform = .identity }
         }
-        spring(0.42, 0.2) { self.put(self.card, 34) } done: { [weak self] in if let self, mine == turn { moving = false } }
+        spring(0.42, 0.2) { self.put(self.card, self.radius) } done: { [weak self] in if let self, mine == turn { moving = false } }
     }
 
     private func fold(_ mine: Int) {
@@ -588,9 +588,9 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     @objc private func panned() {
         let t = pan.translation(in: self), v = pan.velocity(in: self), over = pan.state != .began && pan.state != .changed
         if small {
-            guard over else { return UIView.performWithoutAnimation { put(card.offsetBy(dx: 0, dy: max(0, t.y) * 0.3), 34, pull: max(0, t.y) * 0.3) } }
+            guard over else { return UIView.performWithoutAnimation { put(card.offsetBy(dx: 0, dy: max(0, t.y) * 0.3), radius, pull: max(0, t.y) * 0.3) } }
             if pan.state == .ended, t.y > 50 || v.y > 500 { return pulled() }
-            return spring(0.42, 0.16) { self.put(self.card, 34) }
+            return spring(0.42, 0.16) { self.put(self.card, self.radius) }
         }
         if let s = swipe {
             let still = s.part == .now, x = min(0, still ? t.x * 0.2 : t.x)

@@ -22,7 +22,14 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **The bar.** Apple's own tab bar, in glass, with the four tabs and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there.
 
-**Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top. Sort and filter are round buttons at the top.
+**Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top. 
+
+**Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter.
+
+- The filter's menu stays open while you choose, and its counts keep up. The button is white while a filter is on.
+- Covers move to their new places, new ones grow in, and the count rolls.
+- Albums remembers its order. Filters start clear each time.
+- With nothing left, the page says "Nothing matches." with a Clear filters button.
 
 **Room.** One record in its cover's colours. **Decided.**
 
@@ -32,6 +39,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - The song, its times and the controls stay at the bottom, under your thumb.
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
+- The cover glows in its own colours. Black parts give no light, and on a pale background the glow is weaker.
 - Swipe down to close, or tap the down arrow at the top right. The cover goes back to its place in the grid. The arrow isn't on the left because the small cover goes there. **Decided** 22 December 2026.
 
 **An artist's page.** The Mac's, laid out for a phone. Matt asked for it on 22 December 2026. Tap the artist's name in Room, or one of their covers on Home.
@@ -40,11 +48,11 @@ The same player, made for on the go: your whole library, downloads for when ther
 - Under the logo: where they're from, their genre, how many albums you have, two lines of bio and Play. Tap the bio to read all of it.
 - Then the songs you've played most, their albums, newest first, and similar artists you have.
 - Scroll up and the logo shrinks to sit beside the back button. Pull down and the picture grows.
-- Sorting and filtering their albums comes with step 6.
+- With four albums or more, you can sort and filter them. Play then plays the ones showing.
 
-**Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **Decided.** The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs. With nothing in it at all, it's only a small card around the button, and Room stays in view. **Decided** 22 December 2026. With nothing playing, adding to the queue doesn't start any sound: the small player appears with the song and a Play button.
+**Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **Decided.** The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs. With nothing in it at all, it's a card across the bottom with room around the words, and Room stays in view above. **Decided** 22 December 2026. With nothing playing, adding to the queue doesn't start any sound: the small player appears with the song and a Play button.
 
-**Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room.
+**Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room, an artist opens their page, and a song plays. Holding one opens the same menu as a cover. The ✕ goes back to where you were.
 
 **Holding a cover or a song** opens Play, Play Next, Add to Queue and, for a record or playlist, Download.
 
@@ -154,7 +162,7 @@ Not confirmed:
 3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and run on Matt's phone the same day: signing in, the library, playing while locked and the Lock Screen controls all work.
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets. **Built 22 December 2026,** not yet measured on the phone.
 5. **The queue and similar records.** **Built 22 December.** The artist's page followed the same day, to match the Mac.
-6. **Search, sort and filters,** on the tabs and on an artist's page.
+6. **Search, sort and filters,** on the tabs and on an artist's page. **Built 22 December 2026.**
 7. **Mobile data quality, downloads and no connection.**
 8. **Shared listening,** on both apps.
 9. **Reduce Motion, VoiceOver, larger text and touch feedback.** That's the first version.

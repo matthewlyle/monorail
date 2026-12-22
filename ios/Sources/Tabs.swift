@@ -10,15 +10,20 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     private let notice = label(.round(13, .semibold), grey)
 
     init(model: Model) {
-        pages = Tab.allCases.map { Page($0.name) }
+        pages = Tab.allCases.map { t in
+            Page(t.name, sift: t == .albums ? Sift(Sort.allCases, kept: true) { model.lists.albums($0, hidesSingles: $1) } : nil)
+        }
         super.init(nibName: nil, bundle: nil)
+        let find = UISearchTab { _ in UINavigationController(rootViewController: SearchPage()) }
+        // The round button opens straight into typing, and closing it goes back to the tab you were on.
+        find.automaticallyActivatesSearch = true
         tabs = zip(Tab.allCases, pages).map { t, p in
             UITab(title: t.name, image: UIImage(systemName: t.icon), identifier: t.name) { _ in
                 let n = UINavigationController(rootViewController: p)
                 n.setNavigationBarHidden(true, animated: false)
                 return n
             }
-        }
+        } + [find]
         delegate = self
         tabBarMinimizeBehavior = .onScrollDown
     }
@@ -51,7 +56,8 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     }
 
     /// The page you're looking at.
-    var page: Page? { (selectedViewController as? UINavigationController)?.topViewController as? Page }
+    var page: Page? { covers as? Page }
+    var covers: (any Covers)? { (selectedViewController as? UINavigationController)?.topViewController as? any Covers }
 
     func showBar(_ on: Bool) {
         guard isViewLoaded, on != (bottomAccessory != nil) else { return }
@@ -63,12 +69,12 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     func fill() {
         let l = model.lists
         fillHome()
-        let a = l.albums(.artist, hidesSingles: false), p = l.playlists(), c = l.collections()
-        pages[1].show([.init(shape: .grid, entries: a)], count: a.count)
+        let p = l.playlists(), c = l.collections()
+        pages[1].fill()
         pages[2].show([.init(shape: .grid, entries: p)], count: p.count)
         pages[3].show([.init(shape: .grid, entries: c)], count: c.count)
         pages.forEach { $0.recolour() }
-        TitleFlight.warm([(Tab.home.name, nil), (Tab.albums.name, a.count), (Tab.playlists.name, p.count), (Tab.collections.name, c.count)])
+        TitleFlight.warm([(Tab.home.name, nil), (Tab.albums.name, pages[1].count), (Tab.playlists.name, p.count), (Tab.collections.name, c.count)])
     }
 
     private func fillHome() {
@@ -82,8 +88,8 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     func freshen() { fillHome() }
 
     func push(_ name: String, _ e: [Entry], from: UIView?) {
-        let p = Page(name, deep: true)
-        p.show([.init(shape: .grid, entries: e)], count: e.count)
+        let p = Page(name, deep: true, sift: Sift { _, _ in e })
+        p.fill()
         push(p, from: from)
     }
 

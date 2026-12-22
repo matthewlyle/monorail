@@ -21,7 +21,7 @@ import SwiftUI
 /// One record in its cover's colours. The cover shrinks into the corner as the songs come up.
 final class RoomController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
     private let state: RoomState
-    private weak var page: Page?
+    private weak var page: (any Covers)?
     private var fromBar: Bool
     private let washes = UIView(), songs = UIView(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
     private let shut = UIButton(type: .custom), disc = UIView(), arrow = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)))
@@ -39,7 +39,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     /// A cover and the colours behind it.
     private struct Front { let album: Album, art: Slab, wash: Wash }
 
-    init(model: Model, record r: Record, page: Page?, fromBar: Bool) {
+    init(model: Model, record r: Record, page: (any Covers)?, fromBar: Bool) {
         state = RoomState(r)
         self.page = page
         self.fromBar = fromBar
@@ -484,7 +484,7 @@ private final class Foot: UIView {
 final class Slab: UIView {
     let cover = CoverView()
     private let halo = UIImageView()
-    private var lighting: Task<Void, Never>?
+    private var lighting: Task<Void, Never>?, strength: CGFloat = 1, resting = false
     var corner = coverCorner { didSet { if corner != oldValue { cover.layer.cornerRadius = corner; outline() } } }
 
     init() {
@@ -501,13 +501,17 @@ final class Slab: UIView {
     /// Paused, it sits back a little and its light goes down.
     func rest(_ on: Bool) {
         transform = on ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity
-        halo.alpha = on ? 0.45 : 1
+        resting = on
+        halo.alpha = strength * (on ? 0.45 : 1)
     }
 
     /// The cover's own colours, spilling out from behind it.
     func glow(_ a: Album) {
         insertSubview(halo, belowSubview: cover)
-        let key = UIColor(model.colours(a).key).cgColor
+        let c = model.colours(a), key = UIColor(c.key).cgColor
+        // Light doesn't show on a pale background, where other colours would only look like a smudge.
+        strength = c.tone == "light" ? 0.4 : 1
+        halo.alpha = strength * (resting ? 0.45 : 1)
         lighting = Task { [weak self] in
             guard a.thumb != nil, let art = await model.art.load(a, ArtStore.small), let light = await Halo.of(art, key), !Task.isCancelled, let self else { return }
             UIView.transition(with: halo, duration: model.calm ? 0 : 0.5, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.halo.image = UIImage(cgImage: light) }
@@ -533,17 +537,20 @@ nonisolated enum Halo {
     @concurrent static func of(_ art: CGImage, _ key: CGColor) async -> CGImage? {
         let k = side / CGFloat(max(1, art.width)), pad = side * spill
         let small = CIImage(cgImage: art).transformed(by: CGAffineTransform(scaleX: k, y: side / CGFloat(max(1, art.height))))
-        // Black gives no light, so the album's main colour shows there instead.
-        let fill = CIImage(color: CIColor(cgColor: key)).cropped(to: small.extent), flip = CIVector(x: -3.3, y: 0, z: 0, w: 0)
-        let black = small.applyingFilter("CIMaximumComponent")
-            .applyingFilter("CIColorMatrix", parameters: ["inputRVector": flip, "inputGVector": flip, "inputBVector": flip, "inputBiasVector": CIVector(x: 1, y: 1, z: 1, w: 0)])
+        // Black gives no light, so it's left out and the colours beside it spread there. A cover that's nearly all black glows in the album's main colour.
+        let flip = CIVector(x: 3.3, y: 0, z: 0, w: 0)
+        let bright = small.applyingFilter("CIMaximumComponent")
+            .applyingFilter("CIColorMatrix", parameters: ["inputRVector": flip, "inputGVector": flip, "inputBVector": flip])
             .applyingFilter("CIColorClamp")
-        let lit = fill.applyingFilter("CIBlendWithMask", parameters: [
-            kCIInputBackgroundImageKey: small.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.4]),
-            kCIInputMaskImageKey: black,
-        ])
-        let soft = lit.applyingGaussianBlur(sigma: side * 0.11)
-        return CIContext().createCGImage(soft, from: CGRect(x: -pad, y: -pad, width: side + 2 * pad, height: side + 2 * pad))
+        let context = CIContext()
+        var mean = [UInt8](repeating: 0, count: 4)
+        context.render(bright.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: small.extent)]), toBitmap: &mean, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        let share = max(0, min(1, (0.62 - Double(mean[0]) / 255) / 0.2))
+        let under = CIImage(color: CIColor(cgColor: key.copy(alpha: share) ?? key)).cropped(to: small.extent)
+        let lit = small.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.3])
+            .applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: under, kCIInputMaskImageKey: bright])
+        let soft = lit.applyingGaussianBlur(sigma: side * 0.13)
+        return context.createCGImage(soft, from: CGRect(x: -pad, y: -pad, width: side + 2 * pad, height: side + 2 * pad))
     }
 }
 
