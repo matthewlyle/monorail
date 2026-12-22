@@ -35,8 +35,6 @@ func spring(_ time: Double, _ bounce: CGFloat = 0, after: Double = 0, _ f: @esca
 /// One cover. Until it loads, its own main colour holds the space.
 final class CoverView: UIImageView {
     private(set) var album: Album?
-    var arrived: (() -> Void)?
-    override var image: UIImage? { didSet { arrived?() } }
     private var loading: Task<Void, Never>?
     private lazy var name = label(.round(14), grey, lines: 4)
     /// How dark it is, for the ones behind in a stack.

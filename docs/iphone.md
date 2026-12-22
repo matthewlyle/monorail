@@ -26,7 +26,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Room.** One record in its cover's colours. **Decided.**
 
-- The cover fills the top of the screen edge to edge, under the clock, with the title and songs below. **Decided** 22 December 2026.
+- The cover sits centred with space around it, about two thirds of the width, so more songs show under it. Filling the width, and running edge to edge, were both tried. **Decided** 22 December 2026.
 - Scroll up and the cover shrinks into the top corner, and the title goes with it.
 - The song, its times and the controls stay at the bottom, under your thumb.
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.

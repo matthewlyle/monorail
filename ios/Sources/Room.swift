@@ -12,7 +12,7 @@ import SwiftUI
     init(_ r: Record) { record = r }
 }
 
-/// One record in its cover's colours. The cover fills the top of the screen, under the clock, and shrinks into the corner as the songs come up.
+/// One record in its cover's colours. The cover shrinks into the corner as the songs come up.
 final class RoomController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
     private let state: RoomState
     private weak var page: Page?
@@ -107,33 +107,26 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     override func accessibilityPerformEscape() -> Bool { dismiss(animated: true); return true }
 
     private var tone: Colours { state.face.map { model.colours($0) } ?? .plain }
-    /// Whether what's behind the clock is light: the cover, or the colours once it has shrunk.
-    private var bright: Bool { now < 0.35 ? front?.art.bright ?? false : tone.tone == "light" }
-    private var wasBright: Bool?
-    override var preferredStatusBarStyle: UIStatusBarStyle { bright ? .darkContent : .lightContent }
+    override var preferredStatusBarStyle: UIStatusBarStyle { tone.tone == "light" ? .darkContent : .lightContent }
 
-    private func topInk() {
-        guard bright != wasBright else { return }
-        wasBright = bright
-        grab.viewWithTag(1)?.backgroundColor = (bright ? UIColor.black : .white).withAlphaComponent(0.8)
-        UIView.animate(withDuration: 0.2, delay: 0, options: .allowUserInteraction) { self.setNeedsStatusBarAppearanceUpdate() }
-    }
-
-    /// The player's state reaches the songs from here.
+    /// The player's state reaches the songs and the cover from here.
     override func updateProperties() {
         super.updateProperties()
-        _ = (state.pick, state.here, model.player.playing)
+        let resting = state.here && !model.player.playing
+        spring(0.5, 0.1) { [self] in box.subviews.forEach { ($0 as? Slab)?.rest(resting) } }
+        _ = (state.pick, state.here)
         for c in list.visibleCells { if let p = list.indexPath(for: c) { dress(c as! SongCell, p.row) } }
     }
 
     // MARK: Places
 
-    private var big: CGFloat { view.bounds.width }
+    /// Small enough that five or so songs show under it.
+    private var big: CGFloat { (view.bounds.width * 0.68).rounded() }
     private var wide: CGFloat { view.bounds.width - 40 }
     /// How far the cover has shrunk.
     private var now: CGFloat { min(1, max(0, list.contentOffset.y / travel)) }
     private var top: CGFloat { max(view.safeAreaInsets.top, 20) + 10 }
-    private var head: CGFloat { big + 16 + titleHeight + 36 }
+    private var head: CGFloat { top + big + 16 + titleHeight + 36 }
 
     /// Where the cover and words are once the songs have been scrolled this far, from 0 to 1.
     private func place(_ t: CGFloat) -> (cover: CGRect, name: CGPoint, nameScale: CGFloat, who: CGPoint, whoScale: CGFloat) {
@@ -143,8 +136,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let u = cl(t / 0.7), side = lerp(big, 60, u), k = lerp(1, 0.62, u), w = lerp(1, 0.83, u)
         // The words stay under the cover while it shrinks, then step round its corner.
         let x = lerp(20, 94, ease(cl((t - 0.66) / 0.2))), h = titleHeight * 0.62 + 18
-        let up = top * u, y = lerp(up + side + 16 - 6 * u, top + (60 - h) / 2, ease(cl((t - 0.8) / 0.2)))
-        return (CGRect(x: 20 * u, y: up, width: side, height: side), CGPoint(x: x, y: y), k, CGPoint(x: x, y: y + titleHeight * k + 3 * (1 - u)), w)
+        let y = lerp(top + side + 16 - 6 * u, top + (60 - h) / 2, ease(cl((t - 0.8) / 0.2)))
+        return (CGRect(x: lerp((view.bounds.width - big) / 2, 20, u), y: top, width: side, height: side), CGPoint(x: x, y: y), k, CGPoint(x: x, y: y + titleHeight * k + 3 * (1 - u)), w)
     }
 
     override func viewDidLayoutSubviews() {
@@ -185,8 +178,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let p = place(now), k = p.cover.width / max(1, big)
         box.layer.position = p.cover.origin
         box.transform = CGAffineTransform(scaleX: k, y: k)
-        for v in box.subviews { (v as? Slab)?.shrink(min(1, now / 0.7), k) }
-        topInk()
+        for v in box.subviews { (v as? Slab)?.corner = coverCorner / k }
         name.layer.position = p.name
         name.transform = CGAffineTransform(scaleX: p.nameScale, y: p.nameScale)
         who.frame = CGRect(x: p.who.x, y: p.who.y - 8, width: whoLabel.bounds.width * p.whoScale, height: 40)
@@ -219,7 +211,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         name.textColor = ink
         whoLabel.textColor = UIColor(c.dim)
         list.reloadData()
-        topInk()
+        grab.viewWithTag(1)?.backgroundColor = ink.withAlphaComponent(0.35)
+        setNeedsStatusBarAppearanceUpdate()
     }
 
     func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { state.tracks.count }
@@ -250,8 +243,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         washes.addSubview(w)
         s.bounds = box.bounds
         s.center = CGPoint(x: big / 2, y: big / 2)
-        s.shrink(min(1, now / 0.7), max(0.01, box.transform.a))
-        s.cover.arrived = { [weak self] in self?.topInk() }
+        s.corner = coverCorner / max(0.01, box.transform.a)
         box.addSubview(s)
         return Front(album: a, art: s, wash: w)
     }
@@ -277,7 +269,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private func finish(_ on: Bool, speed: CGFloat = 0) {
         guard let c = coming else { return }
         let old = on ? front : c
-        if on { front = c; topInk() }
+        if on { front = c }
         coming = nil
         let x = big / 2, d = CGFloat(way), way = way, gap = step
         let done = { (_: Void) in old?.art.removeFromSuperview(); old?.wash.removeFromSuperview() }
@@ -377,12 +369,10 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     }
 }
 
-/// Room's cover, with its shadow. A little shade at the top keeps the clock readable.
+/// Room's cover, with its shadow.
 private final class Slab: UIView {
     let cover = CoverView()
-    private let shade = CAGradientLayer()
-    private var corner: CGFloat = 0
-    private var seen: (CGImage, Bool)?
+    var corner = coverCorner { didSet { if corner != oldValue { cover.layer.cornerRadius = corner; outline() } } }
 
     init() {
         super.init(frame: .zero)
@@ -391,42 +381,19 @@ private final class Slab: UIView {
         layer.shadowRadius = 22
         layer.shadowOffset = CGSize(width: 0, height: 18)
         addSubview(cover)
-        cover.layer.addSublayer(shade)
         isAccessibilityElement = false
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Whether the strip behind the clock is light.
-    var bright: Bool {
-        guard let i = cover.image?.cgImage else { return false }
-        if let seen, seen.0 === i { return seen.1 }
-        var p = [UInt8](repeating: 0, count: 4)
-        let strip = i.cropping(to: CGRect(x: 0, y: i.height / 16, width: i.width, height: max(1, i.height / 18)))
-        if let strip, let c = CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
-            c.interpolationQuality = .medium
-            c.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        }
-        let light = 0.3 * Double(p[0]) + 0.59 * Double(p[1]) + 0.11 * Double(p[2]) > 150
-        seen = (i, light)
-        let c: UIColor = light ? .white : .black
-        quietly { shade.colors = [c.withAlphaComponent(0.55).cgColor, c.withAlphaComponent(0.35).cgColor, c.withAlphaComponent(0).cgColor] }
-        return light
-    }
+    /// Paused, it sits back a little.
+    func rest(_ on: Bool) { transform = on ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity }
 
-    /// `u` goes from 0, filling the top of the screen, to 1, small in the corner. `k` is how much smaller it's drawn.
-    func shrink(_ u: CGFloat, _ k: CGFloat) {
-        corner = coverCorner * u / k
-        cover.layer.cornerRadius = corner
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: corner).cgPath
-        _ = bright
-        quietly { shade.opacity = Float(1 - min(1, u * 2)) }
-    }
+    private func outline() { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: corner).cgPath }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         cover.frame = bounds
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: corner).cgPath
-        quietly { shade.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 110) }
+        outline()
     }
 }
 
