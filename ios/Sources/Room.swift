@@ -24,6 +24,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private weak var page: Page?
     private var fromBar: Bool
     private let washes = UIView(), songs = UIView(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
+    private let shut = UIButton(type: .custom), disc = UIView(), arrow = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .bold)))
     private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18))
     private let veil = Fade([.clear, .black, .black, .clear], [0, 0.1, 0.8, 1])
     private var controls: UIHostingController<Controls>!
@@ -86,7 +87,18 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         who.addSubview(whoLabel)
         who.addAction(UIAction { [weak self] _ in if let a = self?.state.record.artist { model.openArtist(a) } }, for: .touchUpInside)
         grab.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        grab.accessibilityLabel = "Close"
+        grab.isAccessibilityElement = false
+        // The circle is small, but what you can touch is bigger.
+        shut.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
+        shut.accessibilityLabel = "Close"
+        shut.configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.disc.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.86, y: 0.86) : .identity } }
+        disc.isUserInteractionEnabled = false
+        disc.bounds.size = CGSize(width: 32, height: 32)
+        disc.layer.cornerRadius = 16
+        arrow.contentMode = .center
+        arrow.frame = disc.bounds.offsetBy(dx: 0, dy: 1)
+        disc.addSubview(arrow)
+        shut.addSubview(disc)
         let pill = UIView(frame: CGRect(x: 32, y: 20, width: 36, height: 5))
         pill.layer.cornerRadius = 2.5
         pill.isUserInteractionEnabled = false
@@ -96,7 +108,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         controls = UIHostingController(rootView: Controls(state: state, leave: { [weak self] in self?.showPlaying() }, toggle: { [weak self] in self?.toggleQueue() }, press: { [weak self] in self?.queue.pressed($0) }))
         controls.view.backgroundColor = .clear
         controls.safeAreaRegions = []
-        for v in [washes, songs, name, who, box, grab, queue, foot] { view.addSubview(v) }
+        for v in [washes, songs, name, who, box, grab, shut, queue, foot] { view.addSubview(v) }
         addChild(controls)
         foot.addSubview(controls.view)
         controls.didMove(toParent: self)
@@ -199,8 +211,13 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         box.layer.position = p.cover.origin
         box.transform = CGAffineTransform(scaleX: k, y: k)
         for v in box.subviews { (v as? Slab)?.corner = coverCorner / k }
+        // Beside the cover's top edge, then level with the middle of the small one.
+        shut.frame = CGRect(x: view.bounds.width - 62, y: top - 14 + 14 * now, width: 62, height: 60)
+        disc.center = CGPoint(x: 26, y: 30)
         name.layer.position = p.name
         name.transform = CGAffineTransform(scaleX: p.nameScale, y: p.nameScale)
+        // Scrolled up, a long name ends before the close button.
+        whoLabel.bounds.size.width = min(whoLabel.intrinsicContentSize.width + 2, (view.bounds.width - 62 - p.who.x) / p.whoScale + 42 * (1 - now))
         who.frame = CGRect(x: p.who.x, y: p.who.y - 8, width: whoLabel.bounds.width * p.whoScale, height: 40)
         whoLabel.layer.position = CGPoint(x: 0, y: 8)
         whoLabel.transform = CGAffineTransform(scaleX: p.whoScale, y: p.whoScale)
@@ -232,6 +249,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         whoLabel.textColor = UIColor(c.dim)
         list.reloadData()
         grab.viewWithTag(1)?.backgroundColor = ink.withAlphaComponent(0.35)
+        disc.backgroundColor = ink.withAlphaComponent(0.16)
+        arrow.tintColor = ink
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -282,7 +301,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         if on { if small { view.bringSubviewToFront(queue) } else { view.insertSubview(queue, belowSubview: foot) } }
         foot.accessibilityElementsHidden = on && small
         list.isScrollEnabled = long && !on
-        for v in [songs, name, who, grab] { v.accessibilityElementsHidden = on }
+        for v in [songs, name, who, shut] { v.accessibilityElementsHidden = on }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 

@@ -32,7 +32,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - The song, its times and the controls stay at the bottom, under your thumb.
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
-- Swipe down to close. The cover goes back to its place in the grid.
+- Swipe down to close, or tap the down arrow at the top right. The cover goes back to its place in the grid. The arrow isn't on the left because the small cover goes there. **Decided** 22 December 2026.
 
 **An artist's page.** The Mac's, laid out for a phone. Matt asked for it on 22 December 2026. Tap the artist's name in Room, or one of their covers on Home.
 
