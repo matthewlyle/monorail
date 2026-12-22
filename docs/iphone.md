@@ -1,6 +1,6 @@
 # tinytunes for iPhone
 
-Status: agreed by Matt, 22 December 2026. Nothing is built yet. Mockups come first.
+Status: agreed by Matt, 22 December 2026. Mockups approved the same day, and building has started. The app is in `../ios/`.
 
 **Decided** marks Matt's choices. Everything else is a proposal. Anything not mentioned works as on the Mac (`app.md`).
 
@@ -39,7 +39,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Holding a cover or a song** opens Play, Play Next, Add to Queue and, for a record or playlist, Download.
 
-**Settings** is one short page: mobile data quality, how much space downloads use, and signing out. It opens from a small button at the top of Home.
+**Settings** is one short page: mobile data quality, downloading on mobile data, how much space downloads use, and signing out. It opens from a small button at the top of Home.
 
 ## Movements
 
@@ -56,7 +56,7 @@ The rule stays: things turn into other things. The springs in `app.md` carry ove
 | Colour filling a cover as it downloads | Us |
 | Covers finding new places when you sort, filter or pinch | Us, as on the Mac |
 | Colour leaving the covers that can't play when the connection goes, and coming back | Us |
-| Letters travelling between page titles | Us, moved over from the Mac. Try it in a mockup first: titles may be too short-lived on a phone to be worth it. |
+| Page titles when you change tab | A short fade. The Mac's travelling letters stay on the Mac. |
 
 A light tap you can feel marks adding to the queue, picking up a song to move it, and a swipe reaching the next record. With Reduce Motion on, movement becomes a short fade.
 
@@ -66,7 +66,7 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 - Original files. **Decided.** They're exact copies from the server.
 - Downloading carries on in the background. If the address changes on the way, such as when you leave home, it starts again at the new one.
 - A playlist that changes in Plex gets its new songs the next time the app is open on Wi-Fi.
-- Downloads only use Wi-Fi unless you say otherwise when starting one on mobile data.
+- Downloads only use Wi-Fi, unless you turn on "Download on mobile data" in Settings. The app doesn't ask each time.
 - They're left out of iCloud backup, because they can be fetched again.
 - With no connection, every record stays in place and the ones that can't play are dimmed. The filter has a Downloaded choice. **Decided.**
 - When the queue runs out with no connection, a downloaded record of a similar genre follows. **Decided.**
@@ -146,7 +146,7 @@ Not confirmed:
 
 1. **Mockups** of Home, Albums, Room at rest and scrolled, the queue, search, a download in progress, no connection, and the Lock Screen, with real covers at iPhone size. Then the main movements. Matt approves these before any app code. **Approved 22 December 2026**, in `../mockups/iphone/index.html`.
 2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same.
-3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early.
+3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and tried in the simulator with a pretend server. Not yet run on the phone.
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets.
 5. **The queue and similar records.**
 6. **Search, sort and filters.**
