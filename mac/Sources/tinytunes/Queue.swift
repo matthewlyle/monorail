@@ -299,7 +299,7 @@ final class QueueView: NSView {
         }
         let n = model.queue.count
         until.string = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : "This is the last song"
-        empty.string = lines.isEmpty ? "Right-click a record or a song and choose Add to Queue." : ""
+        empty.string = lines.isEmpty ? "Right-click an album or a song and choose Add to Queue." : ""
     }
 
     /// Black in Room, dark grey on the black pages.

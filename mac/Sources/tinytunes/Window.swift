@@ -27,7 +27,7 @@ private struct Note: View {
     @Environment(Model.self) private var model
     let size: CGSize
     var body: some View {
-        Text(model.trouble ?? "Getting your records").font(.system(size: 16, design: .rounded)).foregroundStyle(Color(white: 0.67))
+        Text(model.trouble ?? "Getting your albums").font(.system(size: 16, design: .rounded)).foregroundStyle(Color(white: 0.67))
             .frame(width: size.width, height: model.lists.library.albums.isEmpty ? size.height : 56)
     }
 }

@@ -257,7 +257,7 @@ final class Shelf: NSView {
     }
 
     func fill(_ view: CGRect) {
-        guard !entries.isEmpty else { return }
+        guard !entries.isEmpty, !gathering else { return }
         let near: Range<Int>
         if case .row = shape {
             // A row is short, so only its far end waits.
@@ -305,8 +305,12 @@ final class Shelf: NSView {
     /// For the checks: the cover on top while a stack opens or closes.
     var topCover: String? { tiles.values.max { $0.box.zPosition < $1.box.zPosition }?.entry?.covers.first?.id }
 
+    /// While its records gather into a stack, their page is on its way out, and nothing may be taken away.
+    private var gathering = false
+
     /// A stack opens out into its records, or its records gather back into the stack. The page can be in another order than the stack, so the stack says which record is on its front.
     func fan(_ stack: CGRect, front: Album?, out: Bool, done: @escaping () -> Void) {
+        gathering = !out
         var top = entries.firstIndex { $0.covers.first?.id == front?.id }
         if top == nil, !out, let front {
             // A filter can hide the front record. It still has to be there when the stack closes.

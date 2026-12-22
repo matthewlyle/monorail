@@ -485,8 +485,8 @@ final class Bench: NSObject {
                     if page.entries.first?.covers.first?.id != f { differ += 1 }
                     check("\(name) opens with its own cover in front", page.topCover == f); if shot { await ms(70); await still("\(name)-open") }
                     await ms(600)
-                    if filtered { page.show(page.entries.filter { $0.covers.first?.id != f }); (v.pages.current as? GridPage)?.arrange() }
-                    m.back(); check("\(name) closes with it in front", page.topCover == f); if shot { await ms(60); await still("\(name)-close-1"); await ms(90); await still("\(name)-close-2") }
+                    if filtered { page.show(page.entries.filter { $0.covers.first?.id != f }); v.pages.current.arrange() }
+                    m.back(); check("\(name) closes with it in front (\(page.entries.count))", page.topCover == f); if shot { await ms(60); await still("\(name)-close-1"); await ms(90); await still("\(name)-close-2") }
                     await ms(600); if shot { await still("\(name)-after") }
                     check("\(name) is whole again", s.away == nil && !v.pages.isDeep)
                 }
@@ -547,6 +547,57 @@ final class Bench: NSObject {
                 rest("end"); return NSApp.terminate(nil)
             }
             if only == "clicks" { return await part20() }
+            @_optimize(none) @MainActor func part24() async {
+                await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700)
+                @MainActor func page() -> ArtistPage { v.pages.current as! ArtistPage }
+                @MainActor func visit(_ n: String, _ shot: String) async -> ArtistPage { m.openArtist(n); let p = page(); await until(6) { p.look.settled && p.look.kind != nil }; await wait(700); await still(shot); return p }
+                w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
+                var p = await visit("Charli xcx", "rich"); let a = p.look.words.artist!
+                check("a wide picture and a logo", p.look.kind == .wide && p.look.logo); check("a bio, and similar artists you have", !a.bio.isEmpty && !a.similar.isEmpty); print("  \(a.top.count) most played, \(a.similar.count) similar, bio \(p.look.words.lines) lines")
+                check("every record is there", p.shelf.entries.count == m.lists.library.albums.filter { $0.artist == "Charli xcx" }.count && p.shelf.stray == 0)
+                check("newest first", p.shelf.entries.map { $0.covers[0].year ?? 0 } == p.shelf.entries.map { $0.covers[0].year ?? 0 }.sorted(by: >))
+                let was = p.look.mark, bio = p.look.words
+                await click(p.look.words.place.margin + 60, was.maxY + 18 + 24 + 10 + 12); check("clicking the bio opens all of it (\(bio.lines) lines)", bio.open == (bio.lines > 2)); await still("bio"); if bio.open { bio.toggle(); await wait(600) }; check("and it closes", !bio.open)
+                for y in [120, 260, 420] as [CGFloat] { p.scroll(to: y); await wait(120); await still("scroll-\(Int(y))") }
+                p.scroll(to: 900); await wait(120); let small = p.look.mark; check("scrolled, the logo is small beside the back button", small.height < 40 && abs(small.midY - 66) < 1 && small.minX > p.look.words.place.margin + 40); await still("scroll-900"); p.scroll(to: 90_000); await wait(400); await still("foot")
+                p.scroll(to: 0); await wait(200); check("back at the top, it's as it was", p.look.mark == was)
+                m.openArtist(a.similar[0].name); await wait(900); check("a similar artist opens over it", page().name == a.similar[0].name); await key(53); check("Escape goes back to the first", page() === p && p.look.settled); await still("again")
+                if let t = a.top.first { m.play(t); await wait(700); check("a most played song plays", m.player.song?.track.id == t.id); check("without leaving the page", !m.isOpen && page() === p) }
+                m.go(p.shelf, p.shown(p.shelf, 1)); await wait(900); check("a record opens Room", m.isOpen); let from = page(); m.close(); await wait(900); check("and closes back into its place", from === page() && p.shelf.away == nil && !m.isOpen); p.scroll(to: 0)
+                await click(p.look.words.place.margin + 18, 66); check("the back button leaves", !v.pages.isDeep)
+                p = await visit("LUCKI", "photo"); check("only a photo: it sits at the right, with the name in letters", p.look.kind == .side && !p.look.logo); m.back(); await wait(500)
+                p = await visit("Lil Wayne", "bare"); check("nothing at all: the newest cover's colours", p.look.kind == .wash && !p.look.logo && p.look.words.lines == 0); m.back(); await wait(500)
+                for (x, y) in [(756, 804), (900, 700), (1000, 740), (1100, 740)] { w.setContentSize(NSSize(width: x, height: y)); await wait(400); p = await visit("Charli xcx", "size-\(x)"); let l = p.look.words.place; check("\(x) wide: the words start under the picture, and Play is above the bar", l.from + l.mark.height + 18 >= l.hero && l.from + l.mark.height + 18 + 24 + l.bio + 64 < CGFloat(y) - 90); m.back(); await wait(400) }
+                w.setContentSize(NSSize(width: 756, height: 804)); await wait(400); for n in ["Mogwai", "LUCKI", "Lil Wayne"] { _ = await visit(n, "small-\(n.prefix(3))"); m.back(); await wait(400) }
+                w.setContentSize(NSSize(width: 720, height: 560)); await wait(500); p = await visit("Charli xcx", "narrow"); p.scroll(to: 380); await wait(200); await still("narrow-scrolled"); m.back(); await wait(500); p = await visit("LUCKI", "narrow-photo"); m.back(); await wait(500)
+                rest("end"); return NSApp.terminate(nil)
+            }
+            if only == "artist" { return await part24() }
+            @_optimize(none) @MainActor func part25() async {
+                await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700); w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
+                let sort = m.sort, hid = m.hidesSingles
+                m.openArtist("Charli xcx"); let p = v.pages.current as! ArtistPage, o = p.look.words, f = o.filter; await until(6) { p.look.settled && p.look.kind != nil }; await wait(900)
+                let mine = m.lists.library.albums.filter { $0.artist == "Charli xcx" }, right = v.bounds.width * 0.95
+                @MainActor func shown() -> [Album] { p.shelf.entries.map { $0.covers[0] } }
+                check("it starts with the newest", o.sort == .year)
+                p.scroll(to: 200); await wait(200); await click(right - 30, p.rowAt); check("sort opens its menu", o.isSorting(m)); await wait(300); await still("sort-menu")
+                await click(right - 120, p.rowAt - 18 + 8 + 20); check("clicking Title sorts by title", o.sort == .title && !o.hasMenu(m)); await still("title")
+                check("in order", shown().map(\.title) == shown().map(\.title).sorted { $0.localizedStandardCompare($1) == .orderedAscending } && p.shelf.stray == 0 && shown().count == mine.count)
+                o.sort = .added; await wait(600); check("newly added", shown().map(\.added) == mine.map(\.added).sorted(by: >)); o.sort = .played; await wait(600); check("last played", shown().map { $0.played ?? 0 } == mine.map { $0.played ?? 0 }.sorted(by: >)); o.sort = .title; await wait(600)
+                m.menu = .filter(f.id); await wait(900); check("the filter menu has room (\(Int(p.rowAt)))", p.rowAt < 160); await still("filter-menu")
+                let d = f.decadeList[0].decade; f.toggle(decade: d); await wait(700); let row = p.rowAt; await still("filtered-open")
+                check("a decade: \(f.left) of \(mine.count)", shown().count == f.left && shown().allSatisfy { Filter.decade($0) == d } && f.left == mine.filter { Filter.decade($0) == d }.count && p.shelf.stray == 0)
+                await key(53); check("Escape closes only the menu", !o.hasMenu(m) && f.isOn && v.pages.isDeep); check("the row stays put", abs(p.rowAt - row) < 1); await still("filtered")
+                o.hides = true; await wait(700); check("singles hide too", shown().allSatisfy { $0.tracks > 3 && Filter.decade($0) == d } && shown().count == f.left); check("Albums keeps its own order and filters", m.sort == sort && m.hidesSingles == hid && (v.pages.tabs[.albums] as? GridPage)?.filter?.isOn == false)
+                let want = shown(); o.play(); await wait(700); check("Play plays only what's shown, in that order", m.player.song?.album == want.first && Set(m.queue.filter { !$0.mine }.map(\.album.id)).union([want[0].id]) == Set(want.map(\.id)))
+                o.hides = false; f.clear(); await wait(700); check("cleared, all are back", shown().count == mine.count && p.shelf.stray == 0); check("and still by title", o.sort == .title)
+                if let g = f.genreList.first(where: { g in f.decadeList.contains { d in !mine.contains { $0.genres.contains(g.id) && Filter.decade($0) == d.decade } } }), let d = f.decadeList.first(where: { d in !mine.contains { $0.genres.contains(g.id) && Filter.decade($0) == d.decade } }) { f.toggle(genre: g.id); f.toggle(decade: d.decade); await wait(700); check("nothing matches", shown().isEmpty); await still("nothing"); await click(v.bounds.width / 2, p.rowAt + 18 + 60 + 24 + 16 + 18); check("Clear filters brings them back", shown().count == mine.count && !f.isOn) }
+                m.back(); await wait(600); m.openArtist("Charli xcx"); await wait(900); check("opened again, it's newest first with no filters", (v.pages.current as! ArtistPage).look.words.sort == .year && !(v.pages.current as! ArtistPage).look.words.filter.isOn); m.back(); await wait(500)
+                let few = Dictionary(grouping: m.lists.library.albums, by: \.artist).filter { $0.value.count == 2 }.keys.sorted()[0]; m.openArtist(few); await wait(2500); check("two records have no buttons", !(v.pages.current as! ArtistPage).look.words.sorts); await still("few"); m.back(); await wait(500)
+                w.setContentSize(NSSize(width: 720, height: 560)); await wait(500); m.openArtist("Charli xcx"); let q = v.pages.current as! ArtistPage; await wait(1200); m.menu = .filter(q.look.words.filter.id); await wait(900); await still("narrow-filter"); q.look.words.filter.toggle(decade: d); q.look.words.filter.toggleLossless(); m.menu = nil; await wait(700); await still("narrow-filtered")
+                rest("end"); return NSApp.terminate(nil)
+            }
+            if only == "artistsort" { return await part25() }
             @_optimize(none) @MainActor func part23() async {
                 nonisolated struct Seen: Decodable, Sendable { struct Play: Decodable, Sendable { let track: String, at: Int, when: Int, ok: Bool }; struct In: Decodable, Sendable { let plays: [Play]? }; let MediaContainer: In }
                 let base = ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]!, p = m.player

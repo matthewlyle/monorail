@@ -8,6 +8,9 @@ use ureq::Agent;
 pub type Result<T> = std::result::Result<T, String>;
 
 const PLEX_TV: &str = "https://plex.tv";
+/// TheAudioDB's shared free key. It allows 30 questions a minute.
+const AUDIO_DB: &str = "https://www.theaudiodb.com/api/v1/json/123";
+const AUDIO_DB_PICTURES: [&str; 2] = ["https://r2.theaudiodb.com/", "https://www.theaudiodb.com/"];
 
 #[derive(Clone)]
 pub struct Client {
@@ -96,6 +99,8 @@ pub struct Item {
     pub last_viewed_at: Option<u64>,
     pub originally_available_at: Option<String>,
     pub thumb: Option<String>,
+    pub art: Option<String>,
+    pub view_count: u32,
     #[serde(rename = "Media")]
     pub media: Vec<Media>,
     #[serde(rename = "Genre")]
@@ -316,9 +321,33 @@ impl Client {
         Ok(self.items(s, &format!("/library/metadata/{album}/nearest?limit=100&maxDistance=0.5"))?.into_iter().map(|a| a.rating_key).collect())
     }
 
-    pub fn picture(&self, s: &Server, thumb: &str, size: u32) -> Result<Vec<u8>> {
+    /// Everything the server knows about one item.
+    pub fn about(&self, s: &Server, id: &str) -> Result<Value> {
+        let r: Reply<Value> = self.get(&format!("{}/library/metadata/{id}", s.url), Some(&s.token))?;
+        r.container.metadata.into_iter().next().ok_or_else(|| "status 404".into())
+    }
+
+    /// What TheAudioDB has on an artist, or nothing. It's asked by MusicBrainz ID, and told nothing else.
+    pub fn audio_db(&self, brainz: &str) -> Result<Value> {
+        // Checks have their own.
+        let base = std::env::var("TINYTUNES_TEST_SERVER").map_or(AUDIO_DB.into(), |b| b + "/audiodb");
+        let mut v: Value = self.outside(&format!("{base}/artist-mb.php?i={brainz}"))?.body_mut().with_config().limit(4 << 20).read_json().map_err(fail)?;
+        Ok(v["artists"][0].take())
+    }
+
+    pub fn audio_db_picture(&self, url: &str) -> Result<Vec<u8>> {
+        let test = std::env::var("TINYTUNES_TEST_SERVER").is_ok_and(|b| url.starts_with(&(b + "/audiodb/")));
+        if !test && !AUDIO_DB_PICTURES.iter().any(|h| url.starts_with(h)) { return Err("bad picture".into()) }
+        self.outside(url)?.body_mut().with_config().limit(12 << 20).read_to_vec().map_err(fail)
+    }
+
+    fn outside(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>> {
+        self.agent.get(url).config().timeout_global(Some(Duration::from_secs(8))).build().call().map_err(fail)
+    }
+
+    pub fn picture(&self, s: &Server, thumb: &str, (w, h): (u32, u32), upscale: bool) -> Result<Vec<u8>> {
         let thumb: String = thumb.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-        self.agent.get(format!("{}/photo/:/transcode?width={size}&height={size}&minSize=1&upscale=1&url={thumb}", s.url))
+        self.agent.get(format!("{}/photo/:/transcode?width={w}&height={h}&minSize=1&upscale={}&url={thumb}", s.url, upscale as u8))
             .header("X-Plex-Token", &s.token).call().map_err(fail)?
             .body_mut().with_config().limit(20 << 20).read_to_vec().map_err(fail)
     }

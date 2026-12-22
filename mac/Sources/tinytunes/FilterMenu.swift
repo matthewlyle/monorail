@@ -35,6 +35,8 @@ struct Chosen: View {
 struct FilterButton: View {
     @Environment(Model.self) private var model
     let filter: Filter
+    /// Where the open menu's top is in the window.
+    var top: CGFloat = 74
 
     var body: some View {
         let open = filter.isOpen(model), on = filter.isOn && !open
@@ -61,7 +63,7 @@ struct FilterButton: View {
             choices
             ScrollView { choices }.scrollIndicators(.never)
         }
-        .frame(width: 430).frame(maxHeight: model.size.height - 74 - 86, alignment: .top).fixedSize(horizontal: false, vertical: true)
+        .frame(width: 430).frame(maxHeight: model.size.height - top - 86, alignment: .top).fixedSize(horizontal: false, vertical: true)
     }
 
     private var choices: some View {
@@ -110,7 +112,7 @@ private struct Pick: View {
             .background(.white.opacity(on ? 1 : over ? 0.15 : 0.08), in: .capsule).contentShape(.capsule)
         }
         .buttonStyle(Dip(lights: false)).opacity(none ? 0.32 : 1).disabled(none).onHover { over = $0 }
-        .accessibilityLabel("\(name), \(Lists.count(count, "record"))").accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel("\(name), \(Lists.count(count, "album"))").accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
