@@ -1,30 +1,5 @@
 import AppKit
 
-/// What a tile opens.
-enum Go: Hashable {
-    case record(Record)
-    case collection(Collection)
-    case artist(String)
-}
-
-/// Something that fills the window and plays: an album or a playlist.
-struct Record: Hashable {
-    enum Kind { case album, playlist }
-    let kind: Kind, id: String, title: String, line: String, artist: String?, albums: [String]
-    var start = 0
-
-    static func == (a: Record, b: Record) -> Bool { a.kind == b.kind && a.id == b.id }
-    func hash(into h: inout Hasher) { h.combine(id); h.combine(kind) }
-}
-
-struct Entry {
-    enum Look { case cover, mosaic, stack, hero }
-    let go: Go, title: String, sub: String, covers: [Album], look: Look
-    /// Shown large while scrolling quickly.
-    var mark = ""
-    var note = ""
-}
-
 /// One tile's layers. They're used again for another entry when it scrolls away.
 final class Tile {
     let box = CALayer()

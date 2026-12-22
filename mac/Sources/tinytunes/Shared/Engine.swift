@@ -15,7 +15,7 @@ nonisolated struct Track: Decodable, Identifiable, Hashable, Sendable {
 nonisolated struct Playlist: Decodable, Hashable, Sendable { let id: String, title: String, count: Int, covers: [String] }
 nonisolated struct Collection: Decodable, Hashable, Sendable { let id: String, title: String, albums: [String] }
 
-nonisolated struct Library: Decodable, Sendable {
+nonisolated struct Library: Decodable, Equatable, Sendable {
     var albums: [Album] = [], playlists: [Playlist] = [], collections: [Collection] = []
 }
 

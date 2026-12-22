@@ -1,0 +1,36 @@
+import MediaPlayer
+import SwiftUI
+
+/// The few things that differ between the Mac, iPhone and iPad in the files they share.
+enum Device {
+    #if os(macOS)
+    static let name = "Mac", icon = "laptopcomputer"
+    #else
+    static let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    static let name = isPad ? "iPad" : "iPhone", icon = isPad ? "ipad" : "iphone"
+    #endif
+
+    /// A colour's red, green and blue, from 0 to 1.
+    static func parts(_ c: Color) -> (Double, Double, Double) {
+        #if os(macOS)
+        let n = NSColor(c).usingColorSpace(.sRGB)!
+        return (n.redComponent, n.greenComponent, n.blueComponent)
+        #else
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: nil)
+        return (r, g, b)
+        #endif
+    }
+
+    /// The system asks for the Now Playing picture on its own queue.
+    nonisolated static func picture(_ i: CGImage) -> MPMediaItemArtwork {
+        let size = CGSize(width: i.width, height: i.height)
+        return MPMediaItemArtwork(boundsSize: size) { _ in
+            #if os(macOS)
+            NSImage(cgImage: i, size: size)
+            #else
+            UIImage(cgImage: i)
+            #endif
+        }
+    }
+}

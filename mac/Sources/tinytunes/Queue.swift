@@ -1,16 +1,5 @@
 import AppKit
 
-/// One song on its way to playing, playing, or played. `record` is what it was started from: a record or a playlist.
-struct Queued: Equatable {
-    let id: Int, record: Record, track: Track
-    /// Its place in the record or playlist.
-    let index: Int
-    let album: Album
-    /// You added it, so playing something else keeps it.
-    var mine = false
-    var artist: String { track.artist ?? album.artist }
-}
-
 /// A menu row that runs something.
 final class Choice: NSObject {
     private let act: () -> Void

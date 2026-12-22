@@ -123,6 +123,20 @@ pub struct Part {
     pub key: String,
 }
 
+/// A song that was heard, waiting for its server to know.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Play {
+    pub server: String,
+    pub track: String,
+    pub ms: u64,
+    pub at: u64,
+}
+
+/// What Plex's own apps send for a song played without a connection: it counts once, at the time it happened.
+fn play_query(p: &Play) -> String {
+    format!("key=%2Flibrary%2Fmetadata%2F{0}&ratingKey={0}&offline=1&state=stopped&time={1}&duration={1}&updatedAt={2}", p.track, p.ms, p.at)
+}
+
 fn tiers(l: &[Connection]) -> Vec<(u8, String)> {
     l.iter().map(|c| (if c.relay { 2 } else { !c.local as u8 }, c.uri.clone())).collect()
 }
@@ -147,6 +161,15 @@ impl Client {
             .build()
             .into();
         Client { agent, id }
+    }
+
+    /// Adds a play to the server's history.
+    pub fn played(&self, s: &Server, p: &Play) -> Result<()> {
+        if !p.track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
+        self.agent.get(format!("{}/:/timeline?{}", s.url, play_query(p)))
+            .config().timeout_global(Some(Duration::from_secs(15))).build()
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Token", &s.token).call().map(drop).map_err(fail)
     }
 
     fn get<T: DeserializeOwned>(&self, url: &str, token: Option<&str>) -> Result<T> {
@@ -298,5 +321,16 @@ impl Client {
         self.agent.get(format!("{}/photo/:/transcode?width={size}&height={size}&minSize=1&upscale=1&url={thumb}", s.url))
             .header("X-Plex-Token", &s.token).call().map_err(fail)?
             .body_mut().with_config().limit(20 << 20).read_to_vec().map_err(fail)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_play_is_sent_finished_with_its_own_time() {
+        let p = Play { server: "s".into(), track: "9".into(), ms: 200_000, at: 1000 };
+        assert_eq!(play_query(&p), "key=%2Flibrary%2Fmetadata%2F9&ratingKey=9&offline=1&state=stopped&time=200000&duration=200000&updatedAt=1000");
     }
 }

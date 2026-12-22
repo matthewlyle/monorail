@@ -1,16 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum Tab: Int, CaseIterable {
-    case home, albums, playlists, collections
-    var name: String { ["Home", "Albums", "Playlists", "Collections"][rawValue] }
-    var icon: String { ["house.fill", "opticaldisc.fill", "music.note.list", "square.stack.fill"][rawValue] }
-}
-
-enum Sort: String, CaseIterable {
-    case artist = "Artist", title = "Title", year = "Year", added = "Newly added", played = "Last played"
-}
-
 /// The words and buttons at the top of a page. They scroll away with it.
 struct Heading {
     var title: String

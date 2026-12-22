@@ -1,6 +1,6 @@
 """A stand-in Plex server for tests: the exported library, real covers, and tones for songs.
 python3 tools/fake_plex.py lib.json covers-320 covers-800 song.flac"""
-import json,os,random,re,sys
+import json,os,random,re,sys,time
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 R=json.load(open(sys.argv[1]));S,L,SONG=sys.argv[2:5];ART={f[:-4] for f in os.listdir(S)}
@@ -13,11 +13,15 @@ VW={}
 for v in R['views']:VW[(v['artist'],v['album'],v['title'])]=v['at']
 BY={}
 for a in R['albums']:BY[a['id']]=a
-def seen(t):a=BY.get(t['a']);return VW.get((a['artist'],a['title'],t['title'])) if a else None
+PLAYS=[];HOW={};SEEN={}
+def seen(t):
+    if t['id'] in SEEN:return SEEN[t['id']]
+    a=BY.get(t['a']);return VW.get((a['artist'],a['title'],t['title'])) if a else None
 LAST={}
 for t in R['tracks']:
     if seen(t):LAST[t['a']]=max(LAST.get(t['a'],0),seen(t))
 TR={t['id']:t for t in R['tracks']}
+def heard(i,at):t=TR[i];SEEN[i]=at;LAST[t['a']]=max(LAST.get(t['a'],0),at)
 def track(t):
     a=BY.get(t['a'],{});return dict(ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac")])])
 def meta(t):
@@ -39,7 +43,19 @@ class H(BaseHTTPRequestHandler):
     def go(s):
         u=urlparse(s.path);q=parse_qs(u.query);j=lambda d:s.out(json.dumps({'MediaContainer':d}).encode(),'application/json')
         loose=u.path.startswith('/library/parts/') or u.path.endswith('/start.mp3')
-        if u.path!='/identity' and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        if u.path not in ('/identity','/plays','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        # For the checks: what was reported as played, plays from another device, and a server that's too busy.
+        if u.path=='/plays':return j({'plays':PLAYS})
+        if u.path=='/do':
+            if 'busy' in q:HOW['busy']=q['busy'][0]=='1'
+            if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
+            return j({})
+        if u.path=='/:/timeline':
+            if HOW.get('busy'):return s.out(b'','text/plain',503)
+            i=int(q['ratingKey'][0])
+            if i not in TR:return s.out(b'','text/plain',404)
+            ok=q['key']==[f'/library/metadata/{i}'] and q['offline']==['1'] and q['state']==['stopped'] and q['time']==q['duration']==[str(TR[i]['d'])]
+            PLAYS.append({'track':str(i),'at':int(q['updatedAt'][0]),'when':int(time.time()),'ok':ok});heard(i,int(q['updatedAt'][0]));return j({'playbackState':'complete'})
         if u.path=='/identity':return j({'machineIdentifier':'fake'})
         if u.path=='/security/token':return j({} if os.environ.get('NOKEY') else {'token':'transient-test'})
         # Every tenth song is one Sonos can't play as it is.
@@ -64,4 +80,4 @@ class H(BaseHTTPRequestHandler):
             if not m:return s.out(b,'audio/flac',extra={'Accept-Ranges':'bytes'})
             a=int(m[1]);z=min(int(m[2] or len(b)-1),len(b)-1);return s.out(b[a:z+1],'audio/flac',206,{'Accept-Ranges':'bytes','Content-Range':f'bytes {a}-{z}/{len(b)}'})
         s.out(b'','text/plain',404)
-print('ready',flush=True);ThreadingHTTPServer(('127.0.0.1',32499),H).serve_forever()
+print('ready',flush=True);ThreadingHTTPServer(('127.0.0.1',int(os.environ.get('PORT','32499'))),H).serve_forever()

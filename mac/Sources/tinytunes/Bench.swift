@@ -305,10 +305,26 @@ final class Bench: NSObject {
                     await out(0, "taking the first room out", native: true); await person("nohand=1", 1); await out(1, "a speaker that can't pass it on", native: false); await person("nohand=0", 1); await out(0, "and once more", native: true)
                     s.press(.join, era); _ = await until { await both() }; await wait(500); await person("takeout"); check("taken out in the Sonos app, it shows here", await until(5) { s.playing == [den] }); let d2 = await loud(1); check("and the other carries on", d2 && p.playing)
                     await person("joinother"); check("joined there, it shows too", await until(5) { s.playing.count == 2 }); await person("takeout"); _ = await until(5) { s.playing.count == 1 }
-                    s.press(.join, era); _ = await until { await both() }; await wait(700); await person("takeout", 1); check("the first one taken out there: the other takes over", await until(6) { p.room?.id == era && s.playing == [era] }); await wait(1300); let e3 = await seen(); check("and tinytunes follows it (\(Int(e3.at)), \(Int(p.seconds)))", p.playing && e3.state == "PLAYING" && abs(e3.at - p.seconds) < 2 && s.message == nil)
+                    for (i, how) in ["takeout", "takeout=clean", "takeout=late", "takeout=late"].enumerated() {
+                        let a = i % 2 == 0 ? 1 : 0, to = a == 1 ? era : den
+                        s.press(.join, to); _ = await until { await both() }; await wait(700); await person(how, a); check("\(how), the first one: the other takes over", await until(6) { p.room?.id == to && s.playing == [to] }); await wait(1300)
+                        let y = await seen(1 - a), x = await seen(a); check("and tinytunes follows it (\(Int(y.at)), \(Int(p.seconds)))", p.playing && y.state == "PLAYING" && abs(y.at - p.seconds) < 2 && s.message == nil); check("and the address comes off the first", x.uri.isEmpty && x.state != "PLAYING")
+                    }
+                    if let hi = m.lists.library.albums.first(where: { a in let l = m.songs(Lists.record(a)); return a.tracks > 3 && l.count > 1 && l[0].id.hasSuffix("0") && l[0].ms > 130_000 }) {
+                        for (how, a) in [("in the Sonos app", 0), ("here", 1)] {
+                            let from = s.rooms[a].id, to = s.rooms[1 - a].id
+                            if p.room?.id != from { s.move(to: from); _ = await until(8) { !p.waiting } }
+                            m.start([Lists.record(hi)]); _ = await until { !p.waiting }; s.press(.join, to); _ = await until { await both() }; await wait(1500)
+                            let id = p.song!.track.id, was = p.seconds, t = CACurrentMediaTime(); if a == 0 { await person("takeout", a) } else { s.press(.part, from) }
+                            check("a converted song, first room out \(how): the other takes over", await until(8) { p.room?.id == to && s.playing == [to] && !p.waiting }); await wait(1500)
+                            let y = await seen(1 - a), off = p.seconds - was - (CACurrentMediaTime() - t); check("with the same song (\(String(format: "%.1f", off)) s off)", p.song!.track.id == id && y.uri.contains("%2F\(id)&") && y.state == "PLAYING" && y.mute == 0 && p.playing && abs(off) < 2.5 && s.message == nil)
+                        }
+                        m.start([rec]); _ = await until { !p.waiting }; await wait(300)
+                    } else { check("a converted song to try", false) }
+                    s.press(.join, era); _ = await until { await both() }; s.press(.part, den); _ = await until(6) { p.room?.id == era && !p.waiting }; await wait(400)
                     await person("down=1", 1); s.press(.join, den); check("one that can't be reached says so", await until(8) { s.message != nil } && s.playing == [era] && p.playing); print("  \(s.message ?? "")"); await still("unreachable"); await person("down=0", 1); s.show(false); await wait(500); await button(); await wait(300)
                     await key(125); await key(125); await key(125); await key(24, "+"); check("keys: down to a room, then plus", await until { await both() } && !m.searching); await key(27, "-"); check("and minus", await until { s.playing.count == 1 }); s.press(.join, den); _ = await until { await both() }; await key(53); await wait(400); await still("button-both")
-                    s.move(to: "mac"); await wait(1200); let x = await seen(), y = await seen(1); check("back to this Mac empties both", p.isHere && x.uri.isEmpty && y.uri.isEmpty && !y.lead && x.state == "STOPPED" && y.state == "STOPPED")
+                    s.move(to: Speakers.here); await wait(1200); let x = await seen(), y = await seen(1); check("back to this Mac empties both", p.isHere && x.uri.isEmpty && y.uri.isEmpty && !y.lead && x.state == "STOPPED" && y.state == "STOPPED")
                     s.move(to: era); _ = await until { !p.waiting }; s.press(.join, den); _ = await until { await both() }; rest("end"); return NSApp.terminate(nil)
                 }
                 if only == "handover" {
@@ -328,18 +344,18 @@ final class Bench: NSObject {
                     func loud(_ n: Int) async -> Bool { let x = await seen(n); return x.state == "PLAYING" && x.mute == 0 }
                     await person("slow=2.2"); await person("slow=2.2", 1); m.start([rec]); await wait(1300); p.seek(20); await wait(700); let era = s.rooms[0].id, den = s.rooms[1].id
                     await move(era, "Mac to Era, slow to load", nil, 0); await wait(1500); await move(den, "Era to Living Room", 0, 1); check("Era is empty after", await until { await seen().uri.isEmpty })
-                    await wait(1200); s.move(to: "mac"); await wait(1200); check("back on this Mac", p.isHere && p.playing); await person("noseek=1"); await move(era, "a speaker that only jumps while playing", nil, 0); await person("noseek=0")
-                    s.move(to: "mac"); await wait(1000); await person("slow=.1"); await move(era, "a quick speaker", nil, 0); s.move(to: "mac"); await wait(1000); await person("slow=2.2")
-                    s.move(to: era); await wait(1000); await still("moving"); check("still here while it gets ready", p.isHere && p.waiting); s.move(to: "mac"); check("changing your mind keeps it here", p.isHere && p.room == nil && !p.waiting); var ever = false; for _ in 0..<40 { if await loud(0) { ever = true }; await wait(50) }; let e1 = await seen(); check("and Era is never heard (\(e1.state), mute \(e1.mute))", !ever && e1.uri.isEmpty && e1.mute == 0 && p.isHere)
-                    s.move(to: era); await wait(700); m.toggle(); check("pausing on the way stops the sound at once", !p.isHere && !p.playing); await wait(3200); let e2 = await seen(); check("and Era ends up paused (\(e2.state))", e2.state == "PAUSED_PLAYBACK" && e2.mute == 0); m.toggle(); check("Play plays it there", await until { await loud(0) }); s.move(to: "mac"); await wait(900)
+                    await wait(1200); s.move(to: Speakers.here); await wait(1200); check("back on this Mac", p.isHere && p.playing); await person("noseek=1"); await move(era, "a speaker that only jumps while playing", nil, 0); await person("noseek=0")
+                    s.move(to: Speakers.here); await wait(1000); await person("slow=.1"); await move(era, "a quick speaker", nil, 0); s.move(to: Speakers.here); await wait(1000); await person("slow=2.2")
+                    s.move(to: era); await wait(1000); await still("moving"); check("still here while it gets ready", p.isHere && p.waiting); s.move(to: Speakers.here); check("changing your mind keeps it here", p.isHere && p.room == nil && !p.waiting); var ever = false; for _ in 0..<40 { if await loud(0) { ever = true }; await wait(50) }; let e1 = await seen(); check("and Era is never heard (\(e1.state), mute \(e1.mute))", !ever && e1.uri.isEmpty && e1.mute == 0 && p.isHere)
+                    s.move(to: era); await wait(700); m.toggle(); check("pausing on the way stops the sound at once", !p.isHere && !p.playing); await wait(3200); let e2 = await seen(); check("and Era ends up paused (\(e2.state))", e2.state == "PAUSED_PLAYBACK" && e2.mute == 0); m.toggle(); check("Play plays it there", await until { await loud(0) }); s.move(to: Speakers.here); await wait(900)
                     s.move(to: era); await wait(500); m.skip(1); let want = p.song!.track.id; check("skipping on the way plays the new song there", await until(8) { let x = await seen(); return x.state == "PLAYING" && x.uri.contains("/\(want)") && !p.waiting }); check("and only there", !p.isHere)
-                    m.toggle(); await wait(500); s.move(to: den); await wait(700); let d = await seen(1); check("moving while paused stays silent (\(d.state))", d.state == "STOPPED" && !p.isHere && !p.playing); m.toggle(); check("then Play plays it there", await until(8) { await loud(1) }); s.move(to: "mac"); await wait(1000)
+                    m.toggle(); await wait(500); s.move(to: den); await wait(700); let d = await seen(1); check("moving while paused stays silent (\(d.state))", d.state == "STOPPED" && !p.isHere && !p.playing); m.toggle(); check("then Play plays it there", await until(8) { await loud(1) }); s.move(to: Speakers.here); await wait(1000)
                     await person("down=1"); s.move(to: era); check("a room that can't be reached leaves it playing here", await until(12) { p.room == nil && s.message != nil } && p.isHere && p.playing); print("  \(s.message ?? "")"); await person("down=0")
                     rest("end"); return NSApp.terminate(nil)
                 }
                 if only == "rooms" {
                     await button(); check("a click opens the list", s.open); await still("open")
-                    await click(row(0).x, row(0).y); check("clicking the one in use changes nothing", s.open && s.volumes["mac"] == 1 && p.room == nil)
+                    await click(row(0).x, row(0).y); check("clicking the one in use changes nothing", s.open && s.volumes[Speakers.here] == 1 && p.room == nil)
                     await click(200, 300); check("a click outside only closes it", !s.open && !m.isOpen); await button(); await key(53); check("Escape closes it", !s.open)
                     m.start([rec]); await wait(1500); check("it plays on this Mac", p.playing && p.seconds > 0.4); p.seek(65); await wait(400); let sent = p.seconds
                     await button(); await click(row(1).x, row(1).y); check("clicking Era moves it there", await until { !p.waiting && p.room?.name == "Era" }); await still("era")
@@ -357,8 +373,8 @@ final class Bench: NSObject {
                     await person("jump=\(len - 2)"); check("the next song follows by itself", await until(6) { p.song?.track.title == n2 }); await wait(1300); q = await seen(); check("without being sent again (\(q.log.suffix(3)), \(q.state), \(p.playing), \(p.seconds))", q.log.contains("went on") && q.state == "PLAYING" && p.playing && p.seconds < 8)
                     await b.part("skipping in a room") { for _ in 0..<5 { m.skip(1); await wait(220) } }; let want = p.song?.track.id ?? "?"; check("quick skips end on the right song", await until { let x = await seen(); return x.state == "PLAYING" && x.uri.contains("/\(want)") || x.uri.contains("%2F\(want)&") })
                     await wait(1200); m.showQueue(true); await wait(900); await still("queue"); m.showQueue(false); await wait(600); let at = p.seconds
-                    s.move(to: s.rooms[1].id); check("it moves to the other room", await until { !p.waiting }); let a = await seen(), l = await seen(1); check("at the same second (\(Int(at)) then \(l.heard)), and Era is empty", l.state == "PLAYING" && abs(Double(l.heard.first ?? 99) - at) < 4 && a.state == "STOPPED" && a.uri.isEmpty)
-                    let back = p.seconds; s.move(to: "mac"); await wait(1500); let g = await seen(1); check("and back to this Mac (\(Int(back)) then \(Int(p.seconds)))", p.playing && p.room == nil && abs(p.seconds - back - 1.5) < 2.5 && g.state == "STOPPED" && g.uri.isEmpty)
+                    s.move(to: s.rooms[1].id); check("it moves to the other room", await until { !p.waiting }); _ = await until(2) { await seen().uri.isEmpty }; let a = await seen(), l = await seen(1); check("at the same second (\(Int(at)) then \(l.heard)), and Era is empty", l.state == "PLAYING" && abs(Double(l.heard.first ?? 99) - at) < 4 && a.state == "STOPPED" && a.uri.isEmpty)
+                    let back = p.seconds; s.move(to: Speakers.here); await wait(1500); let g = await seen(1); check("and back to this Mac (\(Int(back)) then \(Int(p.seconds)))", p.playing && p.room == nil && abs(p.seconds - back - 1.5) < 2.5 && g.state == "STOPPED" && g.uri.isEmpty)
                     m.close(); await wait(600); await b.part("the list opening and closing") { for _ in 0..<6 { timed { s.show(true) }; await wait(650); s.show(false); await wait(600) } }; said("the list")
                     await button(); await key(0, "a"); check("typing closes the list and searches", !s.open && m.searching); m.endSearch(); await wait(400)
                     w.setContentSize(NSSize(width: 720, height: 560)); await wait(600); await still("small"); s.show(true); await wait(600); await still("small-open"); check("the bar fits the smallest window", m.bar.frame.minX >= 16 && SpeakerList.frame(m).maxX <= 708); s.show(false); await wait(400)
@@ -531,6 +547,32 @@ final class Bench: NSObject {
                 rest("end"); return NSApp.terminate(nil)
             }
             if only == "clicks" { return await part20() }
+            @_optimize(none) @MainActor func part23() async {
+                nonisolated struct Seen: Decodable, Sendable { struct Play: Decodable, Sendable { let track: String, at: Int, when: Int, ok: Bool }; struct In: Decodable, Sendable { let plays: [Play]? }; let MediaContainer: In }
+                let base = ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]!, p = m.player
+                func get(_ url: String) async -> [Seen.Play] { (try? JSONDecoder().decode(Seen.self, from: await URLSession.shared.data(for: URLRequest(url: URL(string: url)!, cachePolicy: .reloadIgnoringLocalCacheData)).0))?.MediaContainer.plays ?? [] }
+                // The server remembers earlier runs.
+                let before = await get(base + "/plays").count
+                @discardableResult func ask(_ path: String) async -> [Seen.Play] { Array(await get(base + path).dropFirst(before)) }
+                @MainActor func plays(_ t: Track, _ n: Int, _ time: Double = 5) async -> [Seen.Play] { let end = CACurrentMediaTime() + time; while true { let l = await ask("/plays").filter { $0.track == t.id }; if l.count >= n || CACurrentMediaTime() > end { return l }; await wait(100) } }
+                @MainActor func first() -> String? { if case .record(let r)? = v.pages.tabs[.home]?.shelves[0].entries.first?.go { r.id } else { nil } }
+                /// Songs the stand-in file is long enough for.
+                let l = m.lists.library.albums.filter { a in let t = m.songs(Lists.record(a)); return t.count > 3 && t.allSatisfy { (100_000...180_000).contains($0.ms) } }, a = l[0]
+                @MainActor func to(_ part: Double) { p.seek(Double(p.song!.track.ms) / 1000 * part) }
+                _ = await ask("/do?busy=0"); m.start([Lists.record(a)]); await wait(1200); let one = p.song!.track
+                to(0.5); await wait(1500); m.toggle(); to(0.95); await wait(1200); var x = await ask("/plays").filter { $0.track == one.id }; check("half a song, or a jump while paused, doesn't count", x.isEmpty)
+                to(0.89); m.toggle(); x = await plays(one, 1, 6); check("nine tenths of it does", x.count == 1 && x[0].ok); check("with the time it happened", x.first.map { abs($0.at - $0.when) < 3 } == true)
+                to(0.92); await wait(1500); x = await ask("/plays").filter { $0.track == one.id }; check("and only once", x.count == 1)
+                await ask("/do?busy=1"); m.skip(1); await wait(900); let two = p.song!.track; check("on to another song", two.id != one.id); to(0.905); await wait(2500); x = await ask("/plays").filter { $0.track == two.id }; check("a server that can't answer isn't told", x.isEmpty)
+                let at = Date().timeIntervalSince1970; await wait(4000); await ask("/do?busy=0"); await m.update(); x = await plays(two, 1); check("it's told later, with the real time (\(x.first.map { $0.when - $0.at } ?? -1) s before)", x.count == 1 && x[0].ok && Double(x[0].at) <= at + 1 && x[0].when - x[0].at >= 3)
+                await m.update(); x = await ask("/plays").filter { $0.track == two.id }; check("and not again", x.count == 1)
+                // Another device plays something.
+                let other = l.first { $0 != a && $0.id != first() }!, third = m.songs(Lists.record(other))[2]
+                await ask("/do?played=\(third.id)&at=\(Int(Date().timeIntervalSince1970) + 5)"); await m.update()
+                check("a song played on another device leads Home", first() == other.id); if case .record(let r)? = v.pages.tabs[.home]?.shelves[0].entries.first?.go { check("at the same song", r.start == 2) }
+                await still("home"); return NSApp.terminate(nil)
+            }
+            if only == "plays" { return await part23() }
             @_optimize(none) @MainActor func part21() async {
                 var g = SystemRandomNumberGenerator()
                 for gap in [0, 0, 0, 0, 5, 5, 25, 60, 120, 240] {
