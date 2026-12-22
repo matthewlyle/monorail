@@ -146,7 +146,7 @@ Not confirmed:
 
 1. **Mockups** of Home, Albums, Room at rest and scrolled, the queue, search, a download in progress, no connection, and the Lock Screen, with real covers at iPhone size. Then the main movements. Matt approves these before any app code. **Approved 22 December 2026**, in `../mockups/iphone/index.html`.
 2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same.
-3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and tried in the simulator with a pretend server. Not yet run on the phone.
+3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and run on Matt's phone the same day: signing in, the library, playing while locked and the Lock Screen controls all work.
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets.
 5. **The queue and similar records.**
 6. **Search, sort and filters.**
