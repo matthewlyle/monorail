@@ -5,8 +5,9 @@ struct RoomPlace {
     let margin, side, top, right: CGFloat
     init(_ s: CGSize) {
         margin = (s.width * 0.07).rounded()
-        side = max(160, min(390, s.width * 0.33, s.height - 270)).rounded()
-        top = ((s.height - side - 150) / 2).rounded()
+        // 184 is the controls under the cover. They stay clear of the tab bar, which takes the bottom 86.
+        side = max(160, min(390, s.width * 0.33, s.height - 318)).rounded()
+        top = min((s.height - side - 184) / 2, s.height - side - 184 - 86).rounded()
         right = margin + side + margin
     }
     var cover: CGRect { CGRect(x: margin, y: top, width: side, height: side) }
@@ -120,12 +121,16 @@ func clock(_ s: Double) -> String {
 private struct Transport: View {
     @Environment(Model.self) private var model
     let album: Album, place: RoomPlace
+    /// Where you're dragging the time to. The song moves there when you let go.
+    @State private var drag: Double?
+    @State private var back = 0
+    @State private var ahead = 0
 
     var body: some View {
         let c = model.colours(album), p = model.player, here = model.showsPlaying
         let i = here ? p.song!.index : model.pick
         let track = model.tracks.indices.contains(i) ? model.tracks[i] : nil
-        let length = Double(track?.ms ?? 0) / 1000, at = here ? p.seconds : 0
+        let length = Double(track?.ms ?? 0) / 1000, at = here ? drag ?? min(p.seconds, length) : 0
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(track?.title ?? "").font(.system(size: 18, weight: .semibold, design: .rounded)).frame(height: 26)
@@ -133,37 +138,50 @@ private struct Transport: View {
             }
             .lineLimit(1).contentTransition(.opacity).frame(height: 60, alignment: .top)
 
-            Capsule().fill(c.ink.opacity(0.24)).frame(height: 3)
-                .overlay(alignment: .leading) { Capsule().fill(c.ink).frame(width: length > 0 ? place.side * min(1, at / length) : 0) }
-                .frame(height: 18).contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in if here { p.seek(length * min(max(g.location.x / place.side, 0), 1)) } })
-
-            HStack(spacing: 0) {
-                time(at, forward: p.forward).frame(minWidth: 44, alignment: .leading)
+            bar(at, length, c, on: here)
+            HStack {
+                time(at, forward: p.forward)
                 Spacer(minLength: 0)
-                HStack(spacing: min(18, (place.side - 220) / 2)) {
-                    icon("backward.fill", "Previous", size: 20) { model.skip(-1) }.offset(x: here ? 0 : 62).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0)
-                    icon(here && p.playing ? "pause.fill" : "play.fill", here && p.playing ? "Pause" : "Play", size: 25) { here ? model.toggle() : model.play() }
-                        .background { Circle().fill(c.ink.opacity(0.16)).frame(width: 49, height: 49).scaleEffect(here ? 0.6 : 1).opacity(here ? 0 : 1) }
-                    icon("forward.fill", "Next", size: 20) { model.skip(1) }.offset(x: here ? 0 : -62).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0)
-                }
-                Spacer(minLength: 0)
-                time(length, forward: p.forward).frame(minWidth: 44, alignment: .trailing)
+                time(length, forward: p.forward)
             }
-            .padding(.top, 4)
-            // Only a new song or record rolls the digits. Ticking doesn't.
+            .foregroundStyle(drag == nil ? c.dim : c.ink)
+            // Only a new song or album rolls the digits. Ticking doesn't.
             .animation(model.calm ? nil : .snappy46, value: track?.id)
+
+            HStack(spacing: min(34, (place.side - 180) / 2)) {
+                icon("backward.fill", "Previous", size: 28, wide: 58, bounce: back) { back += 1; model.skip(-1) }.offset(x: here ? 0 : 92).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
+                icon(here && p.playing ? "pause.fill" : "play.fill", here && p.playing ? "Pause" : "Play", size: 40, wide: 64) { here ? model.toggle() : model.play() }.zIndex(1)
+                icon("forward.fill", "Next", size: 28, wide: 58, bounce: ahead) { ahead += 1; model.skip(1) }.offset(x: here ? 0 : -92).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
+            }
+            .frame(maxWidth: .infinity).frame(height: 64)
+            .animation(model.calm ? nil : .snappy46, value: here)
         }
+        .onChange(of: track?.id) { drag = nil }
         .frame(width: place.side).padding(.leading, place.margin).padding(.top, place.top + place.side + 20)
     }
 
-    private func time(_ s: Double, forward: Bool) -> some View {
-        Text(clock(s)).font(.system(size: 16, design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
+    private func bar(_ at: Double, _ length: Double, _ c: Colours, on: Bool) -> some View {
+        Rectangle().fill(c.ink.opacity(0.24))
+            .overlay(alignment: .leading) { Rectangle().fill(c.ink).frame(width: length > 0 ? place.side * min(1, at / length) : 0) }
+            .frame(height: drag == nil ? 6 : 12).clipShape(.capsule).frame(height: 22).contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                if on { drag = length * min(max(g.location.x / place.side, 0), 1) }
+            }.onEnded { _ in
+                if let d = drag { model.player.seek(d) }
+                drag = nil
+            })
+            .animation(model.calm ? nil : .spring(duration: 0.25), value: drag == nil)
+            .accessibilityElement().accessibilityLabel("Time").accessibilityValue("\(clock(at)) of \(clock(length))")
+            .accessibilityAdjustableAction { d in if on { model.player.seek(min(max(at + (d == .increment ? 15 : -15), 0), length)) } }
     }
 
-    private func icon(_ name: String, _ label: String, size: CGFloat, _ act: @escaping () -> Void) -> some View {
+    private func time(_ s: Double, forward: Bool) -> some View {
+        Text(clock(s)).font(.system(size: 15, design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
+    }
+
+    private func icon(_ name: String, _ label: String, size: CGFloat, wide: CGFloat, bounce: Int = 0, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Image(systemName: name).font(.system(size: size)).contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 44).contentShape(.rect)
+            Image(systemName: name).font(.system(size: size)).contentTransition(.symbolEffect(.replace)).symbolEffect(.bounce.down, options: .speed(1.4), value: model.calm ? 0 : bounce).frame(width: wide, height: wide).contentShape(.rect)
         }
         .buttonStyle(Dip(round: model.colours(album).ink)).accessibilityLabel(label)
     }

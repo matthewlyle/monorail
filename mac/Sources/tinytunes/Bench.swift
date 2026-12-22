@@ -81,6 +81,16 @@ final class Bench: NSObject {
                 }
                 func hit(_ q: String, _ k: Hit.Kind) async -> Int? { for c in q { NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: String(c), charactersIgnoringModifiers: String(c), isARepeat: false, keyCode: 0)!, atStart: false); await wait(30) }; await wait(500); return m.hits.firstIndex { $0.kind == k } }
                 await until(5) { !m.isEmptyLibrary }; await wait(800)
+                // From Home into an artist and back.
+                for sh in v.pages.current.shelves { for (i, e) in sh.entries.enumerated() { if case .artist = e.go { await film("home-artist", 1.8) { m.go(sh, i) }; await film("home-artist-back", 1.4) { m.back() }; break } } }
+                // The queue opens, grows for more songs, shrinks again and closes.
+                if scenes?.contains("queue-in") == true {
+                    let few = m.lists.library.albums.filter { $0.tracks > 3 && $0.tracks < 6 }, was = m.similar; if was { m.toggleSimilar() }
+                    m.start([Lists.record(few[0])]); await wait(900); await film("queue-in") { m.showQueue(true) }
+                    m.go(to: .albums); await wait(900); m.showQueue(true); await wait(900)
+                    await film("queue-grow") { m.enqueue(v.pages.current.shelves[0], 1) }; await film("queue-shrink") { m.remove(Set(m.queue.dropFirst(2).map(\.id))) }; await film("queue-out") { m.showQueue(false) }
+                    if was { m.toggleSimilar() }
+                }
                 await film("tab-albums") { m.go(to: .albums) }; await film("tab-playlists") { m.go(to: .playlists) }; await film("open-playlist") { open(0) }; await film("close-playlist") { m.back() }
                 await film("tab-collections") { m.go(to: .collections) }; await film("open-collection") { open(0) }; await film("close-collection") { m.back() }
                 m.go(to: .albums); await wait(700); v.pages.current.scroll(to: 6000); await wait(900); await film("open-album") { open(0) }; await film("close-album") { m.back() }
@@ -208,7 +218,7 @@ final class Bench: NSObject {
                 m.skip(-1); await wait(700); check("Previous goes back too", m.player.song?.track.title == one[2] && names() == Array(one[3...]) && m.played.isEmpty)
                 for _ in 0..<7 { m.skip(1); await wait(120) }; await wait(700); check("only the last five are kept (\(m.played.count))", m.played.count == 5 && q.stray == 0)
                 q.scrollTo(q.end); await wait(100); await still("end"); check("scrolled to the end \(q.why)", q.stray == 0)
-                await click(m.bar.frame.midX, v.bounds.height - 45); check("the round button closes the queue", !m.queueOpen && m.tab == .albums)
+                await click(m.bar.frame.minX + 5 + BarPlace.tab * (CGFloat(Tab.albums.rawValue) + 0.5), v.bounds.height - 45); check("the tab you are on closes the queue", !m.queueOpen && m.tab == .albums)
                 m.openPlaying(); await wait(900); check("Room opens on it", m.showsPlaying); m.showQueue(true); await wait(900); await still("open-room")
                 let before = m.queue.count; m.showQueue(false); await wait(700); m.enqueue(song: 1); await wait(900); check("one song can be added from Room", m.queue.count == before + 1 && m.queue.last?.track.title == m.tracks[1].title); m.enqueue(song: 0, next: true); await wait(900); check("or played next", m.queue.first?.track.title == m.tracks[0].title)
                 let mine = names(); m.close(); await wait(800); m.start([Lists.record(al[two[2]])]); await wait(900); check("playing something else keeps what you added", names() == m.tracksAfter(al[two[2]]) + mine)
@@ -232,10 +242,10 @@ final class Bench: NSObject {
                 check("it's by someone else, and a whole record", one.map { $0.artist != al[i].artist && $0.tracks > 3 && m.after.count == $0.tracks } ?? false)
                 check("it shares a genre", one.map { !Set($0.genres).isDisjoint(with: al[i].genres) } ?? false)
                 check("it isn't counted as queued", m.queue.count == al[i].tracks - 1)
-                m.showQueue(true); await wait(800); q.scrollTo(q.end); await wait(100); check("it shows in the queue \(q.why)", q.stray == 0); await still("alone")
+                m.showQueue(true); await wait(800); q.scrollTo(q.end); await wait(100); check("it shows in the queue \(q.why)", q.stray == 0); await still("alone"); q.scrollTo(q.similarTop); await wait(100)
                 await click(q.refreshAt.x, q.refreshAt.y); await wait(400); let two = m.after.first?.album
                 check("refresh finds another", two != nil && two != one && m.queueOpen && q.stray == 0); await still("another")
-                q.scrollTo(q.end); await wait(100); await click(q.similarAt.x, q.similarAt.y); await wait(500); check("the switch turns it off", !m.similar && m.after.isEmpty && q.stray == 0); await still("off")
+                q.scrollTo(q.similarTop); await wait(100); await click(q.similarAt.x, q.similarAt.y); await wait(500); check("the switch turns it off", !m.similar && m.after.isEmpty && q.stray == 0); await still("off")
                 await click(q.similarAt.x, q.similarAt.y); await found(); await wait(400); check("and on again", m.similar && !m.after.isEmpty && q.stray == 0)
                 let ids = Set(m.after.map(\.id)), was = m.after.first?.album; m.remove(Set([m.after[0].id])); await wait(400); check("removing one of its songs leaves the rest", m.after.count == ids.count - 1); m.remove(ids); await wait(900); check("removing them all finds another", !m.after.isEmpty && m.after.first?.album != was)
                 await key(53); await wait(500); check("closed, nothing is left over \(q.why)", q.count == 0 && q.stray == 0)
@@ -677,6 +687,19 @@ final class Bench: NSObject {
                 await click(m.bar.frame.midX, y); check("the round button closes Room", !m.isOpen && m.shown == nil)
                 await click(m.bar.pillFrame.minX + 120, y); check("clicking what's playing opens it", m.isOpen && m.showsPlaying)
                 await key(53); check("Escape closes it", !m.isOpen)
+                do {
+                    open(1, 0); await wait(700); m.play(); await wait(500)
+                    for (n, size) in [("controls", NSSize(width: 1100, height: 740)), ("controls-small", NSSize(width: 720, height: 560)), ("controls-large", NSSize(width: 1500, height: 950))] {
+                        w.setContentSize(size); await wait(500); let p = RoomPlace(v.bounds.size), mid = p.margin + p.side / 2, line = p.top + p.side + 20 + 60 + 11, keys = line + 11 + 18 + 32, long = Double(m.player.song!.track.ms) / 1000
+                        check("\(n): the keys stay above the tab bar", keys + 32 <= v.bounds.height - 74); check("the cover fits", p.top > 34)
+                        await click(p.margin + p.side / 2, line); check("clicking the middle of the bar goes there (\(Int(m.player.seconds)) of \(Int(long)))", abs(m.player.seconds - long / 2) < 4)
+                        await click(mid, keys); check("the big key pauses", !m.player.playing); await click(mid, keys); check("and plays", m.player.playing)
+                        let far = 61 + min(34, (p.side - 180) / 2), was = m.player.song!.index; await click(mid + far, keys); check("Next", m.player.song!.index == was + 1); await click(mid - far, keys); check("Previous", m.player.song!.index == was)
+                        await pull(CGPoint(x: p.margin + 10, y: line), CGPoint(x: p.margin + p.side * 0.75, y: line)); check("dragging the time lands where you let go (\(Int(m.player.seconds)))", abs(m.player.seconds - long * 0.75) < 4)
+                        await still(n)
+                    }
+                    w.setContentSize(NSSize(width: 1100, height: 740)); await wait(500); m.close(); await wait(800)
+                }
                 await key(49); check("Space pauses", !m.player.playing)
                 await click(m.bar.pillFrame.maxX - 28, y); check("the bar's button plays", m.player.playing && !m.isOpen)
                 let right = v.bounds.width * 0.95
@@ -698,6 +721,24 @@ final class Bench: NSObject {
                 rest("end"); return NSApp.terminate(nil)
             }
             if only == "clicks" { return await part20() }
+            /// Follows the front cover from an opened stack back to its place, without looking at the screen.
+            @_optimize(none) @MainActor func part29() async {
+                await until(5) { !m.isEmptyLibrary }; await wait(800)
+                func trip(_ n: String, _ sh: Shelf, _ i: Int, scroll: CGFloat) async {
+                    m.go(sh, i); await wait(1500); let p = v.pages.current, mine = p.shelves[0]; p.scroll(to: scroll); await wait(300)
+                    let to = v.pages.convert(sh.cover(i), from: sh), id = sh.entries[i].covers.first?.id
+                    var log: [(Double, CGFloat?)] = []; m.back(); let from = CACurrentMediaTime()
+                    while CACurrentMediaTime() - from < 1.2 * slow, sh.away != nil { log.append(((CACurrentMediaTime() - from) * 1000, mine.seen(id).map { let r = v.pages.layer!.convert($0, from: mine.layer!); return hypot(r.midX - to.midX, r.midY - to.midY) })); await wait(8) }
+                    let there = log.dropFirst(2), lost = there.filter { $0.1 == nil }.count, d = there.compactMap(\.1), jump = zip(d, d.dropFirst()).map { $1 - $0 }.max() ?? 99
+                    print("  \(n): \(log.enumerated().filter { $0.offset % 4 == 0 }.map { "\(Int($0.element.0)):\($0.element.1.map { String(Int($0)) } ?? "gone")" }.joined(separator: " "))")
+                    check("\(n): the cover is there all the way (\(lost) gone of \(there.count))", lost == 0 && !d.isEmpty); check("it never jumps back (\(Int(jump)))", jump < 6); check("and lands on its stack (\(String(format: "%.1f", d.last ?? 99)) away)", (d.last ?? 99) < 4); await wait(500)
+                }
+                let home = v.pages.current
+                for sh in home.shelves { for (i, e) in sh.entries.enumerated() { if case .artist = e.go { await trip("Home", sh, i, scroll: 0); await trip("Home, scrolled", sh, i, scroll: 500); break } } }
+                m.go(to: .collections); await wait(700); await trip("a collection", v.pages.current.shelves[0], 0, scroll: 0)
+                NSApp.terminate(nil)
+            }
+            if only == "gather" { return await part29() }
             @_optimize(none) @MainActor func part24() async {
                 await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700)
                 @MainActor func page() -> ArtistPage { v.pages.current as! ArtistPage }
@@ -844,6 +885,13 @@ final class Bench: NSObject {
     private static func picture(_ w: NSWindow, _ path: String) {
         // Only the words and buttons at the top of the page, for when the screen is locked.
         if ProcessInfo.processInfo.environment["TINYTUNES_DRAWN"] != nil, let v = w.contentView as? StageView {
+            let model = v.pages.current.model
+            if model.isOpen, model.face != nil {
+                let r = ImageRenderer(content: Words(place: RoomPlace(v.bounds.size)).environment(model).frame(width: v.bounds.width, height: v.bounds.height, alignment: .topLeading).background(Color(red: 0.45, green: 0.1, blue: 0.12)).overlay(alignment: .topLeading) { let c = RoomPlace(v.bounds.size).cover; Color.gray.frame(width: c.width, height: c.height).offset(x: c.minX, y: c.minY) }.overlay(alignment: .bottom) { Capsule().fill(.black.opacity(0.5)).frame(width: 340, height: 58).padding(.bottom, 16) })
+                r.scale = 2
+                if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(filePath: path)) }
+                return
+            }
             let h = v.pages.current.head!, r = ImageRenderer(content: h.rootView.frame(width: h.frame.width, height: min(h.frame.height, v.bounds.height)).background(.black))
             r.scale = 2
             if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(filePath: path)) }

@@ -34,20 +34,20 @@ final class QueueView: NSView {
         }
         func lay(_ l: Line, _ width: CGFloat, _ when: String) {
             box.bounds = CGRect(x: 0, y: 0, width: width, height: l.height)
-            title.frame = CGRect(x: QueueView.wordsX, y: 8, width: max(0, width - QueueView.wordsX - 128), height: 21)
-            sub.frame = CGRect(x: QueueView.wordsX, y: 29, width: max(0, width - QueueView.wordsX - 128), height: 19)
+            title.frame = CGRect(x: QueueView.wordsX, y: 8, width: max(0, width - QueueView.wordsX - 92), height: 21)
+            sub.frame = CGRect(x: QueueView.wordsX, y: 29, width: max(0, width - QueueView.wordsX - 92), height: 19)
             sub.isHidden = !l.head
-            time.frame = CGRect(x: width - 124, y: l.height / 2 - 10, width: 112, height: 20)
+            time.frame = CGRect(x: width - 88, y: l.height / 2 - 10, width: 76, height: 20)
             if time.string as? String != when { time.string = when }
             box.opacity = QueueView.strength(l.part)
         }
     }
-    private static let dimmed = NSColor(white: 0.67, alpha: 1), side: CGFloat = 48, wordsX: CGFloat = 76, inset: CGFloat = 14, edge: CGFloat = 24
+    private static let dimmed = NSColor(white: 0.67, alpha: 1), side: CGFloat = 48, wordsX: CGFloat = 74, inset: CGFloat = 14, edge: CGFloat = 12, foot: CGFloat = 40
     private static func strength(_ p: Part) -> Float { p == .played || p == .after ? 0.45 : 1 }
 
     private let model: Model
     private let shape = CALayer(), list = CALayer(), rail = CALayer(), mark = CALayer(), over = CALayer(), cross = CALayer(), glow = CALayer(), top = CAGradientLayer(), low = CAGradientLayer()
-    private let head = words(44, .bold, .white), until = words(20, .regular, dimmed), empty = words(16, .regular, dimmed)
+    private let head = words(28, .bold, .white), until = words(16, .regular, dimmed), empty = words(16, .regular, dimmed)
     private let similar = CALayer(), knob = CALayer(), then = words(15, .regular, dimmed), again = CALayer()
     private let icon = CALayer()
     private var lines: [Line] = [], runs: [Run] = [], heading: CGFloat?, tall: CGFloat = 0, rest: CGFloat = 0
@@ -74,6 +74,7 @@ final class QueueView: NSView {
         shape.cornerCurve = .continuous
         list.masksToBounds = true
         head.string = "Up next"
+        empty.isWrapped = true
         then.string = "Then something similar"
         similar.cornerRadius = 11
         knob.bounds = CGRect(x: 0, y: 0, width: 18, height: 18)
@@ -109,19 +110,20 @@ final class QueueView: NSView {
 
     private var place: RoomPlace { RoomPlace(bounds.size) }
     private var panel: CGRect {
-        let x = place.right - place.margin / 2
-        return CGRect(x: x, y: 12, width: bounds.width - 12 - x, height: bounds.height - 24)
+        // As tall as its songs, up to a height that stays clear of the bar.
+        let list = lines.isEmpty ? 44 : tall - rest, most = max(420, bounds.height * 0.75).rounded(), w = min(400, bounds.width - 24)
+        return CGRect(x: bounds.width - 12 - w, y: 12, width: w, height: min(most, 96 + Self.inset + list + Self.foot))
     }
     private var next: Queued? { model.queue.first ?? model.after.first }
     var button: CGRect { CGRect(x: bounds.width - 48, y: 12, width: 36, height: 36) }
     /// The visible part of the list, inside the open shape.
-    private var port: CGRect { CGRect(x: 0, y: 144, width: panel.width, height: max(0, panel.height - 144)) }
+    private var port: CGRect { CGRect(x: 0, y: 96, width: panel.width, height: max(0, panel.height - 96)) }
     private var wide: CGFloat { panel.width - Self.edge * 2 }
     /// The switch, in the list, on the line that introduces the similar songs.
     private var similarPlace: CGRect { CGRect(x: Self.edge + wide - 12 - 38, y: (heading ?? 0) + 11, width: 38, height: 22) }
     private var crossPlace: CGRect { CGRect(x: panel.width - 50, y: 10, width: 40, height: 40) }
     private var texts: [CALayer] { [list, head, until, empty, cross] }
-    private var limit: CGFloat { max(rest, hold, tall + 60 + Self.inset - port.height) }
+    private var limit: CGFloat { max(rest, hold, tall + Self.foot + Self.inset - port.height) }
 
     /// Works out where every song goes.
     private func plan() {
@@ -208,13 +210,13 @@ final class QueueView: NSView {
     private func arrange() {
         let p = panel, w = port
         restyle()
-        head.frame = CGRect(x: 36, y: 46, width: max(0, p.width - 100), height: 54)
-        until.frame = CGRect(x: 36, y: 104, width: max(0, p.width - 72), height: 28)
-        empty.frame = CGRect(x: 36, y: w.minY + Self.inset + 8, width: max(0, p.width - 72), height: 22)
+        head.frame = CGRect(x: Self.edge + 12, y: 20, width: max(0, p.width - 90), height: 36)
+        until.frame = CGRect(x: Self.edge + 12, y: 58, width: max(0, p.width - 48), height: 22)
+        empty.frame = CGRect(x: Self.edge + 12, y: w.minY + Self.inset, width: max(0, p.width - 48), height: 44)
         cross.frame = crossPlace
         list.frame = w
         top.frame = CGRect(x: 0, y: 0, width: w.width, height: Self.inset)
-        low.frame = CGRect(x: 0, y: w.height - 60, width: w.width, height: 60)
+        low.frame = CGRect(x: 0, y: w.height - Self.foot, width: w.width, height: Self.foot)
         then.isHidden = heading == nil
         again.isHidden = heading == nil || !model.similar
         similar.isHidden = heading == nil
@@ -334,7 +336,7 @@ final class QueueView: NSView {
     /// The queue changed. Songs move to their new places, and anything new fades in.
     func sync(arriving: Set<Int> = [], turning: Bool = false) {
         guard bounds.width > 0 else { return }
-        let was = seen(), home = !open || abs(scroll - rest) < 1
+        let was = seen(), size = (shape.presentation() ?? shape).bounds, home = !open || abs(scroll - rest) < 1
         let line = rail.position.y + (then.presentation() ?? then).position.y, slid = (knob.presentation() ?? knob).position.x
         let turning = turning && open && !model.calm && press == nil
         if turning { hold = scroll }
@@ -356,7 +358,10 @@ final class QueueView: NSView {
                 }
                 if slid != knob.position.x { knob.spring("position.x", slid, knob.position.x, time: 0.32, bounce: 0.2) }
             }
-            if !moving { set(open ? 1 : 0) }
+            if !moving {
+                set(open ? 1 : 0)
+                if open, !model.calm, abs(size.height - shape.bounds.height) > 0.5 { shape.spring("bounds", size, shape.bounds, time: 0.42) } else { shape.removeAnimation(forKey: "bounds") }
+            }
         }
     }
 
@@ -605,13 +610,15 @@ final class QueueView: NSView {
     /// The middle of a song's row, a cover or a button in the window.
     func middle(_ id: Int, cover: Bool = false) -> CGPoint? {
         let y = panel.minY + port.minY + Self.inset - scroll
-        if cover { return run(of: id).map { CGPoint(x: panel.minX + 60, y: y + coverY($0) + 24) } }
+        if cover { return run(of: id).map { CGPoint(x: panel.minX + Self.edge + 36, y: y + coverY($0) + 24) } }
         return lines.first { $0.song.id == id }.map { CGPoint(x: panel.minX + 200, y: y + $0.y + $0.height / 2) }
     }
     var refreshAt: CGPoint { CGPoint(x: panel.minX + again.frame.midX, y: panel.minY + port.minY + Self.inset - scroll + again.frame.midY) }
     var similarAt: CGPoint { CGPoint(x: panel.minX + similarPlace.midX, y: refreshAt.y) }
     func scrollTo(_ y: CGFloat) { quietly { scroll = max(0, min(limit, y)); write(); fill() } }
     var end: CGFloat { limit }
+    /// Scrolled here, the switch and refresh are at the top of the list.
+    var similarTop: CGFloat { heading ?? 0 }
 
     // MARK: Choosing
 
@@ -667,7 +674,7 @@ final class QueueView: NSView {
         if !open { return button.contains(q) ? self : nil }
         if panel.contains(q) { return self }
         // Room's controls keep working beside the open queue. Anywhere else closes it.
-        if model.bar.frame.contains(q) || (model.isOpen && q.y > place.top + place.side) { return nil }
+        if model.bar.frame.contains(q) || (model.isOpen && q.x < place.right && q.y > place.top + place.side) { return nil }
         return self
     }
 

@@ -26,7 +26,7 @@ struct SpeakerList: View {
 
     /// Where the open list sits: level with the button, on the side that leaves a record's controls clear.
     static func frame(_ model: Model) -> CGRect {
-        let b = model.bar.speaker, right = model.isOpen || model.queueOpen
+        let b = model.bar.speaker, right = model.isOpen
         let h = 20 + 36 + step * CGFloat(model.speakers.ids.count) + (model.speakers.message == nil ? 0 : 36)
         let x = min(max(12, right ? b.minX : b.maxX - wide), model.size.width - 12 - wide)
         return CGRect(x: x, y: b.maxY - h, width: wide, height: h)

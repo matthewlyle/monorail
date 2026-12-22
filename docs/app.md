@@ -22,7 +22,7 @@ There is no Artists tab. You reach an artist by typing the name or clicking it a
 - The playing album sits to the right of the tabs in its own glass shape: small cover, song, artist, play or pause. Click it to open Room.
 - The Sonos control is a round glass button at the end of the bar. It opens a list of speakers. **Decided.** In Room it stays, next to the tab button.
 - With nothing playing, that shape isn't there. It grows out of the bar when music starts.
-- In Room, for the album that's playing, the bar shrinks to one round button showing the tab you came from. It does the same while the queue is open. The small cover has become Room's cover, so it isn't shown twice.
+- In Room, for the album that's playing, the bar shrinks to one round button showing the tab you came from. The small cover has become Room's cover, so it isn't shown twice.
 - Command-1 to Command-4 switch tabs. Plain letters always search.
 - Each tab remembers where you scrolled. Clicking the tab you're on goes back to its top, or closes an open collection or artist first.
 
@@ -96,6 +96,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Every cover has the same corners, 6 points, in grids, Room and the queue, and while it moves between them.
 - Right-click a cover, or a song in Room, for Play, Play Next and Add to Queue. In Room, pointing at a song also shows a plus that adds it. An album or a playlist is added as all of its songs.
 - The queue is a list of songs, each with the time it starts: the last five you played, the one playing, what's next, then something similar. **Decided.**
+- Open, it's 400 points wide and only as tall as its songs, up to three quarters of the window, then it scrolls. It stays clear of the bar, which doesn't change.
 - Songs in a row from one album share a cover, which stays in view while they scroll past. **Decided.**
 - Played songs are dimmed, above the one playing. Click one to go back to it, and everything after it follows again.
 - Click a song to play it, which skips the ones before it. Click a cover to select its songs. Drag a song to move it, or a cover to move all of its songs. Shift with the up and down arrows moves them too, and Delete removes them.
@@ -105,6 +106,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 - The whole right side of Room scrolls as one: title, artist, year and songs. The cover and controls stay put. **Decided.**
 - It scrolls by itself only to keep the current song in view.
+- The controls under the cover follow Apple Music: large plain symbols, and the times under a bar with no knob, which thickens while you drag it. The song jumps when you let go. **Decided.**
 
 ## Similar albums
 

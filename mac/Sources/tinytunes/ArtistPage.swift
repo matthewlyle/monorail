@@ -95,6 +95,8 @@ final class ArtistPage: Page {
         pic.minificationFilter = .trilinear
         scene.masksToBounds = true
         soft.contentsGravity = .resizeAspectFill
+        // Clear until it has something to show, or it would fade out without ever fading in.
+        soft.opacity = 0
         soft.minificationFilter = .trilinear
         scene.addSublayer(soft)
         scene.addSublayer(pic)
@@ -154,6 +156,7 @@ final class ArtistPage: Page {
     func arrive(_ f: Face) {
         quietly {
             soft.contents = f.photo
+            soft.opacity = 1
             soft.frame = filled
             travel(f.rect, out: false) { [weak self] in self?.rest() }
         }

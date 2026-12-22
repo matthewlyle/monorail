@@ -222,6 +222,8 @@ final class Shelf: NSView {
             columns = max(1, entries.count)
             size = CGSize(width: entries.isEmpty ? width : rect(entries.count - 1).maxX + margin, height: s + Self.caption + 16)
         }
+        // Covers on their way back into a stack finish the trip, whatever the page does around them.
+        if gathering { return size }
         quietly {
             for (i, t) in tiles { entries.indices.contains(i) ? put(t, i) : drop(i) }
             circle()
@@ -369,6 +371,8 @@ final class Shelf: NSView {
         ring.frame = (hero ? r : entries[selected].look == .stack ? cover(selected) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)).insetBy(dx: -6, dy: -6)
     }
 
+    /// For the checks: where a record's tile is on screen right now.
+    func seen(_ id: String?) -> CGRect? { tiles.values.first { $0.entry?.covers.first?.id == id && !$0.box.isHidden && $0.box.animation(forKey: "transform") != nil }?.box.presentation().map { let k = $0.transform.m11, f = $0.frame; return CGRect(x: f.minX, y: f.minY, width: side * k, height: side * k) } }
     /// For the checks: the cover on top while a stack opens or closes.
     var topCover: String? { tiles.values.max { $0.box.zPosition < $1.box.zPosition }?.entry?.covers.first?.id }
 

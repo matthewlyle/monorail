@@ -144,7 +144,7 @@ import SwiftUI
 
     var bar: BarPlace {
         let here = isOpen && player.song != nil && player.song?.record == shown
-        return BarPlace(size: size, pill: player.song != nil && !here && !queueOpen, small: here || queueOpen, aside: queueOpen, speakers: !speakers.rooms.isEmpty)
+        return BarPlace(size: size, pill: player.song != nil && !here, small: here, speakers: !speakers.rooms.isEmpty)
     }
 
     // MARK: Pages

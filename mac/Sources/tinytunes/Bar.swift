@@ -4,8 +4,6 @@ import SwiftUI
 struct BarPlace {
     static let tab: CGFloat = 82, tabs = tab * 4 + 10, pill: CGFloat = 290, tall: CGFloat = 58, gap: CGFloat = 10, low: CGFloat = 16
     let size: CGSize, pill: Bool, small: Bool
-    /// Beside the open queue, the round button moves to the left.
-    var aside = false
     /// There are speakers, so there's a button for them at the end.
     var speakers = false
 
@@ -14,7 +12,7 @@ struct BarPlace {
     var pillWide: CGFloat { min(Self.pill, size.width - 32 - tabsWide - Self.gap - (speakers ? Self.gap + Self.tall : 0)) }
     var frame: CGRect {
         let w = tabsWide + (pill ? Self.gap + pillWide : 0) + (speakers ? Self.gap + Self.tall : 0)
-        return CGRect(x: aside ? 16 : ((size.width - w) / 2).rounded(), y: size.height - Self.low - Self.tall, width: w, height: Self.tall)
+        return CGRect(x: ((size.width - w) / 2).rounded(), y: size.height - Self.low - Self.tall, width: w, height: Self.tall)
     }
     var pillFrame: CGRect { CGRect(x: frame.minX + tabsWide + Self.gap, y: frame.minY, width: pillWide, height: Self.tall) }
     var speaker: CGRect { CGRect(x: frame.maxX - Self.tall, y: frame.minY, width: Self.tall, height: Self.tall) }
@@ -36,11 +34,10 @@ struct Bar: View {
                 if place.speakers { SpeakerButton().transition(.scale(scale: 0.5).combined(with: .opacity)) }
             }
         }
-        .offset(x: place.aside ? 16 - (model.size.width - place.frame.width) / 2 : 0)
         .frame(width: model.size.width, height: model.size.height - BarPlace.low, alignment: .bottom)
         .foregroundStyle(model.barInk)
         .environment(\.colorScheme, model.barInk == .white ? .dark : .light)
-        .animation(model.calm ? .easeOut(duration: 0.15) : slow > 1 ? .spring(duration: 0.34 * slow, bounce: 0.14) : .spring(duration: 0.34, bounce: 0.14), value: [place.small, place.pill, place.aside, place.speakers])
+        .animation(model.calm ? .easeOut(duration: 0.15) : slow > 1 ? .spring(duration: 0.34 * slow, bounce: 0.14) : .spring(duration: 0.34, bounce: 0.14), value: [place.small, place.pill, place.speakers])
     }
 }
 
