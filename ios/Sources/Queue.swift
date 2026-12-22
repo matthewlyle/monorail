@@ -1,6 +1,6 @@
 import UIKit
 
-/// One black shape in Room. Closed, it's the round button in the corner. Open, it's a list of songs: the last few played, the one playing, what's next, then something similar.
+/// One black shape in Room. Closed, it's the round button in the corner. Open, it's a list of songs: the last few played, the one playing, what's next, then something similar. With none of those, it's a small card around the button.
 final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private enum Part { case played, now, next, after }
     /// A song's place in the list.
@@ -21,16 +21,24 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     var hideSpot: (Bool) -> Void = { _ in }
     /// You pulled it down far enough to close.
     var pulled: () -> Void = {}
+    /// It's the round button again.
+    var closed: () -> Void = {}
+    /// There's nothing to list.
+    var bare: Bool { model.player.song == nil && model.queue.isEmpty && model.played.isEmpty && model.after.isEmpty }
 
     private(set) var open = false
+    /// It's the card.
+    private(set) var small = false
     /// It's behind the clock.
     private(set) var overTop = false
     var topChanged: () -> Void = {}
     private var moving = false, turn = 0, laid = CGSize.zero, radius: CGFloat = 54
     private let shape = UIView(), inside = UIView(), port = UIView(), scroll = Scroll(), probe = UIView()
-    private let head = label(.round(34, .bold)), until = label(.digits(17), grey), empty = label(.round(17), grey, lines: 0)
+    private let head = label(.round(34, .bold)), until = label(.digits(17), grey)
+    private let nothing = label(.round(20, .bold)), hint = label(.round(16), grey, lines: 0), cross = UIButton(type: .system)
     private let fade = Fade([.clear, .black, .black, .clear], [0, 0.03, 0.94, 1])
     private let tail = UIView(), then = label(.round(17), grey), again = UIButton(type: .system), same = UISwitch()
+    private weak var away: UITapGestureRecognizer?
     private let pan = UIPanGestureRecognizer(), press = UILongPressGestureRecognizer()
     private var lines: [Line] = [], runs: [Run] = [], heading: CGFloat?, tall: CGFloat = 0, rest: CGFloat = 0, hold: CGFloat = 0
     private var rows: [Int: Row] = [:], discs: [Int: Disc] = [:]
@@ -48,7 +56,12 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         probe.cornerConfiguration = .corners(radius: .containerConcentric(minimum: 30))
         head.text = "Up next"
         head.accessibilityTraits = .header
-        empty.text = "Hold an album or a song and choose Add to Queue."
+        nothing.text = "Nothing queued"
+        nothing.accessibilityTraits = .header
+        hint.text = "Hold an album or a song and choose Add to Queue."
+        cross.tintColor = .white
+        cross.accessibilityLabel = "Close the queue"
+        cross.addAction(UIAction { [weak self] _ in self?.pulled() }, for: .touchUpInside)
         scroll.delegate = self
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = true
@@ -66,10 +79,16 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         same.addAction(UIAction { _ in model.toggleSimilar() }, for: .valueChanged)
         for v in [then, again, same] { tail.addSubview(v) }
         scroll.addSubview(tail)
-        for v in [port, head, until, empty] { inside.addSubview(v) }
+        for v in [port, head, until, nothing, hint, cross] { inside.addSubview(v) }
+        for v in [nothing, hint] { v.alpha = 0 }
+        cross.isHidden = true
         shape.addSubview(inside)
         addSubview(probe)
         addSubview(shape)
+        let away = UITapGestureRecognizer(target: self, action: #selector(tappedAway))
+        away.delegate = self
+        addGestureRecognizer(away)
+        self.away = away
         pan.addTarget(self, action: #selector(panned))
         pan.delegate = self
         shape.addGestureRecognizer(pan)
@@ -83,12 +102,17 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { open && shape.frame.contains(p) }
+    override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { open && (small || shape.frame.contains(p)) }
 
     // MARK: Places
 
     /// The round button, which is also where the close button is.
     private var button: CGRect { CGRect(x: bounds.width - 64, y: bounds.height - 78, width: 44, height: 44) }
+    /// The card's corners follow the button's, which sits in the bottom right one.
+    private var card: CGRect {
+        let w = min(300, bounds.width - 16), h = 48 + hint.sizeThatFits(CGSize(width: w - 94, height: 999)).height + 20
+        return CGRect(x: button.maxX + 12 - w, y: button.maxY + 12 - h, width: w, height: h)
+    }
     private var full: CGRect { bounds.insetBy(dx: 8, dy: 8) }
     private var wide: CGFloat { full.width - Self.edge * 2 }
     private var high: CGFloat { port.bounds.height }
@@ -117,10 +141,12 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         head.frame = CGRect(x: 20, y: top, width: bounds.width - 40, height: 40)
         until.frame = CGRect(x: 20, y: top + 40, width: bounds.width - 40, height: 23)
         port.frame = CGRect(x: full.minX, y: top + 68, width: full.width, height: max(1, bounds.height - Self.foot - top - 68))
-        empty.frame = CGRect(x: 20, y: port.frame.minY + 12, width: bounds.width - 40, height: 50)
+        nothing.frame = CGRect(x: card.minX + 20, y: card.minY + 18, width: card.width - 40, height: 26)
+        hint.frame = CGRect(x: card.minX + 20, y: card.minY + 48, width: card.width - 94, height: card.height - 68)
+        cross.frame = button
         fade.gradient.locations = [0, 4 / high, 1 - 34 / high, 1].map { NSNumber(value: $0) }
         scroll.frame = port.bounds
-        put(open ? full : button, open ? radius : 22)
+        put(!open ? button : small ? card : full, !open ? 22 : small ? 34 : radius)
         if open { sync() }
     }
 
@@ -246,7 +272,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         again.frame = CGRect(x: same.frame.minX - 50, y: 7, width: 44, height: 44)
         again.alpha = model.similar ? 1 : 0
         if same.isOn != model.similar { same.setOn(model.similar, animated: open && !moving) }
-        empty.isHidden = !lines.isEmpty
     }
 
     /// Lets go of rows and covers that are out of sight or no longer in the list.
@@ -286,7 +311,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     /// The queue changed. Songs move to their new places, and anything new fades in.
     func sync(turning: Bool = false) {
-        guard open, laid != .zero else { return }
+        guard open, !small, laid != .zero else { return }
         let home = abs(offset - rest) < 2, turning = turning && !model.calm
         if let l = lift, !l.ids.isSubset(of: model.queue.map(\.id)) { drop(false) } else if let l = lift {
             // The song changed while you were holding one.
@@ -335,6 +360,12 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     func set(_ on: Bool) {
         guard on != open, laid != .zero else { return }
+        if on {
+            // Closing into the button, it can still change its mind.
+            if !moving || !bare { small = bare }
+            for v in [head, until, port] { v.isHidden = small }
+            cross.isHidden = !small
+        }
         open = on
         turn += 1
         moving = true
@@ -343,8 +374,49 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         shape.accessibilityElementsHidden = !on
         Frames.watch(on ? "queue opens" : "queue closes")
         clock?.invalidate()
-        clock = on ? Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.write() } } : nil
-        on ? grow(mine) : shrink(mine)
+        clock = on && !small ? Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.write() } } : nil
+        if small { on ? unfold(mine) : fold(mine) } else { on ? grow(mine) : shrink(mine) }
+    }
+
+    /// The button grows into the card, and its icon stays where it is.
+    private func unfold(_ mine: Int) {
+        UIView.performWithoutAnimation {
+            shape.transform = .identity
+            inside.alpha = 1
+            icon("list.bullet", false)
+        }
+        if model.calm {
+            UIView.performWithoutAnimation { put(card, 34); icon("xmark", false); shape.alpha = 0; for v in [nothing, hint] { v.alpha = 1 } }
+            UIView.animate(withDuration: 0.16) { self.shape.alpha = 1 } completion: { _ in if mine == self.turn { self.moving = false } }
+            return
+        }
+        icon("xmark")
+        for (i, v) in [nothing, hint].enumerated() {
+            UIView.performWithoutAnimation { v.alpha = 0; v.transform = CGAffineTransform(translationX: 14, y: 22) }
+            spring(0.4, 0.12, after: (0.14 + 0.03 * Double(i)) * slow) { v.alpha = 1; v.transform = .identity }
+        }
+        spring(0.42, 0.2) { self.put(self.card, 34) } done: { [weak self] in if let self, mine == turn { moving = false } }
+    }
+
+    private func fold(_ mine: Int) {
+        if model.calm {
+            UIView.animate(withDuration: 0.16) { self.shape.alpha = 0 } completion: { _ in
+                guard mine == self.turn else { return }
+                self.end()
+                self.put(self.button, 22)
+                self.shape.alpha = 1
+            }
+            return
+        }
+        icon("list.bullet")
+        UIView.animate(withDuration: 0.11 * slow, delay: 0, options: .beginFromCurrentState) { for v in [self.nothing, self.hint] { v.alpha = 0 } }
+        spring(0.36) { self.put(self.button, 22) } done: { [weak self] in if let self, mine == turn { end() } }
+    }
+
+    private func icon(_ name: String, _ moves: Bool = true) {
+        let i = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold))
+        guard moves, let v = cross.imageView else { return cross.setImage(i, for: .normal) }
+        UIView.transition(with: v, duration: 0.2 * slow, options: .transitionCrossDissolve) { self.cross.setImage(i, for: .normal); self.cross.layoutIfNeeded() }
     }
 
     private func grow(_ mine: Int) {
@@ -375,12 +447,12 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
                 }
                 spring(0.46, 0.16, after: 0.04 + 0.09 * d) { v.transform = .identity; v.alpha = to }
             }
-            for v in [head, until, empty] {
+            for v in [head, until] {
                 UIView.performWithoutAnimation { v.alpha = 0 }
                 UIView.animate(withDuration: 0.2 * slow, delay: 0.13 * slow) { v.alpha = 1 }
             }
         } else {
-            spring(0.3) { for v in near { v.transform = .identity }; for v in [self.head, self.until, self.empty] { v.alpha = 1 }; self.place() }
+            spring(0.3) { for v in near { v.transform = .identity }; for v in [self.head, self.until] { v.alpha = 1 }; self.place() }
         }
         spring(0.46, 0.16) { self.put(self.full, self.radius) } done: { [weak self] in
             guard let self, mine == turn else { return }
@@ -424,7 +496,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         UIView.animate(withDuration: 0.11 * slow, delay: 0, options: .beginFromCurrentState) { [self] in
             for r in rows.values { r.alpha = 0 }
             for d in discs.values { d.alpha = 0 }
-            for v in [head, until, empty, tail] { v.alpha = 0 }
+            for v in [head, until, tail] { v.alpha = 0 }
         }
         spring(0.42) { self.put(self.button, 22) } done: { [weak self] in if let self, mine == turn { end() } }
     }
@@ -437,6 +509,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         discs = [:]
         tail.alpha = 1
         inside.alpha = 0
+        for v in [nothing, hint] { v.alpha = 0 }
+        closed()
     }
 
     private var nowDisc: Disc? { model.player.song.flatMap { discs[$0.id] } }
@@ -493,6 +567,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard open else { return false }
+        if g === away { return small && !shape.frame.contains(g.location(in: self)) }
+        if small { return g === pan && pan.velocity(in: self).y > 0 }
         if g === press { return swipe == nil && !scroll.isDecelerating && hit(press.location(in: scroll))?.part == .next }
         guard g === pan, lift == nil, swipe == nil else { return g !== pan }
         let v = pan.velocity(in: self), p = pan.location(in: self)
@@ -507,8 +583,15 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         return v.y > abs(v.x) && (offset <= 0 || p.y < port.frame.minY)
     }
 
+    @objc private func tappedAway() { pulled() }
+
     @objc private func panned() {
         let t = pan.translation(in: self), v = pan.velocity(in: self), over = pan.state != .began && pan.state != .changed
+        if small {
+            guard over else { return UIView.performWithoutAnimation { put(card.offsetBy(dx: 0, dy: max(0, t.y) * 0.3), 34, pull: max(0, t.y) * 0.3) } }
+            if pan.state == .ended, t.y > 50 || v.y > 500 { return pulled() }
+            return spring(0.42, 0.16) { self.put(self.card, 34) }
+        }
         if let s = swipe {
             let still = s.part == .now, x = min(0, still ? t.x * 0.2 : t.x)
             for v in s.views { v.transform = CGAffineTransform(translationX: x, y: 0) }

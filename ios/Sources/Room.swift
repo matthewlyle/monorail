@@ -11,6 +11,8 @@ import SwiftUI
     var here: Bool { model.player.song?.record == record }
     /// The queue is open, so the controls belong to what's playing.
     var queue = false
+    /// The queue is open as a card, with nothing in it. Room stays as it was.
+    var card = false
     /// How many songs you just added.
     var added: Int?
     init(_ r: Record) { record = r }
@@ -46,7 +48,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let o = UIViewController.Transition.ZoomOptions()
         o.alignmentRectProvider = { [weak self] _ in self.map { $0.place($0.now).cover } }
         o.interactiveDismissShouldBegin = { [weak self] c in
-            guard let self, c.willBegin, !state.queue else { return false }
+            guard let self, c.willBegin, !queue.open else { return false }
             return swipe.state != .changed && (list.contentOffset.y <= 0 || c.location.y < 130) && !inTime(c.location)
         }
         preferredTransition = .zoom(options: o) { [weak self] _ in self?.source }
@@ -110,6 +112,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         queue.hideSpot = { [weak self] in self?.box.isHidden = $0 }
         queue.topChanged = { [weak self] in UIView.animate(withDuration: 0.2) { self?.setNeedsStatusBarAppearanceUpdate() } }
         queue.pulled = { [weak self] in self?.toggleQueue() }
+        // Under the controls, whose icon it carries.
+        queue.closed = { [weak self] in if let self { view.insertSubview(queue, belowSubview: foot) } }
         if let a = state.face { front = make(a) }
         fill()
     }
@@ -117,7 +121,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); Frames.watch("room opens") }
     override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); Frames.watch("room closes") }
     override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); if isBeingDismissed || presentingViewController == nil { model.closed() } }
-    override func accessibilityPerformEscape() -> Bool { if state.queue { toggleQueue() } else { dismiss(animated: true) }; return true }
+    override func accessibilityPerformEscape() -> Bool { if queue.open { toggleQueue() } else { dismiss(animated: true) }; return true }
 
     private var tone: Colours { state.face.map { model.colours($0) } ?? .plain }
     override var preferredStatusBarStyle: UIStatusBarStyle { tone.tone == "light" && !queue.overTop ? .darkContent : .lightContent }
@@ -268,16 +272,21 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     // MARK: Queue
 
     private func toggleQueue() {
-        let on = !state.queue
-        state.queue = on
-        foot.open = on
+        let on = !queue.open
         queue.set(on)
+        let small = queue.small
+        state.queue = on && !small
+        state.card = on && small
+        foot.open = on && !small
+        // The card covers the controls. The whole list goes behind them.
+        if on { if small { view.bringSubviewToFront(queue) } else { view.insertSubview(queue, belowSubview: foot) } }
+        foot.accessibilityElementsHidden = on && small
         list.isScrollEnabled = long && !on
         for v in [songs, name, who, grab] { v.accessibilityElementsHidden = on }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
-    func queueChanged(turning: Bool) { queue.sync(turning: turning) }
+    func queueChanged(turning: Bool) { if state.card, !queue.bare { toggleQueue() } else { queue.sync(turning: turning) } }
 
     /// Where something you add lands: the queue button.
     var landing: UIView { foot.target }
@@ -393,7 +402,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard g === swipe else { return true }
-        guard !state.queue else { return false }
+        guard !queue.open else { return false }
         let v = swipe.velocity(in: view), p = swipe.location(in: view)
         // The very edge is for going back.
         return abs(v.x) > abs(v.y) * 1.2 && p.x > 24 && box.frame.insetBy(dx: -20, dy: -10).contains(p)
