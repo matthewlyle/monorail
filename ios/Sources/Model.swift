@@ -245,9 +245,10 @@ import SwiftUI
     var barCover: UIView? { tabs?.bar.cover }
 
     /// What holding a cover or a song offers.
-    static func menu(keep r: Record? = nil, play: @escaping () -> Void, add: @escaping (_ next: Bool) -> Void) -> UIMenu {
+    static func menu(keep r: Record? = nil, song t: Track? = nil, play: @escaping () -> Void, add: @escaping (_ next: Bool) -> Void) -> UIMenu {
         func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
-        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (r.map { [UIMenu(options: .displayInline, children: keeping($0))] } ?? []))
+        let last = r.map(keeping) ?? t.map(keeping) ?? []
+        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]))
     }
 
     /// Downloading something, stopping that, or removing it.
@@ -259,6 +260,19 @@ import SwiftUI
         case .done: [item("Remove Download", "trash") { d.remove(r) }]
         case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
         case .going, .waiting: [stop]
+        }
+    }
+
+    /// The same for one song. One that comes with its album or a playlist is kept and removed with that.
+    static func keeping(_ t: Track) -> [UIAction] {
+        func item(_ n: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: n, image: UIImage(systemName: i)) { _ in f() } }
+        let d = model.downloads, stop = item("Stop Downloading", "xmark") { d.remove(t) }
+        if d.isCovered(t) { return [] }
+        return switch d.mark(t) {
+        case .none: [item("Download", "arrow.down") { Touch.tap(); d.keep(t) }]
+        case .here: [item("Remove Download", "trash") { d.remove(t) }]
+        case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
+        case .coming, .waiting: [stop]
         }
     }
 

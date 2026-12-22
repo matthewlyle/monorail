@@ -282,7 +282,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         if s.shape == .songs {
             let t = s.tracks[p.item]
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-                Model.menu { model.play(t) } add: { next in model.add(model.waiting(t), next: next, from: (self?.list.cellForItem(at: p) as? SongTile)?.cover) }
+                Model.menu(song: t) { model.play(t) } add: { next in model.add(model.waiting(t), next: next, from: (self?.list.cellForItem(at: p) as? SongTile)?.cover) }
             }
         }
         let go = s.shape == .faces ? Go.artist(s.near[p.item].name) : s.entries[p.item].go

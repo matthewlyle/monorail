@@ -60,7 +60,7 @@ final class KeepButton: UIButton {
         }
         guard new else { return }
         settling?.cancel()
-        settled = s == .done && first
+        settled = s == .done && (first || was == Downloads.State.none)
         write(s, moving: !first)
         menu = s == .none ? nil : UIMenu(children: Model.keeping(r))
         showsMenuAsPrimaryAction = s != .none
@@ -166,6 +166,58 @@ final class KeepButton: UIButton {
             icon.center = CGPoint(x: x + 8, y: h / 2)
             text.frame = CGRect(x: x + 22, y: 0, width: w, height: h)
             text.alpha = max(0, 1 - small * 2)
+        }
+    }
+}
+
+/// Whether one song is on this phone, or on its way.
+final class SongMark: UIView {
+    static let side: CGFloat = 17
+    private let icon = UIImageView(), spinner = Spinner()
+    /// Nil when there's nothing to say about it.
+    var track: Track? { didSet { if track != oldValue { update(); setNeedsUpdateProperties() } } }
+    var colour = UIColor.white { didSet { icon.tintColor = colour; spinner.colour = colour } }
+    /// The row shows that it's coming in its own way.
+    var spins = true
+    private(set) var now = Downloads.Mark.none
+    /// It takes up room, or stopped doing so.
+    var changed: () -> Void = {}
+
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        isUserInteractionEnabled = false
+        isHidden = true
+        icon.contentMode = .center
+        for v in [icon, spinner] { v.frame = bounds; addSubview(v) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func updateProperties() { super.updateProperties(); update() }
+
+    private func update() {
+        now = track.map(model.downloads.mark) ?? .none
+        let name: String? = switch now {
+        case .none, .coming: nil
+        case .here: "arrow.down.circle.fill"
+        case .waiting: model.downloads.roams ? "wifi.slash" : "wifi"
+        case .stuck: "exclamationmark.arrow.circlepath"
+        case .full: "exclamationmark.circle"
+        }
+        icon.image = name.flatMap { UIImage(systemName: $0, withConfiguration: UIImage.SymbolConfiguration(pointSize: now == .here ? 15 : 12, weight: .semibold)) }
+        spinner.isHidden = now != .coming || !spins
+        let hide = name == nil && spinner.isHidden
+        if hide != isHidden { isHidden = hide; changed() }
+    }
+
+    /// For VoiceOver.
+    var words: String? {
+        switch now {
+        case .none: nil
+        case .coming: "Downloading"
+        case .waiting: "Waiting for Wi-Fi"
+        case .stuck: "Couldn't be downloaded"
+        case .full: "No space left"
+        case .here: "Downloaded"
         }
     }
 }

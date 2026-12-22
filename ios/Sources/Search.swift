@@ -91,7 +91,9 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
     func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { hits.count }
     func tableView(_ t: UITableView, cellForRowAt p: IndexPath) -> UITableViewCell {
         let c = t.dequeueReusableCell(withIdentifier: "hit", for: p) as! HitCell
-        c.show(hits[p.row])
+        var song: Track?
+        if case .song(let r, let i) = found(hits[p.row]) { song = model.songs(r)[safe: i] }
+        c.show(hits[p.row], song)
         return c
     }
 
@@ -122,10 +124,11 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
 
     func tableView(_ t: UITableView, contextMenuConfigurationForRowAt p: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
         guard let f = found(hits[p.row]) else { return nil }
-        var record: Record?
+        var record: Record?, song: Track?
         if case .go(.record(let r)) = f { record = r }
+        if case .song(let r, let i) = f { song = model.songs(r)[safe: i] }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu(keep: record) {
+            Model.menu(keep: record, song: song) {
                 switch f {
                 case .go(let g): model.start(g)
                 case .song(let r, let i): model.begin([r], at: i)
@@ -171,13 +174,15 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
 private final class HitCell: UITableViewCell {
     static var high: CGFloat { 22 + Type.tall(22, 17) + Type.tall(20, 15) }
     let cover = CoverView()
-    private let title = label(.round(17, .semibold)), sub = label(.round(15), grey), kind = label(.round(15), grey)
+    private let title = label(.round(17, .semibold)), sub = label(.round(15), grey), kind = label(.round(15), grey), mark = SongMark()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
         selectionStyle = .none
-        for v in [cover, title, sub, kind] { contentView.addSubview(v) }
+        mark.colour = grey
+        mark.changed = { [weak self] in self?.setNeedsLayout() }
+        for v in [cover, title, sub, kind, mark] { contentView.addSubview(v) }
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -188,7 +193,10 @@ private final class HitCell: UITableViewCell {
         if contentView.alpha != (on ? 0.6 : 1) { spring(0.2) { self.contentView.alpha = on ? 0.6 : 1 } }
     }
 
-    func show(_ h: Hit) {
+    override var accessibilityValue: String? { get { mark.words } set {} }
+
+    func show(_ h: Hit, _ song: Track?) {
+        mark.track = song
         guard let a = model.lists.byID[h.album] else { return }
         cover.show(a)
         cover.layer.cornerRadius = h.kind == .artist ? 24 : coverCorner
@@ -208,7 +216,8 @@ private final class HitCell: UITableViewCell {
         super.layoutSubviews()
         // Large text needs the width more than it needs to say what kind of thing it is.
         kind.isHidden = Type.isLarge
-        let w = contentView.bounds.width, h = contentView.bounds.height, k = kind.isHidden ? -14 : kind.intrinsicContentSize.width, x: CGFloat = 82, room = w - 20 - k - 14 - x, one = Type.tall(22, 17), two = Type.tall(20, 15)
+        let w = contentView.bounds.width, h = contentView.bounds.height, k = kind.isHidden ? -14 : kind.intrinsicContentSize.width, x: CGFloat = 82, m = mark.isHidden ? 0 : SongMark.side + 8, room = w - 20 - k - 14 - m - x, one = Type.tall(22, 17), two = Type.tall(20, 15)
+        mark.center = CGPoint(x: w - 20 - max(0, k) - (k > 0 ? 8 : 0) - SongMark.side / 2, y: h / 2)
         cover.frame = CGRect(x: 20, y: (h - 48) / 2, width: 48, height: 48)
         kind.frame = CGRect(x: w - 20 - k, y: (h - two) / 2, width: k, height: two)
         title.frame = CGRect(x: x, y: 11, width: room, height: one)

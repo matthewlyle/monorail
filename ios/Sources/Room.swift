@@ -30,6 +30,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton()
     /// The songs of this record that are arriving, to light up the ones that land.
     private var arriving: Set<String> = []
+    /// The record as a whole isn't downloaded, so each song says whether it is.
+    private var apart = false
     private let veil = Fade([.clear, .black, .black, .clear], [0, 0.1, 0.8, 1])
     private var controls: UIHostingController<Controls>!
     private let swipe = UIPanGestureRecognizer(), pull = UIPanGestureRecognizer(), queue = QueueView(), foot = Foot()
@@ -162,7 +164,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let resting = state.here && !model.player.playing
         spring(0.5, 0.1) { [self] in box.subviews.forEach { ($0 as? Slab)?.rest(resting) } }
         _ = (state.pick, state.here, model.offline)
-        let coming = model.downloads.isWanted(state.record) ? model.downloads.running : [], landed = arriving.subtracting(coming)
+        apart = model.downloads.state(state.record) == .none
+        let coming = model.downloads.arriving, landed = arriving.subtracting(coming)
         arriving = coming
         for c in list.visibleCells {
             guard let p = list.indexPath(for: c), let c = c as? SongCell else { continue }
@@ -318,7 +321,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         who.accessibilityLabel = whoLabel.text
         name.textColor = ink
         whoLabel.textColor = UIColor(c.dim)
-        arriving = []
+        arriving = model.downloads.arriving
+        apart = model.downloads.state(r) == .none
         keep.show(r, c)
         list.reloadData()
         grab.viewWithTag(1)?.backgroundColor = ink.withAlphaComponent(0.35)
@@ -335,7 +339,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     private func dress(_ c: SongCell, _ i: Int) {
         guard let t = state.tracks[safe: i] else { return }
-        c.show(t, i + 1, of: state.tracks.count, on: i == state.pick, here: state.here, playing: model.player.playing, coming: arriving.contains(t.id), can: !model.offline || model.downloads.has(t), tone)
+        c.show(t, i + 1, of: state.tracks.count, on: i == state.pick, here: state.here, playing: model.player.playing, coming: arriving.contains(t.id), apart: apart, can: !model.offline || model.downloads.has(t), tone)
     }
 
     func tableView(_ t: UITableView, didSelectRowAt p: IndexPath) {
@@ -350,7 +354,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let r = state.record, i = p.row
         guard let song = state.tracks[safe: i], model.canPlay(song) else { return nil }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu { model.begin([r], at: i) } add: { next in model.add(model.waiting(r).filter { $0.index == i }, next: next, from: self?.front?.art) }
+            Model.menu(song: song) { model.begin([r], at: i) } add: { next in model.add(model.waiting(r).filter { $0.index == i }, next: next, from: self?.front?.art) }
         }
     }
 
@@ -649,7 +653,7 @@ private final class Wash: UIImageView {
 
 /// A song in Room.
 final class SongCell: UITableViewCell {
-    private let number = label(.digits(17), .white), title = label(.round(17)), time = label(.digits(15)), bars = Bars(), spinner = Spinner(), lamp = UIView()
+    private let number = label(.digits(17), .white), title = label(.round(17)), time = label(.digits(15)), bars = Bars(), spinner = Spinner(), lamp = UIView(), mark = SongMark()
 
     /// Where the song names start, past the longest number.
     private var names: CGFloat = 54
@@ -667,13 +671,15 @@ final class SongCell: UITableViewCell {
         lamp.layer.cornerRadius = 12
         lamp.layer.cornerCurve = .continuous
         spinner.isHidden = true
-        for v in [lamp, number, title, time, bars, spinner] { contentView.addSubview(v) }
+        for v in [lamp, number, title, time, bars, spinner, mark] { contentView.addSubview(v) }
+        mark.spins = false
+        mark.changed = { [weak self] in self?.setNeedsLayout() }
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ t: Track, _ n: Int, of all: Int, on: Bool, here: Bool, playing: Bool, coming: Bool, can: Bool, _ c: Colours) {
+    func show(_ t: Track, _ n: Int, of all: Int, on: Bool, here: Bool, playing: Bool, coming: Bool, apart: Bool, can: Bool, _ c: Colours) {
         let ink = UIColor(on ? c.ink : c.dim)
         number.text = String(n)
         names = 20 + CGFloat(max(2, String(all).count)) * 10.5 * Type.scale(17) + 13
@@ -687,11 +693,13 @@ final class SongCell: UITableViewCell {
         number.isHidden = on && here || ring
         spinner.isHidden = !ring
         spinner.colour = ink
+        mark.track = apart ? t : nil
+        mark.colour = ink
         lamp.backgroundColor = UIColor(c.ink)
         for v in [number, title, time] { v.alpha = can ? 1 : 0.4 }
         bars.moving = on && here && playing
         accessibilityLabel = "\(n), \(title.text!), \(time.text!)"
-        accessibilityValue = coming ? "Downloading" : can ? nil : "Not downloaded"
+        accessibilityValue = coming ? "Downloading" : can ? mark.words : "Not downloaded"
         accessibilityTraits = on ? [.button, .selected] : .button
     }
 
@@ -710,6 +718,9 @@ final class SongCell: UITableViewCell {
         bars.frame.origin = CGPoint(x: 20, y: (h - 16) / 2)
         let tw = time.isHidden ? 0 : Type.tall(60, 15)
         time.frame = CGRect(x: w - 20 - tw, y: 0, width: tw, height: h)
-        title.frame = CGRect(x: names, y: 0, width: w - names - 24 - tw, height: h)
+        // In one column, whatever the times are.
+        let end = w - 20 - (time.isHidden ? 0 : max(Type.tall(42, 15), time.intrinsicContentSize.width + 6))
+        mark.center = CGPoint(x: end - SongMark.side / 2, y: h / 2)
+        title.frame = CGRect(x: names, y: 0, width: (mark.isHidden ? w - 24 - tw : end - SongMark.side - 10) - names, height: h)
     }
 }

@@ -56,7 +56,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room, an artist opens their page, and a song plays. Holding one opens the same menu as a cover. The ✕ goes back to where you were.
 
-**Holding a cover or a song** opens Play, Play Next, Add to Queue and, for a record or playlist, Download.
+**Holding a cover or a song** opens Play, Play Next, Add to Queue and Download.
 
 **From one artist to a similar one,** the round photo opens out into the picture at the top and stays until the real one has loaded. From anywhere else, the page starts with the colours of the artist's newest album, never black.
 
@@ -96,6 +96,9 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 - Each song's number is a small spinner while it downloads, and its row lights up when it lands. At the end a ring of light spreads from the button and a shine crosses the cover, which keeps its colour throughout.
 - Scrolled up, the button is a small circle at the right, where the names end.
 - Tapping it while it downloads offers "Stop Downloading", and tapping "Downloaded" offers "Remove Download". Holding a cover offers the same.
+- **A single song** downloads by holding it, in an album, a playlist, search or an artist's most played, and choosing "Download". Its number is the same small spinner, and its row lights up when it lands. Holding it again offers "Remove Download".
+- A small filled arrow by a song's length means it's on the phone. It shows only when the album or playlist as a whole isn't downloaded, because then the button already says so. Search and an artist's most played always show it.
+- With some songs downloaded, the album's button still says "Download" and fetches only the rest. Removing a downloaded album also removes the songs picked from it. Removing a playlist leaves them. A song that came with an album or a playlist has no "Remove Download" of its own.
 - With nothing it may use, it says "Waiting for Wi-Fi". When a song can't be fetched, it says "Try again".
 - Original files. **Decided.** They're exact copies from the server.
 - Downloading carries on in the background. If the address changes on the way, such as when you leave home, it starts again at the new one.
