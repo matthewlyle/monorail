@@ -1,0 +1,565 @@
+import AppKit
+import SwiftUI
+
+enum Tab: Int, CaseIterable {
+    case home, albums, playlists, collections
+    var name: String { ["Home", "Albums", "Playlists", "Collections"][rawValue] }
+    var icon: String { ["house.fill", "opticaldisc.fill", "music.note.list", "square.stack.fill"][rawValue] }
+}
+
+enum Sort: String, CaseIterable {
+    case artist = "Artist", title = "Title", year = "Year", added = "Newly added", played = "Last played"
+}
+
+/// The words and buttons at the top of a page. They scroll away with it.
+struct Heading {
+    var title: String
+    var count: Int? = nil
+    var back: (() -> Void)? = nil
+    var play: (() -> Void)? = nil
+    var sorts = false
+}
+
+private final class Flipped: NSView { override var isFlipped: Bool { true } }
+
+/// What scrolls under the top of the window blurs and fades out. macOS's own version of this draws nothing on a page like ours.
+private final class Edge: NSView {
+    static let tall: CGFloat = 76
+    private let blur = NSVisualEffectView(), fade = CAGradientLayer()
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        blur.blendingMode = .withinWindow
+        blur.material = .hudWindow
+        blur.state = .active
+        blur.maskImage = NSImage(size: NSSize(width: 4, height: Self.tall), flipped: false) { r in
+            NSGradient(colorsAndLocations: (.clear, 0), (.black.withAlphaComponent(0.5), 0.35), (.black, 0.7), (.black, 1))?.draw(in: r, angle: 90)
+            return true
+        }
+        addSubview(blur)
+        let top = NSView()
+        top.wantsLayer = true
+        fade.startPoint = CGPoint(x: 0.5, y: 1)
+        fade.endPoint = CGPoint(x: 0.5, y: 0)
+        fade.colors = (0...10).map { let t = 1 - CGFloat($0) / 10; return CGColor(gray: 0, alpha: 0.84 * t * t * (3 - 2 * t)) }
+        top.layer!.addSublayer(fade)
+        addSubview(top)
+        isHidden = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ p: NSPoint) -> NSView? { nil }
+    override func layout() {
+        super.layout()
+        for v in subviews { v.frame = bounds }
+        quietly { fade.frame = bounds }
+    }
+    /// Nothing at the top of a page, and all of it after a short scroll.
+    func show(_ y: CGFloat) {
+        let a = max(0, min(1, (y - 6) / 34))
+        if isHidden != (a == 0) { isHidden = a == 0 }
+        if alphaValue != a { alphaValue = a }
+    }
+}
+
+/// One tab, or a collection or artist opened from it. Pages are always black.
+class Page: NSScrollView {
+    let model: Model
+    fileprivate let paper = Flipped()
+    fileprivate(set) var head: NSHostingView<AnyView>!
+    private let edge = Edge()
+    var shelves: [Shelf] { [] }
+
+    init(model: Model) {
+        self.model = model
+        super.init(frame: .zero)
+        drawsBackground = false
+        hasVerticalScroller = false
+        automaticallyAdjustsContentInsets = false
+        wantsLayer = true
+        documentView = paper
+        head = NSHostingView(rootView: AnyView(EmptyView()))
+        head.sizingOptions = []
+        head.safeAreaRegions = []
+        paper.addSubview(head)
+        addSubview(edge)
+        contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: contentView)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc func moved() {
+        edge.show(contentView.bounds.minY)
+        if model.titleFlying { model.view?.pages.scrolled(self) }
+    }
+
+    /// The title and where it is now. None when it's scrolled away, or on a page opened from a tab.
+    var title: TitleFlight.Shown? { nil }
+    fileprivate func title(_ text: String, _ count: Int?) -> TitleFlight.Shown? {
+        let y = contentView.bounds.minY
+        return y > 60 ? nil : .init(text: text, x: (bounds.width * 0.05).rounded(), y: -y, count: count)
+    }
+    override func layout() {
+        super.layout()
+        edge.frame = CGRect(x: 0, y: isFlipped ? 0 : bounds.height - Edge.tall, width: bounds.width, height: Edge.tall)
+        arrange()
+    }
+    func arrange() {}
+
+    func scroll(to y: CGFloat) {
+        contentView.setBoundsOrigin(NSPoint(x: 0, y: max(0, min(y, paper.frame.height - bounds.height))))
+        reflectScrolledClipView(contentView)
+    }
+
+    /// Scrolls only if the tile is out of view, and says where its cover ends up in the window.
+    func reveal(_ s: Shelf, _ i: Int) -> CGRect {
+        let r = paper.convert(s.rect(i), from: s), y = contentView.bounds.minY, low = bounds.height - 100
+        if r.minY - y < 60 { scroll(to: r.minY - 84) } else if r.maxY - y > low { scroll(to: r.maxY - low) }
+        if let rail = s.enclosingScrollView, rail !== self {
+            let t = s.rect(i), x = rail.contentView.bounds.minX
+            let to = t.minX - x < 40 ? t.minX - 60 : t.maxX - x > bounds.width - 40 ? t.maxX - bounds.width + 60 : x
+            rail.contentView.setBoundsOrigin(NSPoint(x: max(0, min(to, s.frame.width - bounds.width)), y: 0))
+        }
+        return place(s, i)
+    }
+
+    /// Scrolls to a tile that's about to do something.
+    func shown(_ s: Shelf, _ i: Int) -> Int { _ = reveal(s, i); return i }
+
+    func find(_ r: Record) -> (shelf: Shelf, at: Int)? {
+        for s in shelves { if let i = s.entries.firstIndex(where: { $0.go == .record(r) }) { return (s, i) } }
+        return nil
+    }
+
+    func place(_ s: Shelf, _ i: Int) -> CGRect { convert(s.cover(i), from: s) }
+
+    /// Moves the ring. It's instant, because arrow keys repeat.
+    func move(_ dx: Int, _ dy: Int) {
+        let all = shelves.filter { !$0.entries.isEmpty }
+        guard let first = all.first else { return }
+        guard let s = all.first(where: { $0.selected != nil }), let i = s.selected else {
+            first.selected = 0
+            _ = reveal(first, 0)
+            return
+        }
+        var (to, j) = (s, i + dx)
+        if dy != 0 {
+            if case .grid = s.shape { j = i + dy * s.columns } else if let k = all.firstIndex(of: s), all.indices.contains(k + dy) {
+                to = all[k + dy]
+                j = min(i, to.entries.count - 1)
+            }
+        }
+        j = min(max(j, 0), to.entries.count - 1)
+        if to !== s { s.selected = nil }
+        to.selected = j
+        _ = reveal(to, j)
+    }
+
+    func activate() {
+        if let s = shelves.first(where: { $0.selected != nil }), let i = s.selected {
+            _ = reveal(s, i)
+            model.go(s, i)
+        }
+    }
+
+    func appear(_ on: Bool, time: Double = 0.12, done: @escaping () -> Void = {}) {
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(done)
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = layer!.animation(forKey: "opacity") == nil ? (on ? 0 : 1) : layer!.presentation()?.opacity
+        a.toValue = on ? 1 : 0
+        a.duration = time * slow
+        layer!.opacity = on ? 1 : 0
+        layer!.add(a, forKey: "opacity")
+        CATransaction.commit()
+    }
+}
+
+final class GridPage: Page {
+    let shelf: Shelf
+    let filter: Filter?
+    private var all: [Entry] = []
+    private var heading: Heading
+    private let letter = CALayer(), mark = words(64, .bold, .white)
+    private var last = (y: CGFloat(0), at: CFTimeInterval(0)), hide: DispatchWorkItem?
+    override var shelves: [Shelf] { [shelf] }
+    override var title: TitleFlight.Shown? { heading.back == nil ? title(heading.title, filter?.isOn == true ? filter?.left : heading.count) : nil }
+
+    init(model: Model, heading: Heading, filters: Bool = false) {
+        self.heading = heading
+        filter = filters ? Filter() : nil
+        shelf = Shelf(model: model, .grid(model.coverSize))
+        super.init(model: model)
+        paper.addSubview(shelf, positioned: .below, relativeTo: head)
+        letter.backgroundColor = CGColor(gray: 0.13, alpha: 0.94)
+        letter.cornerRadius = 30
+        letter.opacity = 0
+        letter.zPosition = 50
+        mark.alignmentMode = .center
+        letter.addSublayer(mark)
+        layer!.addSublayer(letter)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ e: [Entry], count: Int?, moving: Bool = false) {
+        all = e
+        heading.count = count
+        if let filter {
+            filter.all = e.compactMap(\.covers.first)
+            filter.isPlayed = { [model] in model.isPlayed($0) }
+            filter.changed = { [weak self] in self?.sift(moving: true) }
+            filter.count()
+        }
+        head.rootView = AnyView(HeadingView(heading: heading, filter: filter).environment(model))
+        sift(moving: moving)
+    }
+
+    /// Shows what the filters let through.
+    private func sift(moving: Bool) {
+        let l = filter.map { f in f.isOn ? all.filter { $0.covers.first.map { f.passes($0) } ?? false } : all } ?? all
+        let y = contentView.bounds.minY
+        shelf.selected = nil
+        if moving, !isHidden {
+            shelf.change(to: l, scrolled: y, height: bounds.height - 140) { arrange(); scroll(to: 0) }
+        } else {
+            shelf.show(l)
+            arrange()
+            if moving { scroll(to: 0) }
+        }
+        CATransaction.flush()
+    }
+
+    override func arrange() {
+        guard bounds.width > 0 else { return }
+        let s = shelf.arrange(width: bounds.width)
+        head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: needsRoom ? max(440, bounds.height) : 140)
+        shelf.frame = CGRect(x: 0, y: 140, width: bounds.width, height: s.height)
+        paper.setFrameSize(NSSize(width: bounds.width, height: max(bounds.height, 140 + s.height + 90)))
+        shelf.fill(contentView.bounds.offsetBy(dx: 0, dy: -140))
+    }
+
+    /// The words above need the whole page for a menu, and to say that nothing matches.
+    private var needsRoom: Bool { heading.sorts && model.sorting || filter?.isOpen(model) == true || filter.map { $0.isOn && $0.left == 0 } == true }
+
+    func resize(_ least: CGFloat) {
+        shelf.shape = .grid(least)
+        arrange()
+    }
+
+    private var pinch: CGFloat = 0
+    override func magnify(with e: NSEvent) {
+        if e.phase == .began { pinch = 0 }
+        pinch += e.magnification
+        if abs(pinch) > 0.22 { model.zoom(pinch > 0 ? 1 : -1); pinch = 0 }
+    }
+
+    override func moved() {
+        super.moved()
+        shelf.fill(contentView.bounds.offsetBy(dx: 0, dy: -140))
+        point()
+    }
+
+    /// While you scroll quickly, a large letter, year or month says where you are.
+    private func point() {
+        let y = contentView.bounds.minY, now = CACurrentMediaTime(), speed = abs(y - last.y) / max(0.004, now - last.at)
+        last = (y, now)
+        guard heading.sorts, letter.opacity > 0 || speed > 2600, !shelf.entries.isEmpty else { return }
+        let i = min(shelf.entries.count - 1, max(0, Int((y + bounds.height * 0.3 - 140) / (shelf.rect(shelf.columns).minY)) * shelf.columns))
+        let text = shelf.entries[i].mark
+        quietly {
+            if mark.string as? String != text || letter.opacity == 0 {
+                mark.string = text
+                let w = max(120, mark.preferredFrameSize().width + 56)
+                letter.frame = CGRect(x: (bounds.width - w) / 2, y: bounds.height * 0.44 - 60, width: w, height: 120)
+                mark.frame = CGRect(x: 0, y: 21, width: w, height: 80)
+            }
+            if letter.opacity == 0 { letter.opacity = 1 }
+        }
+        hide?.cancel()
+        let h = DispatchWorkItem { [letter] in
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.25)
+            letter.opacity = 0
+            CATransaction.commit()
+        }
+        hide = h
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: h)
+    }
+}
+
+/// A row that scrolls sideways, and passes everything else to the page.
+private final class Rail: NSScrollView {
+    let shelf: Shelf
+    init(model: Model) {
+        shelf = Shelf(model: model, .row(150))
+        super.init(frame: .zero)
+        drawsBackground = false
+        hasHorizontalScroller = false
+        automaticallyAdjustsContentInsets = false
+        verticalScrollElasticity = .none
+        documentView = shelf
+        contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: contentView)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    @objc func moved() { shelf.fill(contentView.bounds) }
+    private var sideways = false
+    override func scrollWheel(with e: NSEvent) {
+        if e.phase == .began || e.phase.isEmpty && e.momentumPhase.isEmpty { sideways = abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) }
+        sideways ? super.scrollWheel(with: e) : nextResponder?.scrollWheel(with: e)
+    }
+}
+
+final class HomePage: Page {
+    private let again: Rail, new: Rail
+    override var shelves: [Shelf] { [again.shelf, new.shelf] }
+    override var title: TitleFlight.Shown? { title("Home", nil) }
+
+    override init(model: Model) {
+        again = Rail(model: model)
+        new = Rail(model: model)
+        super.init(model: model)
+        paper.addSubview(again)
+        paper.addSubview(new)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ a: [Entry], _ n: [Entry]) {
+        again.shelf.show(a)
+        new.shelf.show(n)
+        arrange()
+    }
+
+    override func arrange() {
+        guard bounds.width > 0 else { return }
+        let side = min(148, max(112, ((bounds.height - 430) / 2).rounded())), margin = (bounds.width * 0.05).rounded()
+        var y: CGFloat = 140, titles: [(String, CGFloat)] = []
+        for (rail, name) in [(again, "Pick up again"), (new, "Newly added")] {
+            rail.isHidden = rail.shelf.entries.isEmpty
+            if rail.isHidden { continue }
+            titles.append((name, y))
+            rail.shelf.shape = .row(side)
+            let s = rail.shelf.arrange(width: bounds.width)
+            rail.frame = CGRect(x: 0, y: y + 34, width: bounds.width, height: s.height)
+            rail.shelf.frame = CGRect(origin: .zero, size: s)
+            rail.moved()
+            y = rail.frame.maxY + 18
+        }
+        head.rootView = AnyView(ZStack(alignment: .topLeading) {
+            HeadingView(heading: Heading(title: "Home"))
+            ForEach(titles, id: \.0) { t in
+                Text(t.0).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.leading, margin).offset(y: t.1)
+            }
+        }.environment(model))
+        head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y)
+        paper.setFrameSize(NSSize(width: bounds.width, height: max(bounds.height, y + 72)))
+    }
+}
+
+/// Holds the pages and swaps them.
+final class Pages: NSView {
+    private let model: Model
+    private(set) var tabs: [Tab: Page] = [:]
+    private var over: [Tab: GridPage] = [:]
+    /// The stack each opened page came out of.
+    private var origins: [Tab: (Shelf, Int)] = [:]
+    private var tab = Tab.home
+    let flight: TitleFlight
+
+    override var isFlipped: Bool { true }
+    var current: Page { over[tab] ?? tabs[tab]! }
+
+    init(model: Model) {
+        self.model = model
+        flight = TitleFlight(model: model)
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer!.addSublayer(flight.layer)
+        tabs = [
+            .home: HomePage(model: model),
+            .albums: GridPage(model: model, heading: Heading(title: "Albums", sorts: true), filters: true),
+            .playlists: GridPage(model: model, heading: Heading(title: "Playlists")),
+            .collections: GridPage(model: model, heading: Heading(title: "Collections")),
+        ]
+        for (t, p) in tabs {
+            addSubview(p)
+            p.isHidden = t != tab
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        if flight.flying, subviews.first?.frame != bounds { flight.end() }
+        for v in subviews { v.frame = bounds }
+    }
+
+    func warm() { if bounds.width > 0 { flight.warm(Tab.allCases.compactMap { tabs[$0]?.title }) } }
+
+    func scrolled(_ p: Page) { if p === current { flight.end() } }
+
+    func go(_ t: Tab) {
+        guard t != tab else {
+            if over[t] != nil { return back() }
+            return current.scroll(to: 0)
+        }
+        let old = current, was = old.title
+        tab = t
+        if !model.calm, !model.isOpen { flight.go(from: was, to: current.title) }
+        current.isHidden = false
+        current.appear(true)
+        old.appear(false) { [weak self] in if let self, old !== self.current { old.isHidden = true } }
+    }
+
+    /// Every grid shares one cover size.
+    func resize(_ least: CGFloat) { for case let p as GridPage in subviews { p.resize(least) } }
+
+    var isDeep: Bool { over[tab] != nil }
+
+    /// Opens a collection or an artist over the tab. From a stack, its covers fan out.
+    func push(_ h: Heading, _ e: [Entry], from: (Shelf, Int)?) {
+        let old = current, p = GridPage(model: model, heading: h, filters: true)
+        let stack = from.map { old.place($0.0, $0.1) }
+        if let gone = over[tab] { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { gone.removeFromSuperview() } }
+        over[tab] = p
+        origins[tab]?.0.away = nil
+        origins[tab] = from
+        p.frame = bounds
+        addSubview(p)
+        p.show(e, count: e.count)
+        p.layoutSubtreeIfNeeded()
+        if let stack, !model.calm {
+            from!.0.away = from!.1
+            p.shelf.fan(p.shelf.convert(stack, from: p), out: true) {}
+        } else { p.appear(true, time: 0.13) }
+        old.appear(false, time: 0.13) { [weak self] in if let self, old !== self.current { old.isHidden = true } }
+    }
+
+    func back() {
+        guard let p = over.removeValue(forKey: tab), let under = tabs[tab] else { return }
+        under.isHidden = false
+        under.appear(true, time: 0.14)
+        if let (s, i) = origins.removeValue(forKey: tab), s.entries.indices.contains(i), !model.calm {
+            let to = under.reveal(s, i)
+            addSubview(p)
+            p.fadeHead()
+            p.shelf.fan(p.shelf.convert(to, from: p), out: false) {
+                p.removeFromSuperview()
+                s.away = nil
+            }
+        } else { p.appear(false, time: 0.13) { p.removeFromSuperview() } }
+    }
+}
+
+private extension GridPage {
+    func fadeHead() {
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.12 * slow; head.animator().alphaValue = 0 }
+    }
+}
+
+// MARK: Words and buttons
+
+private struct HeadingView: View {
+    @Environment(Model.self) private var model
+    let heading: Heading
+    var filter: Filter?
+
+    var body: some View {
+        let margin = (model.size.width * 0.05).rounded(), filter = filter.flatMap { $0.isWorthIt ? $0 : nil }
+        ZStack(alignment: .topTrailing) {
+            if heading.sorts && model.sorting || filter?.isOpen(model) == true {
+                Button { model.menu = nil } label: { Color.clear.contentShape(.rect) }.buttonStyle(Still()).accessibilityHidden(true)
+            }
+            if let filter, filter.isOn, filter.left == 0 {
+                VStack(spacing: 16) {
+                    Text("Nothing matches.").font(.system(size: 20, weight: .semibold, design: .rounded))
+                    Button { filter.clear() } label: { Text("Clear filters").font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(Color(white: 0.11), in: .capsule) }.buttonStyle(Dip())
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            }
+            HStack(spacing: 14) {
+                if let back = heading.back {
+                    Button(action: back) {
+                        Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 36, height: 36).background(Color(white: 0.11), in: .circle)
+                    }
+                    .buttonStyle(Dip(round: .white)).accessibilityLabel("Back")
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(heading.title).font(.system(size: TitleFlight.size, weight: .bold, design: .rounded)).tracking(TitleFlight.tracking).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).frame(height: 48)
+                    if let n = filter?.isOn == true ? filter?.left : heading.count { Text(n, format: .number).font(.system(size: 20, design: .rounded)).foregroundStyle(Color(white: 0.67)).monospacedDigit().contentTransition(.numericText(value: Double(n))).fixedSize() }
+                }
+                // Without the offset it sits between two pixels, and each page rounds it its own way.
+                .frame(height: 48).offset(y: 0.2)
+                .opacity(model.titleFlying && heading.back == nil ? 0 : 1).animation(nil, value: model.titleFlying)
+                .layoutPriority(1)
+                if let filter { Chosen(filter: filter).frame(height: 48) } else { Spacer(minLength: 0) }
+            }
+            .padding(.trailing, (filter == nil ? 0 : 44) + (heading.sorts ? 150 : 0) + (heading.play == nil ? 0 : 96))
+            .frame(height: 48).padding(.horizontal, margin).padding(.top, 68)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            HStack(alignment: .top, spacing: 8) {
+                if let filter { FilterButton(filter: filter).zIndex(filter.isOpen(model) ? 1 : 0) }
+                if heading.sorts { SortButton().zIndex(model.sorting ? 1 : 0) }
+                if let play = heading.play {
+                    Button(action: play) {
+                        Label("Play", systemImage: "play.fill").font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.horizontal, 15).frame(height: 36).background(.white, in: .capsule)
+                    }
+                    .buttonStyle(Dip(.black))
+                }
+            }
+            .padding(.top, 74).padding(.trailing, margin)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).foregroundStyle(.white).focusEffectDisabled()
+    }
+}
+
+/// The button becomes the menu.
+private struct SortButton: View {
+    @Environment(Model.self) private var model
+    @Namespace private var space
+
+    var body: some View {
+        let open = model.sorting
+        ZStack(alignment: .topTrailing) {
+            if open {
+                VStack(spacing: 0) {
+                    ForEach(Sort.allCases, id: \.self) { s in
+                        row(s.rawValue, on: model.sort == s) { model.sort = s }
+                    }
+                    Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 14).padding(.vertical, 6)
+                    row("Hide singles and EPs", on: model.hidesSingles) { model.hidesSingles.toggle() }
+                }
+                .padding(8).frame(width: 240).transition(.opacity.animation(.easeOut(duration: 0.16).delay(0.08)))
+            } else {
+                Button { model.sorting = true } label: {
+                    Label(model.sort.rawValue, systemImage: "arrow.up.arrow.down").font(.system(size: 15, weight: .semibold, design: .rounded)).labelStyle(Snug()).padding(.horizontal, 15).frame(height: 36).contentShape(.capsule)
+                }
+                .buttonStyle(Dip()).fixedSize().accessibilityHint("Changes the order of your albums").transition(.opacity.animation(.easeOut(duration: 0.1)))
+            }
+        }
+        .background { RoundedRectangle(cornerRadius: open ? 20 : 18).fill(Color(white: 0.11)) }
+        .clipShape(.rect(cornerRadius: open ? 20 : 18))
+        .animation(.snappy46, value: open)
+        .place(Label(model.sort.rawValue, systemImage: "arrow.up.arrow.down").font(.system(size: 15, weight: .semibold, design: .rounded)).labelStyle(Snug()).padding(.horizontal, 15).frame(height: 36))
+    }
+
+    private func row(_ name: String, on: Bool, _ act: @escaping () -> Void) -> some View {
+        MenuRow(name: name, on: on) { act(); model.sorting = false }
+    }
+}
+
+struct Snug: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 8) { configuration.icon.imageScale(.small); configuration.title } }
+}
+
+private struct MenuRow: View {
+    let name: String, on: Bool, act: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: act) {
+            HStack { Text(name); Spacer(); if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold)) } }
+                .font(.system(size: 16, design: .rounded)).padding(.horizontal, 14).frame(height: 40).background(.white.opacity(over ? 0.12 : 0), in: .rect(cornerRadius: 12)).contentShape(.rect)
+        }
+        .buttonStyle(Still()).onHover { over = $0 }.accessibilityAddTraits(on ? .isSelected : [])
+    }
+}

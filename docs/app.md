@@ -1,0 +1,253 @@
+# tinytunes: tabs, motion and icons
+
+Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue are mocked up in `../mockups/tabs/index.html`, using Matt's real library. The Mac app is in `../mac`, and so far has signing in, the four tabs, the bar, Room, playback, the queue, filters, search and similar records. Colour has its own spec in `colour.md`.
+
+**Decided** marks Matt's choices. Everything else is a proposal.
+
+## The parts
+
+| Part | What it is |
+|---|---|
+| Tabs | Home, Albums, Playlists, Collections. **Decided.** |
+| Bar | A glass bar floating at the bottom, with the playing record beside it. **Decided.** |
+| Room | One record or playlist fills the window. **Decided.** |
+| Queue | A black shape that grows out of its button, top right. The room keeps its colour. **Decided.** |
+| Search | Start typing anywhere. **Decided.** |
+
+There is no Artists tab. You reach an artist by typing the name or clicking it anywhere. **Decided.**
+
+## The bar
+
+- Four tabs, each an icon with one word. The selected tab has a glass highlight that slides between them.
+- The playing record sits to the right of the tabs in its own glass shape: small cover, song, artist, play or pause. Click it to open Room.
+- The Sonos control is a round glass button at the end of the bar. It opens a list of speakers. **Decided.** In Room it stays, next to the tab button.
+- With nothing playing, that shape isn't there. It grows out of the bar when music starts.
+- In Room, for the record that's playing, the bar shrinks to one round button showing the tab you came from. It does the same while the queue is open. The small cover has become Room's cover, so it isn't shown twice.
+- Command-1 to Command-4 switch tabs. Plain letters always search.
+- Each tab remembers where you scrolled. Clicking the tab you're on goes back to its top, or closes an open collection or artist first.
+
+## Home
+
+Two sections. **Decided.**
+
+1. **Pick up again.** What you played most recently, newest first. The last one is large, with its cover on its own colours. Up to eight more sit in a row beside it. A record you left partway says which song you'd reached and starts there.
+2. **Newly added.** One row of the 20 latest, newest first. When three or more records by one artist arrive within three days, they share one stack, which opens that artist's page.
+
+- The same record never appears in both. Pick up again wins.
+- When something is playing, it isn't also in Pick up again.
+- Before any listening history exists, Home shows only Newly added.
+
+About 930 of the 968 albums were added this year, nearly all in the last month, so Newly added stays one short row and never becomes a second Albums tab.
+
+## Albums
+
+- A grid of every record, with the title and artist under each.
+- Sorted by artist to start with. A sort menu offers Artist, Title, Year, Newly added and Last played. The app remembers your choice.
+- Sorted by artist, one artist's records sit together, oldest first.
+- While you scroll quickly, a large letter, year or month shows where you are.
+- Singles and EPs are included. 146 releases have three songs or fewer, so a switch in the sort menu hides them.
+- One round filter button sits beside the sort button and grows into a menu: Genre, Decade, and Only show (Not played, Lossless). Pages inside collections and artists have it too once they hold 12 records or more.
+- Any of the genres or decades you pick can match, and different sections must all match. Each choice shows how many records it would leave, and ones that would leave none are dimmed.
+- What you've chosen sits beside the title as white pills, and a click takes one off. Records that stay slide to their new places. Play only plays what's shown. Filters are cleared when you quit.
+- Plex's many small genres are filed under a few large ones (`engine/src/genre.rs`). Lossless means every song on the record is.
+- Pinch, or Command-plus and Command-minus, changes the cover size, on every grid at once.
+
+## Playlists
+
+- Large tiles, most recently played first, then by name.
+- A playlist's picture is made from the first four different covers in it.
+- Under it: the name and how many songs.
+- Playlists with no music in them, such as Electronic/Other Radar, are hidden. So are video playlists.
+- Smart playlists made in Plex, such as Recently Played, are included and keep updating.
+- Opening one shows Room, with the playing song's own cover. **Decided.**
+- Making and editing playlists stays in Plex for the first version.
+
+## Collections
+
+- One tile for each collection with records in it, which is 32 of the 36 today: a small stack of three covers, the name, and how many records.
+- Sorted by name.
+- Opening one fans the stack out into a grid of its records. It looks and works like Albums.
+- The grid has a Play button, which queues every song in the collection, one record after another.
+- None of the collections has its own picture, so the stack is always made from covers.
+
+## An artist's page
+
+- The artist's name, then all their records in a grid, newest first.
+- It has a Play button, and it closes back to wherever you came from.
+
+## Opening something
+
+**Decided:** opening a record doesn't play it.
+
+1. Click a cover. It grows into Room's cover, and the window takes its colours. What's playing carries on, and stays in the bar.
+2. Under the cover are the first song, its length and one round Play button. Up and down choose a different song to start from.
+3. Press Return, press Play, or click a song. Previous and Next come out from behind the Play button, and the bar shrinks away.
+4. Escape, a swipe right, or the round tab button takes you back. The cover shrinks into the exact spot it came from.
+
+- Left and right go to the neighbouring record in the grid you came from, without playing it.
+- When a page scrolls, what goes under the top of the window blurs and fades to black. macOS's own scroll edge effect was tried and draws nothing on these pages.
+- Every cover has the same corners, 6 points, in grids, Room and the queue, and while it moves between them.
+- Right-click a cover, or a song in Room, for Play, Play Next and Add to Queue. In Room, pointing at a song also shows a plus that adds it. A record or a playlist is added as all of its songs.
+- The queue is a list of songs, each with the time it starts: the last five you played, the one playing, what's next, then something similar. **Decided.**
+- Songs in a row from one record share a cover, which stays in view while they scroll past. **Decided.**
+- Played songs are dimmed, above the one playing. Click one to go back to it, and everything after it follows again.
+- Click a song to play it, which skips the ones before it. Click a cover to select its songs. Drag a song to move it, or a cover to move all of its songs. Shift with the up and down arrows moves them too, and Delete removes them.
+- Playing something else replaces the rest of the last record, and keeps the songs you added yourself.
+- The queue button is just an icon. **Decided.** When you add something, its cover drops into the button, which gives a small bounce.
+- Command-Return on a cover plays it straight away. Shift-Return adds it to the queue, and its cover drops into the queue button.
+
+- The whole right side of Room scrolls as one: title, artist, year and songs. The cover and controls stay put. **Decided.**
+- It scrolls by itself only to keep the current song in view.
+
+## Similar records
+
+- When the queue runs out, a similar whole record follows, and another after that, until you pause.
+- Plex has already analysed how each album sounds, and the server says which ones are closest. The closest one plays, unless it's by the same artist, has three songs or fewer, is already queued, or was played in the last week.
+- If the server can't say, the record that shares the most genres plays, closest in year first.
+- It's found as soon as the end of the queue changes, so there's no wait. Its songs show dimmed at the end of the queue under "Then something similar", with a refresh button that finds another.
+- A switch on that same line turns it on or off, and it's remembered. The line stays when it's off, and the music stops after the last song. **Decided.**
+- Refresh blurs the cover and every song into the new record's, in one slow wave down the list. They arrive bright, then dim. The switch makes them melt away and back. The refresh button doesn't move, so it can be pressed again and again.
+- Return or a click plays it now. Delete picks another.
+
+## Search
+
+- Type a letter anywhere, on a tab, in Room or in the queue, and search opens over it on solid black. **Decided.** Escape, or a click beside the results, goes back to it.
+- It finds artists, records, songs, playlists and collections, up to six at once, with the closest name first.
+- Accents, dots and apostrophes don't matter, and A$AP is found as asap. An artist and a title together find a song, such as "kendrick humble".
+- Up and down choose. Return opens a record, plays a song, or opens an artist or a collection. Command-Return plays a record without opening it, and Shift-Return adds it to the queue.
+- A result's cover grows into Room, or slides in if Room is already open.
+
+## Motion
+
+**The rule: things turn into other things.** If something is on screen before and after, it moves. It doesn't fade out in one place and appear in another.
+
+| This | Turns into this |
+|---|---|
+| A cover in a grid | Room's cover |
+| The small cover in the bar | Room's cover |
+| A search result's cover | Room's cover |
+| The queue button | The black queue |
+| A song's cover in the queue | Room's cover |
+| A collection's stack | A grid of its records |
+| Play button | Playback controls |
+| Play icon | Pause icon |
+| The old song's times | The new song's times |
+| The sort button | The sort menu |
+| The filter button | The filter menu |
+| The Sonos button | The list of speakers |
+| The full bar | One round button |
+
+**Springs.** Everything that moves uses a spring, with no fixed curves.
+
+| Spring | Time | Bounce | Used for |
+|---|---|---|---|
+| Quick | 0.3 s | 0 | Going from one page or record to another: a cover opening into Room or closing, the next cover sliding in |
+| Smooth | 0.42 s | 0 | Closing the queue, covers finding new places |
+| Lively | 0.34 s | 0.14 | The bar changing shape |
+| Snappy | 0.46 s | 0.16 | The queue opening, things being added |
+
+- Large things don't bounce. Small ones bounce a little.
+- Any movement can be interrupted. It turns around from where it is and keeps its speed.
+- Swipes and pinches move things directly, under your fingers. Letting go hands your speed to the spring.
+- Moving a selection with the arrow keys in a grid is instant.
+- Switching tabs fades the page quickly. Only the highlight slides, because tabs aren't places next to each other.
+- When the song or record changes, only the digits that differ roll, up for next and down for previous. Ordinary ticking doesn't move. SwiftUI has this built in as a numeric text transition.
+- Colour never changes on its own. It changes only when the record in Room does.
+- With Reduce Motion on, movement becomes a short fade.
+
+## Look
+
+- **Font:** SF Rounded. **Decided.**
+- **Sizes:** album title 44, artist 20, song under the cover 18, track list 16, times and small labels 15 to 16.
+- **Icons:** SF Symbols everywhere, filled. **Decided.** Tabs use `house.fill`, `opticaldisc.fill`, `music.note.list` and `square.stack.fill`. Playback uses `play.fill`, `pause.fill`, `backward.fill` and `forward.fill`. Icon changes use the built-in symbol animations.
+- **Glass:** only on the bar and small floating controls, never on covers, lists or the queue. Apple says to keep it off content.
+- **Tab pages** are always black. **Decided.** Colour belongs to Room, so opening a record feels like walking into it.
+
+## What Apple gives us, and what we build
+
+Checked in the macOS 27 SDK and Apple's design guidance.
+
+| Needed | On iPhone | On Mac |
+|---|---|---|
+| Cover grows into Room | Built in (`zoom`) | Not available. We build it. |
+| Playing record attached to the tab bar | Built in | Not available. We build it. |
+| Bar shrinks as you scroll | Built in | Not available. We build it. |
+| Glass shapes merging and splitting | Built in | Built in |
+| Springs | Built in | Built in |
+
+- Apple's guidance describes a floating tab bar for iPhone. For the Mac it has no tab bar advice of its own, so a bottom bar there is our choice.
+- The tab bar, motion and materials pages we read had no advice specific to iOS 27. The latest motion and glass changes there are from September 2025.
+- Because the Mac needs its own cover movement, we should build and test that first. It's the riskiest part of the look.
+
+## Working with the system
+
+A proposal. Move anything between the columns.
+
+| | First version | Later |
+|---|---|---|
+| **Mac** | Now Playing in Control Center, media keys, AirPods controls, AirPlay, keyboard shortcuts, normal window and full screen behavior, Reduce Motion, VoiceOver | Menu bar mini player, Dock menu, widgets, Shortcuts and Siri, Spotlight search for your records |
+| **iPhone** | Background playback, Lock Screen and Dynamic Island controls, AirPods controls, AirPlay, downloads, haptics, Reduce Motion, VoiceOver, larger text | Widgets, a Control Center button, Shortcuts and Siri, Spotlight search, CarPlay |
+| **iPad** | Everything on iPhone, plus resizable windows, keyboard shortcuts and pointer support | The same as iPhone |
+
+- Now Playing is one piece of work that covers Control Center, media keys, AirPods and the Lock Screen.
+- Shortcuts, Siri, Spotlight and widget buttons can share one set of actions, such as "play a record", so they're best built together.
+- CarPlay needs Apple's permission before it can run in a car.
+- Shortcuts must not clash with typing to search, so they all use Command, apart from Space, Return, Escape, Tab, Delete and the arrow keys.
+
+## Speed
+
+- A tab appears at once. The library's list is kept on the Mac, so nothing waits for the server.
+- Covers near the screen load first. A missing cover holds its space in its own main colour, then fades in.
+- Scrolling all 968 albums and every movement above must keep up with the screen's full refresh rate.
+
+## Artist logos
+
+Checked on 21 December 2026 with the same 60 artists, picked at random.
+
+| Source | Artists with a logo |
+|---|---|
+| Plex | None, out of all 419 artists |
+| TheAudioDB | 34 of 60 |
+| fanart.tv | 29 of 60 |
+| Both together | 35 of 60 |
+
+- fanart.tv added only one artist, Friko, so TheAudioDB alone is enough.
+- Every TheAudioDB logo belonged to the right act, going by MusicBrainz ID.
+- If used, a logo replaces the artist's name at the top of their page. Artists without one keep the name in SF Rounded.
+
+## Signing in
+
+- The first time you open the app, one button opens Plex's own sign-in page in the browser. The app never sees your password.
+- The app waits for Plex to confirm, then comes back to the front and loads your library.
+- It keeps the sign-in in the Mac's Keychain, so you only do this once.
+- If your account can reach several music libraries, it uses the largest one on a server you own.
+
+## When the server can't be reached
+
+- One plain line of text for the first version.
+- If only some playlists or collections can't be read, it tries again, then keeps the last ones it saved.
+
+The server is reached at its home address whenever that answers, and at one that works from outside otherwise. It's checked at launch and when the network changes. Only plex.tv can end a sign-in: a server that refuses or doesn't answer leaves the records and the account as they are.
+
+## How the Mac app is built
+
+- **Rust engine** (`../engine`): Plex, the saved library, covers and colours. The iPhone app will use the same one.
+- **AppKit and Core Animation:** the window, the grid, and every cover and colour that moves. macOS draws these itself, so they stay smooth while the app is busy. SwiftUI alone was tried first, and about a quarter of the frames came late when opening a record.
+- **SwiftUI:** words, buttons and glass.
+- Covers are prepared in the background in the screen's own pixel layout. Without that, macOS converts each one as it appears and scrolling stutters.
+- When a record opens or changes, the cover sets off first. The words are built while they're hidden.
+
+Measured on Matt's Mac on 21 December 2026, against a stand-in server on the same machine:
+
+| What | Result |
+|---|---|
+| Opening the saved library | 6 ms |
+| A press to the cover setting off | 3 to 8 ms |
+| Asking for a song to it playing | 45 to 65 ms |
+| Late frames in a normal scroll | 1 to 3 of about 275 the first time, none after that |
+
+## After the first version
+
+- Lyrics. **Decided.**
+- Artist logos.
+- Carrying on with tinytunes closed (`sonos.md`).

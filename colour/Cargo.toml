@@ -1,0 +1,9 @@
+[package]
+name="colour"
+version="0.1.0"
+edition="2021"
+[dependencies]
+image={version="0.25",default-features=false,features=["jpeg","png"]}
+[profile.release]
+lto=true
+codegen-units=1

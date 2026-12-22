@@ -1,0 +1,7 @@
+fanart-key.txt
+target/
+.build/
+build/
+.DS_Store
+mockups/tabs/
+mockups/filters/data.js

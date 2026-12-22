@@ -1,0 +1,424 @@
+//! The engine every tinytunes app shares. An app sends one JSON request and gets one JSON reply:
+//! `{"ok": …}` or `{"error": "…"}`. Calls block, so apps make them off the main thread.
+pub mod colour;
+mod genre;
+pub mod home;
+pub mod plex;
+mod search;
+mod similar;
+mod sonos;
+
+use colour::Palette;
+use home::Heard;
+use plex::{Client, Item, Result, Server};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{Arc, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
+
+/// The size a grid cover is stored at. Colours are always worked out from this copy.
+const SMALL: u32 = 320;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Album {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub year: Option<u32>,
+    pub added: u64,
+    pub played: Option<u64>,
+    pub thumb: Option<String>,
+    /// The letter its artist is filed under, or # for anything else.
+    #[serde(default)]
+    pub letter: String,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    /// Every song on it is in a lossless format.
+    #[serde(default)]
+    pub lossless: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Track {
+    pub id: String,
+    #[serde(default)]
+    pub album: String,
+    pub title: String,
+    /// On a record, only when it isn't the record's artist. In a playlist, always.
+    pub artist: Option<String>,
+    pub disc: i64,
+    pub number: i64,
+    pub ms: u64,
+    pub part: String,
+    #[serde(default)]
+    pub played: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Playlist {
+    pub id: String,
+    pub title: String,
+    pub played: Option<u64>,
+    pub tracks: Vec<Track>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Collection {
+    pub id: String,
+    pub title: String,
+    pub albums: Vec<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub(crate) struct Library {
+    server: String,
+    albums: Vec<Album>,
+    tracks: HashMap<String, Vec<Track>>,
+    #[serde(default)]
+    playlists: Vec<Playlist>,
+    #[serde(default)]
+    collections: Vec<Collection>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Palettes {
+    version: u32,
+    all: HashMap<String, Palette>,
+}
+
+pub struct Engine {
+    dir: PathBuf,
+    client: Client,
+    speakers: sonos::Speakers,
+    server: RwLock<Option<Server>>,
+    library: RwLock<Library>,
+    index: RwLock<search::Index>,
+    palettes: RwLock<Palettes>,
+    heard: RwLock<HashMap<String, Heard>>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum Request {
+    Pin,
+    PinToken { id: u64, code: String },
+    /// Finds the server again. The reply has its credential, for the app to keep in the Keychain.
+    FindServer { account: String },
+    UseServer { server: Server },
+    /// Moves to the best address from here. The reply is the server, to keep.
+    Locate { account: String },
+    Library,
+    /// The songs of one record, or of several one after another.
+    Tracks { albums: Vec<String> },
+    PlaylistTracks { id: String },
+    Home { playing: Option<String> },
+    Heard { album: String, track: String },
+    Sync,
+    Search { text: String, limit: usize },
+    /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
+    Similar { album: String, not: HashSet<String>, ask: bool },
+    Cover { album: String, size: u32 },
+    Palettes,
+    /// Gets every cover that isn't stored yet, and its colours.
+    PrepareCovers,
+    Stream { part: String },
+    /// The Sonos rooms at home. The calls after it are about one of them.
+    Rooms,
+    /// `moving` when the song is still playing somewhere else and should come out in step with it.
+    RoomPlay { room: String, song: sonos::Song, at: f64, #[serde(default)] moving: bool },
+    RoomNext { room: String, song: Option<sonos::Song> },
+    RoomResume { room: String },
+    RoomPause { room: String },
+    RoomSeek { room: String, to: f64 },
+    RoomLeave { room: String },
+    /// Another room plays along, or stops doing so.
+    RoomJoin { room: String, with: String },
+    RoomPart { room: String, with: String },
+    RoomHand { room: String, to: String },
+    RoomState { room: String },
+    RoomVolume { room: String },
+    SetRoomVolume { room: String, to: u8 },
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn read<T: for<'a> Deserialize<'a>>(p: &Path) -> Option<T> {
+    serde_json::from_slice(&fs::read(p).ok()?).ok()
+}
+
+/// Writes beside the file and swaps it in, so a crash never leaves half a file.
+fn write(p: &Path, bytes: &[u8]) -> Result<()> {
+    let t = p.with_extension(format!("{:?}.part", thread::current().id()));
+    fs::write(&t, bytes).and_then(|()| fs::rename(&t, p)).map_err(|e| e.to_string())
+}
+
+fn save<T: Serialize>(p: &Path, v: &T) -> Result<()> {
+    write(p, &serde_json::to_vec(v).map_err(|e| e.to_string())?)
+}
+
+/// Joins artists' sort names to their albums: one artist's records together, oldest first.
+fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Album>, HashMap<String, Vec<Track>>) {
+    let order: HashMap<String, String> = artists.into_iter().map(|a| (a.rating_key, a.title_sort.unwrap_or(a.title).to_lowercase())).collect();
+    let mut lossless: HashMap<String, bool> = HashMap::new();
+    for t in &tracks {
+        let ok = t.media.first().is_some_and(|m| ["flac", "alac", "wavpack", "ape", "tta"].contains(&m.codec.as_str()) || m.codec.starts_with("pcm"));
+        *lossless.entry(t.parent_rating_key.clone()).or_insert(true) &= ok;
+    }
+    let mut keyed: Vec<_> = albums.into_iter().map(|a| {
+        let sort = order.get(&a.parent_rating_key).cloned().unwrap_or_else(|| a.parent_title.to_lowercase());
+        let date = a.originally_available_at.unwrap_or_else(|| a.year.unwrap_or(9999).to_string());
+        let letter = sort.chars().next().filter(|c| c.is_alphabetic()).map_or("#".into(), |c| c.to_uppercase().collect());
+        ((sort, date, a.title.clone()), Album { genres: genre::all(a.genres.iter().map(|g| g.tag.as_str())), lossless: lossless.get(&a.rating_key).copied().unwrap_or(false), letter, id: a.rating_key, title: a.title, artist: a.parent_title, year: a.year, added: a.added_at, played: a.last_viewed_at, thumb: a.thumb })
+    }).collect();
+    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut by_album: HashMap<String, Vec<Track>> = HashMap::new();
+    for t in tracks {
+        let Some(part) = t.media.into_iter().flat_map(|m| m.parts).map(|p| p.key).find(|k| !k.is_empty()) else { continue };
+        let album = t.parent_rating_key;
+        by_album.entry(album.clone()).or_default().push(Track {
+            id: t.rating_key, album, title: t.title, artist: t.original_title, disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), part, played: t.last_viewed_at,
+        });
+    }
+    for l in by_album.values_mut() {
+        l.sort_by_key(|t| (t.disc, t.number));
+    }
+    (keyed.into_iter().map(|k| k.1).collect(), by_album)
+}
+
+impl Engine {
+    pub fn open(dir: &Path, client_id: &str) -> Self {
+        let _ = fs::create_dir_all(dir.join("covers"));
+        let palettes = read::<Palettes>(&dir.join("palettes.json")).filter(|p| p.version == colour::VERSION)
+            .unwrap_or(Palettes { version: colour::VERSION, all: HashMap::new() });
+        let library: Library = read(&dir.join("library.json")).unwrap_or_default();
+        Engine {
+            dir: dir.into(),
+            index: RwLock::new(search::Index::new(&library)),
+            client: Client::new(client_id.into()),
+            speakers: Default::default(),
+            server: RwLock::new(None),
+            library: RwLock::new(library),
+            palettes: RwLock::new(palettes),
+            heard: RwLock::new(read(&dir.join("heard.json")).unwrap_or_default()),
+        }
+    }
+
+    fn server(&self) -> Result<Server> {
+        self.server.read().unwrap().clone().ok_or_else(|| "no-server".into())
+    }
+
+    fn sync(&self) -> Result<()> {
+        let s = self.server()?;
+        let (artists, albums, tracks) = thread::scope(|sc| {
+            let a = sc.spawn(|| self.client.all(&s, 8, "titleSort"));
+            let t = sc.spawn(|| self.client.all(&s, 10, "id"));
+            (a.join().unwrap(), self.client.all(&s, 9, "titleSort"), t.join().unwrap())
+        });
+        let (albums, tracks) = arrange(artists?, albums?, tracks?);
+        let (playlists, collections) = self.lists(&s, &albums)?;
+        let l = Library { server: s.id, albums, tracks, playlists, collections };
+        save(&self.dir.join("library.json"), &l)?;
+        let index = search::Index::new(&l);
+        *self.library.write().unwrap() = l;
+        *self.index.write().unwrap() = index;
+        Ok(())
+    }
+
+    /// Playlists and collections, without the ones that have no music in them.
+    fn lists(&self, s: &Server, albums: &[Album]) -> Result<(Vec<Playlist>, Vec<Collection>)> {
+        let known: HashSet<&str> = albums.iter().map(|a| a.id.as_str()).collect();
+        let playlists = self.client.items(s, "/playlists?playlistType=audio")?;
+        let collections = self.client.items(s, &format!("/library/sections/{}/collections", s.section))?;
+        let paths: Vec<String> = playlists.iter().map(|p| format!("/playlists/{}/items", p.rating_key))
+            .chain(collections.iter().map(|c| format!("/library/collections/{}/children", c.rating_key))).collect();
+        // One that can't be read keeps what was saved last time, so a dropped request never empties a tab.
+        let mut inside = self.together(&paths, |p| again(|| self.client.items(s, p)).ok()).into_iter();
+        let old = self.library.read().unwrap();
+        let mut p: Vec<Playlist> = playlists.into_iter().zip(&mut inside).filter_map(|(p, items)| {
+            let Some(items) = items else { return old.playlists.iter().find(|o| o.id == p.rating_key).cloned() };
+            Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| Some(Track {
+                part: t.media.into_iter().flat_map(|m| m.parts).map(|p| p.key).find(|k| !k.is_empty())?,
+                id: t.rating_key, album: t.parent_rating_key, title: t.title, artist: Some(t.original_title.unwrap_or(t.grandparent_title)),
+                disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at,
+            })).collect() })
+        }).filter(|p| !p.tracks.is_empty()).collect();
+        p.sort_by_key(|p| (std::cmp::Reverse(p.played), p.title.to_lowercase()));
+        let mut c: Vec<Collection> = collections.into_iter().zip(inside).filter_map(|(c, items)| {
+            let Some(items) = items else { return old.collections.iter().find(|o| o.id == c.rating_key).cloned() };
+            Some(Collection { id: c.rating_key, title: c.title, albums: items.into_iter().map(|a| a.rating_key).filter(|a| known.contains(a.as_str())).collect() })
+        }).filter(|c| !c.albums.is_empty()).collect();
+        c.sort_by_key(|c| c.title.to_lowercase());
+        Ok((p, c))
+    }
+
+    /// Does six at a time and keeps the order.
+    fn together<T: Sync, R: Send>(&self, all: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let mut done: Vec<(usize, R)> = thread::scope(|sc| {
+            let l: Vec<_> = (0..6).map(|_| sc.spawn(|| {
+                let mut mine = Vec::new();
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(x) = all.get(i) else { return mine };
+                    mine.push((i, f(x)));
+                }
+            })).collect();
+            l.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        });
+        done.sort_by_key(|d| d.0);
+        done.into_iter().map(|d| d.1).collect()
+    }
+
+    /// The path of a stored cover, getting it first if needed. The name changes when the cover does.
+    fn cover(&self, thumb: &str, size: u32) -> Result<PathBuf> {
+        let name: String = thumb.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let p = self.dir.join("covers").join(format!("{name}-{size}.jpg"));
+        if !p.exists() {
+            write(&p, &self.client.picture(&self.server()?, thumb, size)?)?;
+        }
+        Ok(p)
+    }
+
+    fn colour(&self, thumb: &str) -> Result<()> {
+        if self.palettes.read().unwrap().all.contains_key(thumb) { return Ok(()) }
+        let i = image::load_from_memory(&fs::read(self.cover(thumb, SMALL)?).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?.into_rgb8();
+        if i.width() < 64 || i.height() < 64 { return Err("cover too small".into()) }
+        let p = colour::palette(i.as_raw(), i.width() as usize, i.height() as usize);
+        self.palettes.write().unwrap().all.insert(thumb.into(), p);
+        Ok(())
+    }
+
+    fn prepare(&self) -> Result<usize> {
+        let todo: Vec<String> = {
+            let known = self.palettes.read().unwrap();
+            self.library.read().unwrap().albums.iter().filter_map(|a| a.thumb.clone()).filter(|t| !known.all.contains_key(t)).collect()
+        };
+        if todo.is_empty() { return Ok(0) }
+        let done = self.together(&todo, |t| self.colour(t).is_ok()).into_iter().filter(|ok| *ok).count();
+        save(&self.dir.join("palettes.json"), &*self.palettes.read().unwrap())?;
+        Ok(done)
+    }
+
+    fn handle(&self, r: Request) -> Result<Value> {
+        let v = |x: serde_json::Result<Value>| x.map_err(|e| e.to_string());
+        match r {
+            Request::Pin => v(serde_json::to_value(self.client.pin()?)),
+            Request::PinToken { id, code } => Ok(json!(self.client.pin_token(id, &code)?)),
+            Request::FindServer { account } => {
+                let s = self.client.find_server(&account)?;
+                *self.server.write().unwrap() = Some(s.clone());
+                v(serde_json::to_value(s))
+            }
+            Request::UseServer { server } => { *self.server.write().unwrap() = Some(server); Ok(Value::Null) }
+            Request::Locate { account } => {
+                let s = self.client.locate(&account, &self.server()?)?;
+                *self.server.write().unwrap() = Some(s.clone());
+                v(serde_json::to_value(s))
+            }
+            Request::Rooms => v(serde_json::to_value(self.speakers.find())),
+            Request::RoomPlay { room, song, at, moving } => { self.speakers.play(&self.client, &self.server()?, &room, &song, at, moving)?; Ok(Value::Null) }
+            Request::RoomNext { room, song } => { self.speakers.next(&self.client, &self.server()?, &room, song.as_ref())?; Ok(Value::Null) }
+            Request::RoomResume { room } => { self.speakers.resume(&room)?; Ok(Value::Null) }
+            Request::RoomPause { room } => { self.speakers.pause(&room)?; Ok(Value::Null) }
+            Request::RoomSeek { room, to } => { self.speakers.seek(&room, to)?; Ok(Value::Null) }
+            Request::RoomLeave { room } => { self.speakers.leave(&room)?; Ok(Value::Null) }
+            Request::RoomJoin { room, with } => { self.speakers.join(&room, &with)?; Ok(Value::Null) }
+            Request::RoomPart { room, with } => { self.speakers.part(&room, &with)?; Ok(Value::Null) }
+            Request::RoomHand { room, to } => { self.speakers.hand(&room, &to)?; Ok(Value::Null) }
+            Request::RoomState { room } => v(serde_json::to_value(self.speakers.state(&room)?)),
+            Request::RoomVolume { room } => Ok(json!(self.speakers.volume(&room)?)),
+            Request::SetRoomVolume { room, to } => { self.speakers.set_volume(&room, to)?; Ok(Value::Null) }
+            Request::Library => {
+                let (l, heard) = (self.library.read().unwrap(), self.heard.read().unwrap());
+                let albums: Vec<Value> = l.albums.iter().map(|a| {
+                    let tracks = l.tracks.get(&a.id).map_or(0, Vec::len);
+                    json!({ "id": a.id, "title": a.title, "artist": a.artist, "year": a.year, "added": a.added, "played": home::last_played(a, &heard), "thumb": a.thumb, "tracks": tracks, "letter": a.letter, "genres": a.genres, "lossless": a.lossless })
+                }).collect();
+                let playlists: Vec<Value> = l.playlists.iter().map(|p| {
+                    let mut covers: Vec<&str> = Vec::new();
+                    for t in &p.tracks { if covers.len() < 4 && !covers.contains(&t.album.as_str()) { covers.push(&t.album) } }
+                    json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers })
+                }).collect();
+                Ok(json!({ "albums": albums, "playlists": playlists, "collections": l.collections }))
+            }
+            Request::Tracks { albums } => {
+                let l = self.library.read().unwrap();
+                v(serde_json::to_value(albums.iter().filter_map(|a| l.tracks.get(a)).flatten().collect::<Vec<_>>()))
+            }
+            Request::PlaylistTracks { id } => v(serde_json::to_value(self.library.read().unwrap().playlists.iter().find(|p| p.id == id).map_or(&[][..], |p| &p.tracks))),
+            Request::Home { playing } => v(serde_json::to_value(home::home(&self.library.read().unwrap(), &self.heard.read().unwrap(), playing.as_deref()))),
+            Request::Heard { album, track } => {
+                let at = now();
+                let mut h = self.heard.write().unwrap();
+                h.insert(album, Heard { at, track });
+                save(&self.dir.join("heard.json"), &*h)?;
+                Ok(Value::Null)
+            }
+            Request::Search { text, limit } => v(serde_json::to_value(self.index.read().unwrap().find(&text, limit))),
+            Request::Similar { album, not, ask } => {
+                let known = self.library.read().unwrap().albums.iter().any(|a| a.id == album);
+                // A server that can't say leaves it to the genres.
+                let near = if ask && known { self.server().and_then(|s| self.client.nearest(&s, &album)).unwrap_or_default() } else { vec![] };
+                Ok(json!(similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), &album, &not, &near)))
+            }
+            Request::Sync => { self.sync()?; Ok(Value::Null) }
+            Request::Cover { album, size } => {
+                let thumb = self.library.read().unwrap().albums.iter().find(|a| a.id == album).and_then(|a| a.thumb.clone()).ok_or("no cover")?;
+                Ok(json!(self.cover(&thumb, size)?))
+            }
+            Request::Palettes => {
+                let known = self.palettes.read().unwrap();
+                let l = self.library.read().unwrap();
+                let m: HashMap<&str, &Palette> = l.albums.iter().filter_map(|a| Some((a.id.as_str(), known.all.get(a.thumb.as_ref()?)?))).collect();
+                v(serde_json::to_value(m))
+            }
+            Request::PrepareCovers => Ok(json!(self.prepare()?)),
+            Request::Stream { part } => {
+                let s = self.server()?;
+                if !part.starts_with('/') { return Err("bad part".into()) }
+                Ok(json!({ "url": format!("{}{part}", s.url), "token": s.token }))
+            }
+        }
+    }
+
+    pub fn call(&self, request: &str) -> String {
+        match serde_json::from_str(request).map_err(|e| e.to_string()).and_then(|r| self.handle(r)) {
+            Ok(v) => json!({ "ok": v }),
+            Err(e) => json!({ "error": e }),
+        }.to_string()
+    }
+}
+
+/// # Safety
+/// Both arguments are valid C strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tt_open(dir: *const c_char, client_id: *const c_char) -> *const Engine {
+    let s = |p| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    Arc::into_raw(Arc::new(Engine::open(Path::new(&s(dir)), &s(client_id))))
+}
+
+/// # Safety
+/// `engine` came from `tt_open`, and `request` is a valid C string. Give the reply to `tt_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tt_call(engine: *const Engine, request: *const c_char) -> *mut c_char {
+    let (e, r) = unsafe { (&*engine, CStr::from_ptr(request).to_string_lossy()) };
+    let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| e.call(&r))).unwrap_or_else(|_| r#"{"error":"crash"}"#.into());
+    CString::new(reply).unwrap_or_default().into_raw()
+}
+
+/// # Safety
+/// `reply` came from `tt_call` and hasn't been freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tt_free(reply: *mut c_char) {
+    drop(unsafe { CString::from_raw(reply) })
+}
+
+/// Tries three times, for a server that's briefly too busy.
+fn again<T>(f: impl Fn() -> Result<T>) -> Result<T> {
+    for wait in [150, 600] {
+        if let Ok(v) = f() { return Ok(v) }
+        thread::sleep(std::time::Duration::from_millis(wait));
+    }
+    f()
+}

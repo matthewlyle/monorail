@@ -1,0 +1,302 @@
+//! Talking to plex.tv and to a Plex Media Server.
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use crate::sonos::once;
+use std::{sync::mpsc, thread, time::{Duration, Instant}};
+use ureq::Agent;
+
+pub type Result<T> = std::result::Result<T, String>;
+
+const PLEX_TV: &str = "https://plex.tv";
+
+#[derive(Clone)]
+pub struct Client {
+    agent: Agent,
+    id: String,
+}
+
+/// A server and the credential for that server only. The account token never goes to a server.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Server {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub token: String,
+    pub section: String,
+    /// Other addresses that have worked, for when this computer is somewhere else.
+    #[serde(default)]
+    pub others: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct Pin {
+    pub id: u64,
+    pub code: String,
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+struct PinReply {
+    id: u64,
+    code: String,
+    #[serde(rename = "authToken")]
+    token: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Resource {
+    name: String,
+    client_identifier: String,
+    provides: String,
+    owned: bool,
+    access_token: Option<String>,
+    #[serde(default)]
+    connections: Vec<Connection>,
+}
+
+#[derive(Clone, Deserialize)]
+struct Connection {
+    uri: String,
+    local: bool,
+    relay: bool,
+}
+
+#[derive(Deserialize)]
+struct Reply<T> {
+    #[serde(rename = "MediaContainer")]
+    container: Container<T>,
+}
+
+#[derive(Deserialize)]
+struct Container<T> {
+    #[serde(default = "Vec::new", rename = "Metadata")]
+    metadata: Vec<T>,
+    #[serde(default, rename = "totalSize")]
+    total: u64,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Item {
+    pub rating_key: String,
+    pub title: String,
+    pub title_sort: Option<String>,
+    pub original_title: Option<String>,
+    pub parent_rating_key: String,
+    pub parent_title: String,
+    pub grandparent_title: String,
+    pub leaf_count: u32,
+    pub parent_index: i64,
+    /// Plex sends -1 for a song with no number.
+    pub index: i64,
+    pub year: Option<u32>,
+    pub duration: Option<u64>,
+    pub added_at: u64,
+    pub last_viewed_at: Option<u64>,
+    pub originally_available_at: Option<String>,
+    pub thumb: Option<String>,
+    #[serde(rename = "Media")]
+    pub media: Vec<Media>,
+    #[serde(rename = "Genre")]
+    pub genres: Vec<Tag>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Tag {
+    pub tag: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Media {
+    #[serde(rename = "audioCodec")]
+    pub codec: String,
+    #[serde(rename = "Part")]
+    pub parts: Vec<Part>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Part {
+    pub key: String,
+}
+
+fn tiers(l: &[Connection]) -> Vec<(u8, String)> {
+    l.iter().map(|c| (if c.relay { 2 } else { !c.local as u8 }, c.uri.clone())).collect()
+}
+
+fn fail(e: ureq::Error) -> String {
+    match e {
+        ureq::Error::StatusCode(401) => "signed-out".into(),
+        ureq::Error::StatusCode(c) => format!("status {c}"),
+        ureq::Error::Json(e) => format!("bad reply: {e}"),
+        ureq::Error::BodyExceedsLimit(_) => "reply too big".into(),
+        _ => "unreachable".into(),
+    }
+}
+
+impl Client {
+    pub fn new(id: String) -> Self {
+        let agent = Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(5)))
+            .timeout_global(Some(Duration::from_secs(60)))
+            // A redirect could carry the token to another host.
+            .max_redirects(0)
+            .build()
+            .into();
+        Client { agent, id }
+    }
+
+    fn get<T: DeserializeOwned>(&self, url: &str, token: Option<&str>) -> Result<T> {
+        let mut r = self.agent.get(url).header("Accept", "application/json")
+            .header("X-Plex-Client-Identifier", &self.id)
+            .header("X-Plex-Product", "tinytunes");
+        if let Some(t) = token {
+            r = r.header("X-Plex-Token", t);
+        }
+        r.call().map_err(fail)?.body_mut().with_config().limit(200 << 20).read_json().map_err(fail)
+    }
+
+    pub fn pin(&self) -> Result<Pin> {
+        let r: PinReply = self.agent.post(format!("{PLEX_TV}/api/v2/pins"))
+            .header("Accept", "application/json")
+            .header("X-Plex-Client-Identifier", &self.id)
+            .header("X-Plex-Product", "tinytunes")
+            .send_form([("strong", "true")]).map_err(fail)?
+            .body_mut().read_json().map_err(fail)?;
+        let url = format!(
+            "https://app.plex.tv/auth#?clientID={}&code={}&context%5Bdevice%5D%5Bproduct%5D=tinytunes&context%5Bdevice%5D%5Bplatform%5D=macOS",
+            self.id, r.code
+        );
+        Ok(Pin { id: r.id, code: r.code, url })
+    }
+
+    pub fn pin_token(&self, id: u64, code: &str) -> Result<Option<String>> {
+        let r: PinReply = self.get(&format!("{PLEX_TV}/api/v2/pins/{id}?code={code}"), None)?;
+        Ok(r.token.filter(|t| !t.is_empty()))
+    }
+
+    /// The account's own server with music on it, at the quickest address that answers.
+    pub fn find_server(&self, account: &str) -> Result<Server> {
+        let all: Vec<Resource> = self.get(&format!("{PLEX_TV}/api/v2/resources?includeHttps=1&includeRelay=1"), Some(account))?;
+        let servers: Vec<_> = all.into_iter().filter(|r| r.provides.split(',').any(|p| p == "server")).collect();
+        let mut best: Option<(bool, u64, Server)> = None;
+        let mut error = "no-server";
+        // All at once, so a server that's switched off doesn't hold up the rest.
+        let found: Vec<_> = thread::scope(|sc| {
+            let l: Vec<_> = servers.iter().map(|r| sc.spawn(|| self.quickest(&tiers(&r.connections), r.access_token.as_deref()?, &r.client_identifier))).collect();
+            l.into_iter().map(|h| h.join().ok().flatten()).collect()
+        });
+        for (r, url) in servers.iter().zip(found) {
+            let Some(token) = r.access_token.clone() else { continue };
+            let Some(url) = url else {
+                error = "unreachable";
+                continue;
+            };
+            for (section, albums) in self.music(&url, &token).unwrap_or_default() {
+                // Another server on the account can have a few records on it. The main library is the largest.
+                if best.as_ref().is_none_or(|b| (r.owned, albums) > (b.0, b.1)) {
+                    best = Some((r.owned, albums, Server { id: r.client_identifier.clone(), name: r.name.clone(), url: url.clone(), token: token.clone(), section, others: vec![] }));
+                }
+            }
+        }
+        best.map(|b| b.2).ok_or_else(|| error.into())
+    }
+
+    /// Tries every address at once. A home one wins, and Plex's relay is the last choice.
+    /// One that's further away waits a moment, in case a home one is about to answer.
+    fn quickest(&self, all: &[(u8, String)], token: &str, server: &str) -> Option<String> {
+        let (tx, rx) = mpsc::channel();
+        for (tier, uri) in all.iter().filter(|(_, u)| u.starts_with("https://")).cloned() {
+            let (tx, me, token, server) = (tx.clone(), self.clone(), token.to_owned(), server.to_owned());
+            thread::spawn(move || {
+                let ok = me.get::<Value>(&format!("{uri}/identity"), None)
+                    .is_ok_and(|v| v["MediaContainer"]["machineIdentifier"] == server.as_str())
+                    && me.get::<Value>(&format!("{uri}/library/sections"), Some(&token)).is_ok();
+                if ok { let _ = tx.send((tier, uri)); }
+            });
+        }
+        drop(tx);
+        let mut best = rx.recv().ok()?;
+        let end = Instant::now() + Duration::from_millis(1500);
+        while best.0 > 0 {
+            match rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+                Ok(n) if n.0 < best.0 => best = n,
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        Some(best.1)
+    }
+
+    /// The best address for a server that's already known, from wherever this computer is now.
+    /// Plex doesn't always list every address that works, so ones that worked before are tried too.
+    pub fn locate(&self, account: &str, s: &Server) -> Result<Server> {
+        let known = once(std::iter::once(s.url.clone()).chain(s.others.clone()));
+        let listed = self.get::<Vec<Resource>>(&format!("{PLEX_TV}/api/v2/resources?includeHttps=1&includeRelay=1"), Some(account)).ok()
+            .and_then(|l| l.into_iter().find(|r| r.client_identifier == s.id));
+        let token = listed.as_ref().and_then(|r| r.access_token.clone()).unwrap_or_else(|| s.token.clone());
+        let mut all = listed.map(|r| tiers(&r.connections)).unwrap_or_default();
+        all.extend(known.iter().filter(|u| !all.iter().any(|(_, a)| a == *u)).map(|u| (1, u.clone())).collect::<Vec<_>>());
+        let url = self.quickest(&all, &token, &s.id).ok_or("unreachable")?;
+        let others = known.into_iter().filter(|u| *u != url).take(6).collect();
+        Ok(Server { url, token, others, ..s.clone() })
+    }
+
+    /// A key that stops working by itself, made by the server. Only this kind ever goes in an address.
+    pub fn temporary_key(&self, s: &Server) -> Result<String> {
+        let v: Value = self.get(&format!("{}/security/token?type=delegation&scope=all", s.url), Some(&s.token))?;
+        v["MediaContainer"]["token"].as_str().filter(|k| k.starts_with("transient-") && *k != s.token && k.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)))
+            .map(Into::into).ok_or_else(|| "no-key".into())
+    }
+
+    /// Whether Sonos can play a song's own file: up to 48 kHz, in stereo.
+    pub fn sonos_plays(&self, s: &Server, track: &str) -> Result<bool> {
+        let v: Value = self.get(&format!("{}/library/metadata/{track}", s.url), Some(&s.token))?;
+        let m = &v["MediaContainer"]["Metadata"][0]["Media"][0];
+        let sound = m["Part"][0]["Stream"].as_array().into_iter().flatten().find(|x| x["streamType"] == 2).unwrap_or(&Value::Null);
+        Ok(["flac", "mp3", "aac", "alac"].iter().any(|c| m["audioCodec"] == *c)
+            && sound["samplingRate"].as_u64().is_some_and(|r| r <= 48_000) && sound["channels"].as_u64().is_none_or(|c| c <= 2))
+    }
+
+    /// Where the server sends a song it converts, from a given second.
+    pub fn converted(&self, track: &str, at: f64, session: &str) -> String {
+        format!("/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F{track}&mediaIndex=0&partIndex=0&protocol=http&directPlay=0&directStream=0&musicBitrate=320&maxAudioBitrate=320&offset={}&session={session}&X-Plex-Client-Identifier={}&X-Plex-Product=tinytunes&X-Plex-Platform=Chrome&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DmusicProfile%26context%3Dstreaming%26protocol%3Dhttp%26container%3Dmp3%26audioCodec%3Dmp3%29&", at.floor() as u64, self.id)
+    }
+
+    /// Every music library on a server, and how many albums it has.
+    pub fn music(&self, url: &str, token: &str) -> Result<Vec<(String, u64)>> {
+        let v: Value = self.get(&format!("{url}/library/sections"), Some(token))?;
+        v["MediaContainer"]["Directory"].as_array().into_iter().flatten()
+            .filter(|d| d["type"] == "artist").filter_map(|d| d["key"].as_str())
+            .map(|k| {
+                let r: Reply<Value> = self.get(&format!("{url}/library/sections/{k}/all?type=9&X-Plex-Container-Start=0&X-Plex-Container-Size=0"), Some(token))?;
+                Ok((k.to_owned(), r.container.total))
+            }).collect()
+    }
+
+    /// `kind` is Plex's number for a type: 8 artist, 9 album, 10 track.
+    pub fn all(&self, s: &Server, kind: u8, sort: &str) -> Result<Vec<Item>> {
+        self.items(s, &format!("/library/sections/{}/all?type={kind}&sort={sort}", s.section))
+    }
+
+    /// An item Plex sends in a shape we don't expect is left out, so it can't cost the whole library.
+    pub fn items(&self, s: &Server, path: &str) -> Result<Vec<Item>> {
+        let r: Reply<Value> = self.get(&format!("{}{path}", s.url), Some(&s.token))?;
+        Ok(r.container.metadata.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+    }
+
+    /// Albums that sound like this one, closest first, from Plex's own analysis of the music.
+    pub fn nearest(&self, s: &Server, album: &str) -> Result<Vec<String>> {
+        Ok(self.items(s, &format!("/library/metadata/{album}/nearest?limit=100&maxDistance=0.5"))?.into_iter().map(|a| a.rating_key).collect())
+    }
+
+    pub fn picture(&self, s: &Server, thumb: &str, size: u32) -> Result<Vec<u8>> {
+        let thumb: String = thumb.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+        self.agent.get(format!("{}/photo/:/transcode?width={size}&height={size}&minSize=1&upscale=1&url={thumb}", s.url))
+            .header("X-Plex-Token", &s.token).call().map_err(fail)?
+            .body_mut().with_config().limit(20 << 20).read_to_vec().map_err(fail)
+    }
+}

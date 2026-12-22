@@ -1,0 +1,67 @@
+import AppKit
+import SwiftUI
+
+/// Checks run behind everything else, so they don't interrupt whoever is using the Mac.
+private let quiet = ProcessInfo.processInfo.environment["TINYTUNES_QUIET"] != nil
+
+final class Delegate: NSObject, NSApplicationDelegate {
+    private let model = Model()
+    private var window: NSWindow!
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = "tinytunes"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = .black
+        window.minSize = NSSize(width: 720, height: 560)
+        window.isReleasedWhenClosed = false
+        let stage = StageView(model: model)
+        model.view = stage
+        window.contentView = stage
+        model.fill()
+        window.center()
+        if settings === UserDefaults.standard { window.setFrameAutosaveName("main") }
+        if quiet { window.orderBack(nil) } else {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model] e in model.key(e) ? nil : e }
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [model] e in !model.searching && stage.queue.takes(e) ? nil : e }
+        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model] e in model.scrolled(e); return e }
+        if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil { Bench.run(model, window) }
+    }
+
+    func applicationWillTerminate(_ n: Notification) { model.player.quit() }
+    func applicationDidBecomeActive(_ n: Notification) { model.returned() }
+
+    @objc func tab(_ i: NSMenuItem) { Tab(rawValue: i.tag).map(model.go(to:)) }
+    @objc func larger() { model.zoom(1) }
+    @objc func smaller() { model.zoom(-1) }
+
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        window.makeKeyAndOrderFront(nil)
+        return true
+    }
+}
+
+func menu() -> NSMenu {
+    let bar = NSMenu()
+    func add(_ title: String, _ items: [(String, Selector, String)]) {
+        let top = NSMenuItem(), m = NSMenu(title: title)
+        for (n, (t, s, k)) in items.enumerated() { m.addItem(withTitle: t, action: s, keyEquivalent: k).tag = n }
+        top.submenu = m
+        bar.addItem(top)
+    }
+    add("tinytunes", [("About tinytunes", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
+    add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), String($0.rawValue + 1)) } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
+    add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
+    return bar
+}
+
+let app = NSApplication.shared
+let delegate = Delegate()
+app.delegate = delegate
+app.mainMenu = menu()
+app.setActivationPolicy(quiet ? .accessory : .regular)
+app.run()

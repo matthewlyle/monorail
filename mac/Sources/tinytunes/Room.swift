@@ -1,0 +1,169 @@
+import SwiftUI
+
+/// Room's measurements for a window size.
+struct RoomPlace {
+    let margin, side, top, right: CGFloat
+    init(_ s: CGSize) {
+        margin = (s.width * 0.07).rounded()
+        side = max(160, min(390, s.width * 0.33, s.height - 270)).rounded()
+        top = ((s.height - side - 150) / 2).rounded()
+        right = margin + side + margin
+    }
+    var cover: CGRect { CGRect(x: margin, y: top, width: side, height: side) }
+}
+
+struct Words: View {
+    @Environment(Model.self) private var model
+    let place: RoomPlace
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let r = model.reading, let a = model.face {
+                ZStack(alignment: .topLeading) {
+                    Transport(album: a, place: place)
+                    Songs(record: r, album: a, place: place)
+                }
+                .foregroundStyle(model.colours(a).ink)
+                .animation(.easeOut(duration: 0.2), value: a.id)
+            }
+        }
+    }
+}
+
+private struct Songs: View {
+    @Environment(Model.self) private var model
+    let record: Record, album: Album, place: RoomPlace
+
+    var body: some View {
+        let c = model.colours(album)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(record.title).font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.7)
+                    HStack(spacing: 0) {
+                        if let artist = record.artist {
+                            Name(artist: artist, colours: c)
+                            if let y = album.year { Text(", \(String(y))") }
+                        } else { Text(record.line) }
+                    }
+                    .lineLimit(1).font(.system(size: 20, design: .rounded)).foregroundStyle(c.dim).padding(.top, 6).padding(.bottom, 18)
+                    LazyVStack(spacing: 0) {
+                        // The same song can be in a playlist twice, so its place is its identity.
+                        ForEach(Array(model.tracks.enumerated()), id: \.offset) { i, t in
+                            Row(track: t, number: i + 1, on: model.pick == i, colours: c, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }).id(i)
+                        }
+                    }
+                }
+                .padding(.leading, 40).padding(.trailing, 12).padding(.top, place.top - 6).padding(.bottom, 104)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.02), .init(color: .black, location: 0.1), .init(color: .black, location: 0.78), .init(color: .clear, location: 0.94)], startPoint: .top, endPoint: .bottom))
+            .onChange(of: model.pick) { _, i in
+                guard model.tracks.indices.contains(i) else { return }
+                withAnimation(.smooth42) { proxy.scrollTo(i, anchor: i < 3 ? .bottom : nil) }
+            }
+        }
+        .id(record.id)
+        .opacity(model.hushed ? 0 : 1).animation(.easeOut(duration: (model.hushed ? 0.1 : 0.2) * slow), value: model.hushed)
+        .padding(.leading, place.right - 40).padding(.trailing, place.margin - 12)
+    }
+}
+
+/// An artist's name opens their page.
+private struct Name: View {
+    @Environment(Model.self) private var model
+    let artist: String, colours: Colours
+    @State private var over = false
+    var body: some View {
+        Button(artist) { model.openArtist(artist) }.buttonStyle(Still()).foregroundStyle(over ? colours.ink : colours.dim).onHover { over = $0 }
+    }
+}
+
+private struct Row: View {
+    let track: Track, number: Int, on: Bool, colours: Colours, play: () -> Void, add: (Bool) -> Void
+    @State private var over = false
+
+    var body: some View {
+        Button(action: play) {
+            HStack(spacing: 14) {
+                Text(number, format: .number).monospacedDigit().frame(width: 26, alignment: .trailing)
+                Text(track.artist.map { "\(track.title), \($0)" } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
+                Spacer(minLength: 0)
+                Text(clock(Double(track.ms) / 1000)).monospacedDigit().opacity(on || over ? 1 : 0)
+            }
+            .font(.system(size: 16, design: .rounded)).foregroundStyle(on || over ? colours.ink : colours.dim)
+            .frame(height: 34).contentShape(.rect)
+        }
+        .contextMenu {
+            Button("Play", action: play)
+            Button("Play Next") { add(true) }
+            Button("Add to Queue") { add(false) }
+        }
+        .buttonStyle(Still())
+        .overlay(alignment: .trailing) {
+            if over {
+                Button { add(false) } label: { Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(colours.ink).frame(width: 34, height: 34).contentShape(.rect) }
+                    .buttonStyle(Dip(round: colours.ink)).help("Add to Queue").accessibilityLabel("Add \(track.title) to Queue").padding(.trailing, 52)
+            }
+        }
+        .padding(.leading, -40).onHover { over = $0 }
+    }
+}
+
+func clock(_ s: Double) -> String {
+    let n = Int(s)
+    return n >= 3600 ? String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) : String(format: "%d:%02d", n / 60, n % 60)
+}
+
+private struct Transport: View {
+    @Environment(Model.self) private var model
+    let album: Album, place: RoomPlace
+
+    var body: some View {
+        let c = model.colours(album), p = model.player, here = model.showsPlaying
+        let i = here ? p.song!.index : model.pick
+        let track = model.tracks.indices.contains(i) ? model.tracks[i] : nil
+        let length = Double(track?.ms ?? 0) / 1000, at = here ? p.seconds : 0
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(track?.title ?? "").font(.system(size: 18, weight: .semibold, design: .rounded)).frame(height: 26)
+                Text(track?.artist ?? album.artist).font(.system(size: 16, design: .rounded)).foregroundStyle(c.dim).frame(height: 22)
+            }
+            .lineLimit(1).contentTransition(.opacity).frame(height: 60, alignment: .top)
+
+            Capsule().fill(c.ink.opacity(0.24)).frame(height: 3)
+                .overlay(alignment: .leading) { Capsule().fill(c.ink).frame(width: length > 0 ? place.side * min(1, at / length) : 0) }
+                .frame(height: 18).contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { g in if here { p.seek(length * min(max(g.location.x / place.side, 0), 1)) } })
+
+            HStack(spacing: 0) {
+                time(at, forward: p.forward).frame(minWidth: 44, alignment: .leading)
+                Spacer(minLength: 0)
+                HStack(spacing: min(18, (place.side - 220) / 2)) {
+                    icon("backward.fill", "Previous", size: 20) { model.skip(-1) }.offset(x: here ? 0 : 62).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0)
+                    icon(here && p.playing ? "pause.fill" : "play.fill", here && p.playing ? "Pause" : "Play", size: 25) { here ? model.toggle() : model.play() }
+                        .background { Circle().fill(c.ink.opacity(0.16)).frame(width: 49, height: 49).scaleEffect(here ? 0.6 : 1).opacity(here ? 0 : 1) }
+                    icon("forward.fill", "Next", size: 20) { model.skip(1) }.offset(x: here ? 0 : -62).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0)
+                }
+                Spacer(minLength: 0)
+                time(length, forward: p.forward).frame(minWidth: 44, alignment: .trailing)
+            }
+            .padding(.top, 4)
+            // Only a new song or record rolls the digits. Ticking doesn't.
+            .animation(model.calm ? nil : .snappy46, value: track?.id)
+        }
+        .frame(width: place.side).padding(.leading, place.margin).padding(.top, place.top + place.side + 20)
+    }
+
+    private func time(_ s: Double, forward: Bool) -> some View {
+        Text(clock(s)).font(.system(size: 16, design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
+    }
+
+    private func icon(_ name: String, _ label: String, size: CGFloat, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Image(systemName: name).font(.system(size: size)).contentTransition(.symbolEffect(.replace)).frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(Dip(round: model.colours(album).ink)).accessibilityLabel(label)
+    }
+}
