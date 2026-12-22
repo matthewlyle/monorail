@@ -92,6 +92,13 @@ On the Era, one song moved from the Mac twice (from 0:41 and 1:31): the switch c
 
 - Taking the first room out (Era to Beam) no longer skips. The Beam had the song about half a second after minus, within about 0.1 s of where the Era was.
 - The Beam was then told to leave from outside tinytunes, with the same command its own app is assumed to use. The Era carried on by itself, but tinytunes showed paused: a real speaker stops and keeps the song's address, and the pretend one didn't. tinytunes now follows the room that carries on, and takes the address off the other. That fix is only checked with pretend speakers, which now behave like the real one.
-- Not tried on real speakers: one song into the next, and converted songs.
+
+**Two songs on both rooms, 22 December 2026,** at volume 7 for about a minute. An ordinary FLAC file, then one at 96 kHz:
+
+- The first went straight into the second. The Era never reported a stop between them.
+- The server converted the 96 kHz song and both rooms were given it. Jumping to 1:00 sent it again, and pause and play worked.
+- With the Era taken out from outside tinytunes, the app followed the Beam about a second later and stayed in charge.
+- **But the Beam went on to the next song.** A converted song is one stream, and another room can't pick it up partway. So minus on the first room now loads a converted song fresh in the other one, with a small skip, and when it's taken out elsewhere tinytunes brings the song back. Both are only checked with pretend speakers, which now do the same as the Beam.
+- Not tried: how long the key lasts.
 
 Four checks: the `rooms`, `roomtrouble`, `handover` and `both` parts of the bench, each with its own pair of pretend speakers in `TINYTUNES_SPEAKERS`. With a test server and no `TINYTUNES_SPEAKERS`, the app finds no rooms at all, so a check can't reach a real one.

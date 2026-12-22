@@ -480,6 +480,8 @@ import SwiftUI
             enter(new)
             (nextID, mark) = songs
             cold = false
+            // It can't pick up a converted song partway, so it has gone on to the next one. This brings the song back.
+            if let now = song, s.track != nil, s.track == nextID, nextID != now.track.id, left > 5 { return send(now, at: seconds) }
         }
         guard let r = room, let now = song else { return }
         if s.other { return giveUp("\(r.name) is playing something else. Paused on this Mac.") }

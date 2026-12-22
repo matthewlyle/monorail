@@ -310,6 +310,17 @@ final class Bench: NSObject {
                         s.press(.join, to); _ = await until { await both() }; await wait(700); await person(how, a); check("\(how), the first one: the other takes over", await until(6) { p.room?.id == to && s.playing == [to] }); await wait(1300)
                         let y = await seen(1 - a), x = await seen(a); check("and tinytunes follows it (\(Int(y.at)), \(Int(p.seconds)))", p.playing && y.state == "PLAYING" && abs(y.at - p.seconds) < 2 && s.message == nil); check("and the address comes off the first", x.uri.isEmpty && x.state != "PLAYING")
                     }
+                    if let hi = m.lists.library.albums.first(where: { a in let l = m.songs(Lists.record(a)); return a.tracks > 3 && l.count > 1 && l[0].id.hasSuffix("0") && l[0].ms > 130_000 }) {
+                        for (how, a) in [("in the Sonos app", 0), ("here", 1)] {
+                            let from = s.rooms[a].id, to = s.rooms[1 - a].id
+                            if p.room?.id != from { s.move(to: from); _ = await until(8) { !p.waiting } }
+                            m.start([Lists.record(hi)]); _ = await until { !p.waiting }; s.press(.join, to); _ = await until { await both() }; await wait(1500)
+                            let id = p.song!.track.id, was = p.seconds, t = CACurrentMediaTime(); if a == 0 { await person("takeout", a) } else { s.press(.part, from) }
+                            check("a converted song, first room out \(how): the other takes over", await until(8) { p.room?.id == to && s.playing == [to] && !p.waiting }); await wait(1500)
+                            let y = await seen(1 - a), off = p.seconds - was - (CACurrentMediaTime() - t); check("with the same song (\(String(format: "%.1f", off)) s off)", p.song!.track.id == id && y.uri.contains("%2F\(id)&") && y.state == "PLAYING" && y.mute == 0 && p.playing && abs(off) < 2.5 && s.message == nil)
+                        }
+                        m.start([rec]); _ = await until { !p.waiting }; await wait(300)
+                    } else { check("a converted song to try", false) }
                     s.press(.join, era); _ = await until { await both() }; s.press(.part, den); _ = await until(6) { p.room?.id == era && !p.waiting }; await wait(400)
                     await person("down=1", 1); s.press(.join, den); check("one that can't be reached says so", await until(8) { s.message != nil } && s.playing == [era] && p.playing); print("  \(s.message ?? "")"); await still("unreachable"); await person("down=0", 1); s.show(false); await wait(500); await button(); await wait(300)
                     await key(125); await key(125); await key(125); await key(24, "+"); check("keys: down to a room, then plus", await until { await both() } && !m.searching); await key(27, "-"); check("and minus", await until { s.playing.count == 1 }); s.press(.join, den); _ = await until { await both() }; await key(53); await wait(400); await still("button-both")
@@ -362,7 +373,7 @@ final class Bench: NSObject {
                     await person("jump=\(len - 2)"); check("the next song follows by itself", await until(6) { p.song?.track.title == n2 }); await wait(1300); q = await seen(); check("without being sent again (\(q.log.suffix(3)), \(q.state), \(p.playing), \(p.seconds))", q.log.contains("went on") && q.state == "PLAYING" && p.playing && p.seconds < 8)
                     await b.part("skipping in a room") { for _ in 0..<5 { m.skip(1); await wait(220) } }; let want = p.song?.track.id ?? "?"; check("quick skips end on the right song", await until { let x = await seen(); return x.state == "PLAYING" && x.uri.contains("/\(want)") || x.uri.contains("%2F\(want)&") })
                     await wait(1200); m.showQueue(true); await wait(900); await still("queue"); m.showQueue(false); await wait(600); let at = p.seconds
-                    s.move(to: s.rooms[1].id); check("it moves to the other room", await until { !p.waiting }); let a = await seen(), l = await seen(1); check("at the same second (\(Int(at)) then \(l.heard)), and Era is empty", l.state == "PLAYING" && abs(Double(l.heard.first ?? 99) - at) < 4 && a.state == "STOPPED" && a.uri.isEmpty)
+                    s.move(to: s.rooms[1].id); check("it moves to the other room", await until { !p.waiting }); _ = await until(2) { await seen().uri.isEmpty }; let a = await seen(), l = await seen(1); check("at the same second (\(Int(at)) then \(l.heard)), and Era is empty", l.state == "PLAYING" && abs(Double(l.heard.first ?? 99) - at) < 4 && a.state == "STOPPED" && a.uri.isEmpty)
                     let back = p.seconds; s.move(to: "mac"); await wait(1500); let g = await seen(1); check("and back to this Mac (\(Int(back)) then \(Int(p.seconds)))", p.playing && p.room == nil && abs(p.seconds - back - 1.5) < 2.5 && g.state == "STOPPED" && g.uri.isEmpty)
                     m.close(); await wait(600); await b.part("the list opening and closing") { for _ in 0..<6 { timed { s.show(true) }; await wait(650); s.show(false); await wait(600) } }; said("the list")
                     await button(); await key(0, "a"); check("typing closes the list and searches", !s.open && m.searching); m.endSearch(); await wait(400)

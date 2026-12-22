@@ -266,6 +266,8 @@ impl Speakers {
         let b = self.room(id)?.base;
         let along = self.along.lock().unwrap().get(id).cloned().unwrap_or_default();
         if !along.iter().any(|m| m == to) { return Err("refused".into()) }
+        // A song the server converts is one stream, which another room can't pick up partway. Sonos goes on to the next song instead.
+        if self.sent.lock().unwrap().get(id).and_then(|l| l.first()).is_some_and(|s| s.converted) { return Err("refused".into()) }
         self.ask(&b, PLAY, "DelegateGroupCoordinationTo", &format!("<NewCoordinator>{}</NewCoordinator><RejoinGroup>0</RejoinGroup><ClearSource>0</ClearSource>", safe(to)))?;
         let start = Instant::now();
         while !self.raw(to).is_ok_and(|r| r.0 == "playing" && r.2.contains("mark=tt")) {

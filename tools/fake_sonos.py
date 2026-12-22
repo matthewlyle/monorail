@@ -28,6 +28,8 @@ def alone(r,how=''):
     if not rest:return
     # The others carry on without it, and the first of them takes over.
     n=rest[0];at=r.pos();u,x,st,ln,t=r.uri,r.next,r.state,r.len,time.time()
+    # A real one can't pick up a stream the server converts. It goes on to the next song.
+    if '/transcode/' in u and x:u,x,at,ln=x,'',0,r.length(x)
     def over():
         n.lead=None;n.uri,n.next,n.state,n.at,n.since,n.len=u,x,st,at,t,ln
         for y in rest[1:]:y.lead=n
