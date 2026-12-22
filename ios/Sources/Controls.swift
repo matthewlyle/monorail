@@ -3,12 +3,12 @@ import SwiftUI
 
 /// The song, its time and the buttons, under your thumb. A record that isn't playing has one Play button.
 struct Controls: View {
-    let state: RoomState, leave: () -> Void
+    let state: RoomState, leave: () -> Void, toggle: () -> Void, press: (Bool) -> Void
     /// Where your finger is on the time bar.
     @State private var drag: Double?
 
     var body: some View {
-        let p = model.player, here = state.here, c = state.face.map { model.colours($0) } ?? .plain
+        let p = model.player, open = state.queue, here = state.here || (open && p.song != nil), c = open ? .plain : state.face.map { model.colours($0) } ?? .plain
         let track = here ? p.song?.track : state.tracks[safe: state.pick]
         let long = Double(track?.ms ?? 0) / 1000, at = here ? drag ?? min(p.seconds, long) : 0
         VStack(alignment: .leading, spacing: 0) {
@@ -17,6 +17,8 @@ struct Controls: View {
                 Text(track?.artist ?? state.face?.artist ?? "").font(.system(size: 16, design: .rounded)).foregroundStyle(c.dim).frame(height: 21)
             }
             .lineLimit(1).id(track?.id).transition(.opacity)
+            // The list shows what's playing.
+            .opacity(open ? 0 : 1).accessibilityHidden(open)
             bar(at, long, c, on: here).padding(.top, 4)
             HStack {
                 time(at, p.forward)
@@ -30,6 +32,7 @@ struct Controls: View {
         .frame(maxHeight: .infinity, alignment: .bottom)
         .animation(model.calm ? .easeOut(duration: 0.16) : .snappy46, value: here)
         .animation(.easeOut(duration: 0.2), value: track?.id)
+        .animation(.easeOut(duration: 0.2), value: open)
         .animation(.spring(duration: 0.25), value: drag == nil)
     }
 
@@ -69,6 +72,16 @@ struct Controls: View {
                     }
                 }.offset(x: -5)
                 Spacer()
+                // The black circle under it is the queue itself.
+                Button(action: toggle) {
+                    ZStack {
+                        if let n = state.added, !state.queue { Text("+\(n)").font(.system(size: 16, weight: .bold, design: .rounded)).minimumScaleFactor(0.6).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                        else { Image(systemName: state.queue ? "xmark" : "list.bullet").font(.system(size: 18, weight: .semibold)).contentTransition(.symbolEffect(.replace)).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                    }
+                    .foregroundStyle(.white).frame(width: 44, height: 44).contentShape(.circle)
+                    .animation(model.calm ? .easeOut(duration: 0.16) : .snappy46, value: state.added).animation(.easeOut(duration: 0.2), value: state.queue)
+                }
+                .buttonStyle(Press(told: press)).accessibilityLabel(state.queue ? "Close the queue" : "Queue")
             }
             // Previous and Next come out of the Play button once the record plays.
             Group {
@@ -88,8 +101,9 @@ struct Controls: View {
 }
 
 private struct Press: ButtonStyle {
+    var told: (Bool) -> Void = { _ in }
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.scaleEffect(c.isPressed ? 0.86 : 1).animation(.spring(duration: c.isPressed ? 0.12 : 0.34, bounce: 0.2), value: c.isPressed)
+        c.label.scaleEffect(c.isPressed ? 0.86 : 1).animation(.spring(duration: c.isPressed ? 0.12 : 0.34, bounce: 0.2), value: c.isPressed).onChange(of: c.isPressed) { _, on in told(on) }
     }
 }
 

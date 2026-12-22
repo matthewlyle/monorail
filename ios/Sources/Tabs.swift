@@ -3,7 +3,8 @@ import UIKit
 /// Apple's own tab bar, with the playing record in its own glass above it.
 final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecognizerDelegate {
     private let pages: [Page]
-    let bar = Bar()
+    let bar = Bar(), flight = TitleFlight()
+    private var titleWas: TitleFlight.Shown?
     private let notice = label(.round(13, .semibold), grey)
 
     init(model: Model) {
@@ -27,8 +28,11 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         notice.textAlignment = .center
         notice.isUserInteractionEnabled = false
         view.addSubview(notice)
+        view.layer.addSublayer(flight.layer)
+        flight.layer.zPosition = 10
+        flight.hides = { [weak self] on in self?.pages.forEach { $0.titleAway = on } }
         fill()
-        showBar(model.player.song != nil)
+        showBar(model.player.song != nil || !model.queue.isEmpty)
     }
 
     override func viewDidLayoutSubviews() {
@@ -62,6 +66,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         pages[2].show([.init(shape: .grid, entries: p)], count: p.count)
         pages[3].show([.init(shape: .grid, entries: c)], count: c.count)
         pages.forEach { $0.recolour() }
+        TitleFlight.warm([(Tab.home.name, nil), (Tab.albums.name, a.count), (Tab.playlists.name, p.count), (Tab.collections.name, c.count)])
     }
 
     private func fillHome() {
@@ -88,14 +93,17 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
 
     func tabBarController(_ c: UITabBarController, shouldSelectTab t: UITab) -> Bool {
         if t === selectedTab, page?.deep == false { page?.toTop() }
+        titleWas = page?.title(in: view)
         return true
     }
 
     func tabBarController(_ c: UITabBarController, didSelectTab t: UITab, previousTab p: UITab?) {
         guard t !== p else { return }
         if t.identifier == Tab.home.name { fillHome() }
-        // The new page fades in, title and all.
+        // The new page fades in under its title, whose letters find their places above it.
         guard let v = selectedViewController?.view else { return }
+        view.layoutIfNeeded()
+        if !model.calm { flight.go(from: titleWas, to: page?.title(in: view)) }
         v.alpha = 0
         UIView.animate(withDuration: 0.15, delay: 0, options: .allowUserInteraction) { v.alpha = 1 }
     }
@@ -135,9 +143,10 @@ final class Bar: UIView {
         let p = model.player
         play.setImage(UIImage(systemName: p.playing ? "pause.fill" : "play.fill"), for: .normal)
         play.accessibilityLabel = p.playing ? "Pause" : "Play"
-        ahead.isHidden = traitCollection.tabAccessoryEnvironment == .inline
+        ahead.isHidden = traitCollection.tabAccessoryEnvironment == .inline || p.song == nil
         setNeedsLayout()
-        guard let s = p.song, s.id != id else { return }
+        // With nothing playing, it shows what Play would start.
+        guard let s = p.song ?? model.queue.first, s.id != id else { return }
         let first = id == nil
         id = s.id
         cover.show(s.album)

@@ -78,6 +78,16 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
     /// Colours have arrived for covers already on screen.
     func recolour() { if isViewLoaded { list.reloadData() } }
 
+    /// The title the letters travel to and from, unless it's scrolled away.
+    func title(in v: UIView) -> TitleFlight.Shown? {
+        guard !deep, isViewLoaded, let h = list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell, view.convert(h.bounds, from: h).minY > view.safeAreaInsets.top - 14 else { return nil }
+        return h.shown(count, in: v)
+    }
+    var titleAway = false { didSet { if isViewLoaded { (list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell)?.away = titleAway } } }
+
+    /// Scrolling lets the page's own title take over at once.
+    func scrollViewWillBeginDragging(_ s: UIScrollView) { (tabBarController as? Tabs)?.flight.end() }
+
     func toTop() { list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: true) }
 
     // MARK: Records
@@ -118,6 +128,22 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
         }
     }
 
+    func collectionView(_ c: UICollectionView, contextMenuConfigurationForItemsAt l: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
+        guard let p = l.first else { return nil }
+        let go = shelves[p.section].entries[p.item].go
+        return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
+            Model.menu { model.start(go) } add: { next in model.add(model.records(go).flatMap(model.waiting), next: next, from: (self?.list.cellForItem(at: p) as? TileCell)?.source) }
+        }
+    }
+
+    func collectionView(_ c: UICollectionView, contextMenuConfiguration m: UIContextMenuConfiguration, highlightPreviewForItemAt p: IndexPath) -> UITargetedPreview? {
+        guard let t = c.cellForItem(at: p) as? TileCell else { return nil }
+        let q = UIPreviewParameters()
+        q.backgroundColor = .clear
+        q.visiblePath = UIBezierPath(roundedRect: t.source.bounds, cornerRadius: coverCorner)
+        return UITargetedPreview(view: t.source, parameters: q)
+    }
+
     // MARK: The grid
 
     func numberOfSections(in c: UICollectionView) -> Int { shelves.count }
@@ -134,6 +160,7 @@ final class Page: UIViewController, UICollectionViewDataSource, UICollectionView
         if let n = v as? NameCell { n.name.text = shelves[p.section].name }
         if let h = v as? HeadCell {
             h.show(name, count, deep: deep)
+            h.away = titleAway
             h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
             h.onPlay = { [weak self] in model.start(self?.shelves.first?.entries.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         }

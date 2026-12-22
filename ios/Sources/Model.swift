@@ -56,7 +56,7 @@ import SwiftUI
         tabs.present(c, animated: true)
     }
 
-    func openPlaying() { if let r = player.song?.record { open(r, from: nil, bar: true) } }
+    func openPlaying() { if let r = (player.song ?? queue.first)?.record { open(r, from: nil, bar: true) } }
 
     /// Every record by an artist. Room closes first.
     func openArtist(_ name: String) {
@@ -68,6 +68,43 @@ import SwiftUI
 
     /// Where Room's cover goes back to.
     var barCover: UIView? { tabs?.bar.cover }
+
+    /// What holding a cover or a song offers.
+    static func menu(play: @escaping () -> Void, add: @escaping (_ next: Bool) -> Void) -> UIMenu {
+        func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
+        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }])
+    }
+
+    /// Adds songs to the queue. Their cover drops into the small player, or into Room's queue button.
+    func add(_ l: [Queued], next: Bool, from: UIView?) {
+        guard let first = l.first else { return }
+        let l = l.map { var q = $0; q.mine = true; return q }
+        queue = next ? l + queue : queue + l
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        changed()
+        let to = room?.landing ?? tabs?.bar.cover, landed = { [weak self] in
+            if let r = self?.room { r.added(l.count) } else if let c = self?.tabs?.bar.cover, self?.calm == false { c.layer.spring("transform.scale", 1.28, 1, time: 0.5, bounce: 0.35) }
+        }
+        guard !calm, let window, let from, from.window != nil, let to, to.window != nil else { return landed() }
+        let a = from.convert(from.bounds, to: window), b = to.convert(to.bounds, to: window), side = min(a.width, 120), c = CoverView()
+        c.show(first.album)
+        c.frame = CGRect(x: a.midX - side / 2, y: a.midY - side / 2, width: side, height: side)
+        window.addSubview(c)
+        let fly = UIViewPropertyAnimator(duration: 0.46 * slow, controlPoint1: CGPoint(x: 0.4, y: 0), controlPoint2: CGPoint(x: 0.3, y: 1)) {
+            c.center = CGPoint(x: b.midX, y: b.midY)
+            c.transform = CGAffineTransform(scaleX: 30 / side, y: 30 / side)
+        }
+        fly.addCompletion { _ in
+            landed()
+            UIView.animate(withDuration: 0.08) { c.alpha = 0 } completion: { _ in c.removeFromSuperview() }
+        }
+        fly.startAnimation()
+    }
+
+    override func queueChanged(arriving: Set<Int> = [], turning: Bool = false) {
+        tabs?.showBar(player.song != nil || !queue.isEmpty)
+        room?.queueChanged(turning: turning)
+    }
 
     func closed() {
         room = nil
@@ -84,7 +121,6 @@ import SwiftUI
         if player.song != nil { try? AVAudioSession.sharedInstance().setActive(true) }
         broken = false
         interrupted = false
-        tabs?.showBar(player.song != nil)
         room?.follow(from: was)
         dress()
     }

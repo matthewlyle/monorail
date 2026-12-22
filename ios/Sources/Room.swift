@@ -9,6 +9,10 @@ import SwiftUI
     /// The song Play starts with.
     var pick = 0
     var here: Bool { model.player.song?.record == record }
+    /// The queue is open, so the controls belong to what's playing.
+    var queue = false
+    /// How many songs you just added.
+    var added: Int?
     init(_ r: Record) { record = r }
 }
 
@@ -21,9 +25,11 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18))
     private let veil = Fade([.clear, .black, .black, .clear], [0, 0.1, 0.8, 1])
     private var controls: UIHostingController<Controls>!
-    private let swipe = UIPanGestureRecognizer()
+    private let swipe = UIPanGestureRecognizer(), queue = QueueView(), foot = Foot()
     private var front: Front?, coming: Front?, comingTo: Record?, way = 0
     private var titleHeight: CGFloat = 34, travel: CGFloat = 1, laid = CGSize.zero, laidTop: CGFloat = 0
+    /// There are more songs than fit.
+    private var long = false
 
     /// A cover and the colours behind it.
     private struct Front { let album: Album, art: Slab, wash: Wash }
@@ -40,7 +46,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let o = UIViewController.Transition.ZoomOptions()
         o.alignmentRectProvider = { [weak self] _ in self.map { $0.place($0.now).cover } }
         o.interactiveDismissShouldBegin = { [weak self] c in
-            guard let self, c.willBegin else { return false }
+            guard let self, c.willBegin, !state.queue else { return false }
             return swipe.state != .changed && (list.contentOffset.y <= 0 || c.location.y < 130) && !inTime(c.location)
         }
         preferredTransition = .zoom(options: o) { [weak self] _ in self?.source }
@@ -85,18 +91,25 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         pill.tag = 1
         grab.addSubview(pill)
         name.accessibilityTraits = .header
-        controls = UIHostingController(rootView: Controls(state: state, leave: { [weak self] in self?.showPlaying() }))
+        controls = UIHostingController(rootView: Controls(state: state, leave: { [weak self] in self?.showPlaying() }, toggle: { [weak self] in self?.toggleQueue() }, press: { [weak self] in self?.queue.pressed($0) }))
         controls.view.backgroundColor = .clear
         controls.safeAreaRegions = []
-        for v in [washes, songs, name, who, box, grab] { view.addSubview(v) }
+        for v in [washes, songs, name, who, box, grab, queue, foot] { view.addSubview(v) }
         addChild(controls)
-        view.addSubview(controls.view)
+        foot.addSubview(controls.view)
         controls.didMove(toParent: self)
         // Dragging anywhere scrolls the songs, the cover included.
         view.addGestureRecognizer(list.panGestureRecognizer)
         swipe.addTarget(self, action: #selector(swiped))
         swipe.delegate = self
         view.addGestureRecognizer(swipe)
+        queue.spot = { [weak self] in
+            guard let self, state.here, let s = front?.art else { return nil }
+            return s.convert(s.bounds, to: view)
+        }
+        queue.hideSpot = { [weak self] in self?.box.isHidden = $0 }
+        queue.topChanged = { [weak self] in UIView.animate(withDuration: 0.2) { self?.setNeedsStatusBarAppearanceUpdate() } }
+        queue.pulled = { [weak self] in self?.toggleQueue() }
         if let a = state.face { front = make(a) }
         fill()
     }
@@ -104,10 +117,10 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); Frames.watch("room opens") }
     override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); Frames.watch("room closes") }
     override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); if isBeingDismissed || presentingViewController == nil { model.closed() } }
-    override func accessibilityPerformEscape() -> Bool { dismiss(animated: true); return true }
+    override func accessibilityPerformEscape() -> Bool { if state.queue { toggleQueue() } else { dismiss(animated: true) }; return true }
 
     private var tone: Colours { state.face.map { model.colours($0) } ?? .plain }
-    override var preferredStatusBarStyle: UIStatusBarStyle { tone.tone == "light" ? .darkContent : .lightContent }
+    override var preferredStatusBarStyle: UIStatusBarStyle { tone.tone == "light" && !queue.overTop ? .darkContent : .lightContent }
 
     /// The player's state reaches the songs and the cover from here.
     override func updateProperties() {
@@ -155,7 +168,9 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         for v in box.subviews { v.bounds = box.bounds; v.center = CGPoint(x: big / 2, y: big / 2) }
         for v in washes.subviews { v.frame = washes.bounds }
         grab.frame = CGRect(x: s.width / 2 - 50, y: top - 38, width: 100, height: 36)
-        controls.view.frame = CGRect(x: 0, y: s.height - 188, width: s.width, height: 188)
+        queue.frame = view.bounds
+        foot.frame = CGRect(x: 0, y: s.height - 188, width: s.width, height: 188)
+        controls.view.frame = foot.bounds
         lay()
     }
 
@@ -171,7 +186,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         if list.tableHeaderView?.frame.height != head { list.tableHeaderView = h }
         let rows = CGFloat(state.tracks.count) * 46, space = view.bounds.height - head - 215
         list.contentInset.bottom = rows <= space ? 0 : max(215, view.bounds.height + travel - head - rows)
-        list.isScrollEnabled = rows > space
+        long = rows > space
+        list.isScrollEnabled = long && !state.queue
     }
 
     private func lay() {
@@ -225,7 +241,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     private func dress(_ c: SongCell, _ i: Int) {
         guard let t = state.tracks[safe: i] else { return }
-        c.show(t, i + 1, on: i == state.pick, here: state.here, playing: model.player.playing, tone)
+        c.show(t, i + 1, of: state.tracks.count, on: i == state.pick, here: state.here, playing: model.player.playing, tone)
     }
 
     func tableView(_ t: UITableView, didSelectRowAt p: IndexPath) {
@@ -233,6 +249,46 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         if state.here, state.pick == p.row { return model.toggle() }
         model.begin([state.record], at: p.row)
     }
+
+    func tableView(_ t: UITableView, contextMenuConfigurationForRowAt p: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        let r = state.record, i = p.row
+        return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
+            Model.menu { model.begin([r], at: i) } add: { next in model.add(model.waiting(r).filter { $0.index == i }, next: next, from: self?.front?.art) }
+        }
+    }
+
+    func tableView(_ t: UITableView, previewForHighlightingContextMenuWithConfiguration c: UIContextMenuConfiguration) -> UITargetedPreview? {
+        guard let p = c.identifier as? IndexPath, let cell = t.cellForRow(at: p) else { return nil }
+        let q = UIPreviewParameters()
+        q.backgroundColor = front.map { UIColor(model.colours($0.album).key) } ?? .darkGray
+        q.visiblePath = UIBezierPath(roundedRect: cell.contentView.bounds.insetBy(dx: 8, dy: 0), cornerRadius: 14)
+        return UITargetedPreview(view: cell.contentView, parameters: q)
+    }
+
+    // MARK: Queue
+
+    private func toggleQueue() {
+        let on = !state.queue
+        state.queue = on
+        foot.open = on
+        queue.set(on)
+        list.isScrollEnabled = long && !on
+        for v in [songs, name, who, grab] { v.accessibilityElementsHidden = on }
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    func queueChanged(turning: Bool) { queue.sync(turning: turning) }
+
+    /// Where something you add lands: the queue button.
+    var landing: UIView { foot.target }
+
+    func added(_ n: Int) {
+        queue.landed()
+        state.added = n
+        counting?.cancel()
+        counting = Task { try? await Task.sleep(for: .seconds(1.1)); if !Task.isCancelled { state.added = nil } }
+    }
+    private var counting: Task<Void, Never>?
 
     // MARK: Changing records
 
@@ -312,7 +368,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         fill()
         measure()
         list.layoutIfNeeded()
-        list.contentOffset.y = list.isScrollEnabled ? y : 0
+        list.contentOffset.y = long ? y : 0
         lay()
     }
 
@@ -337,6 +393,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard g === swipe else { return true }
+        guard !state.queue else { return false }
         let v = swipe.velocity(in: view), p = swipe.location(in: view)
         // The very edge is for going back.
         return abs(v.x) > abs(v.y) * 1.2 && p.x > 24 && box.frame.insetBy(dx: -20, dy: -10).contains(p)
@@ -369,8 +426,24 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     }
 }
 
+/// Holds the controls. With the queue open, the space above the time bar belongs to the list.
+private final class Foot: UIView {
+    var open = false
+    /// The middle of the queue button.
+    let target = UIView()
+    init() {
+        super.init(frame: .zero)
+        target.isUserInteractionEnabled = false
+        target.autoresizingMask = [.flexibleLeftMargin, .flexibleTopMargin]
+        target.frame = CGRect(x: -64, y: -78, width: 44, height: 44)
+        addSubview(target)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { p.y >= (open ? 48 : 0) && super.point(inside: p, with: e) }
+}
+
 /// Room's cover, with its shadow.
-private final class Slab: UIView {
+final class Slab: UIView {
     let cover = CoverView()
     var corner = coverCorner { didSet { if corner != oldValue { cover.layer.cornerRadius = corner; outline() } } }
 
@@ -419,11 +492,13 @@ private final class Wash: UIImageView {
 final class SongCell: UITableViewCell {
     private let number = label(.digits(17), .white), title = label(.round(17)), time = label(.digits(15)), bars = Bars()
 
+    /// Where the song names start, past the longest number.
+    private var names: CGFloat = 54
+
     override init(style: CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
         selectionStyle = .none
-        number.textAlignment = .right
         time.textAlignment = .right
         for v in [number, title, time, bars] { contentView.addSubview(v) }
         isAccessibilityElement = true
@@ -431,9 +506,10 @@ final class SongCell: UITableViewCell {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ t: Track, _ n: Int, on: Bool, here: Bool, playing: Bool, _ c: Colours) {
+    func show(_ t: Track, _ n: Int, of all: Int, on: Bool, here: Bool, playing: Bool, _ c: Colours) {
         let ink = UIColor(on ? c.ink : c.dim)
         number.text = String(n)
+        names = 20 + CGFloat(max(2, String(all).count)) * 10.5 + 13
         title.text = t.artist.map { "\(t.title), \($0)" } ?? t.title
         time.text = clock(Double(t.ms) / 1000)
         title.font = .round(17, on ? .semibold : .regular)
@@ -451,9 +527,10 @@ final class SongCell: UITableViewCell {
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = contentView.bounds.width, h = contentView.bounds.height
-        number.frame = CGRect(x: 20, y: 0, width: 24, height: h)
-        bars.frame.origin = CGPoint(x: 27, y: (h - 16) / 2)
+        // Numbers start where the title and the controls do.
+        number.frame = CGRect(x: 20, y: 0, width: names - 20, height: h)
+        bars.frame.origin = CGPoint(x: 20, y: (h - 16) / 2)
         time.frame = CGRect(x: w - 80, y: 0, width: 60, height: h)
-        title.frame = CGRect(x: 56, y: 0, width: w - 56 - 84, height: h)
+        title.frame = CGRect(x: names, y: 0, width: w - names - 84, height: h)
     }
 }

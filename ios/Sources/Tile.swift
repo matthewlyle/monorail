@@ -90,8 +90,20 @@ final class TileCell: UICollectionViewCell {
 
 /// A page's name, how much is on it, and its round buttons.
 final class HeadCell: UICollectionReusableView {
-    private let title = label(.round(34, .bold)), count = label(.digits(20), grey), back = UIButton(type: .system), play = UIButton(type: .system)
+    private let title = label(TitleFlight.big), count = label(TitleFlight.small, grey), back = UIButton(type: .system), play = UIButton(type: .system)
     var onBack: (() -> Void)?, onPlay: (() -> Void)?
+    /// The letters are on their way here, above the pages.
+    var away = false { didSet { for l in [title, count] { l.alpha = away ? 0 : 1 } } }
+
+    /// Its words, and where they start in another view.
+    func shown(_ n: Int?, in v: UIView) -> TitleFlight.Shown {
+        layoutIfNeeded()
+        func start(_ l: UILabel) -> CGPoint {
+            let f = l.font!, px = 1 / max(1, traitCollection.displayScale), high = (f.lineHeight / px).rounded(.up) * px
+            return l.convert(CGPoint(x: 0, y: ((l.bounds.height - high) / 2 / px).rounded() * px + (f.ascender / px).rounded() * px), to: v)
+        }
+        return .init(text: title.text ?? "", count: n, at: start(title), countAt: start(count))
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)

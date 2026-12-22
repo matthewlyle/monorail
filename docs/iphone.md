@@ -27,13 +27,14 @@ The same player, made for on the go: your whole library, downloads for when ther
 **Room.** One record in its cover's colours. **Decided.**
 
 - The cover sits centred with space around it, about two thirds of the width, so more songs show under it. Filling the width, and running edge to edge, were both tried. **Decided** 22 December 2026.
+- The title, song numbers, time bar and controls share one left edge. The queue uses the same one.
 - Scroll up and the cover shrinks into the top corner, and the title goes with it.
 - The song, its times and the controls stay at the bottom, under your thumb.
 - Opening a record doesn't play it. Tap Play or a song. Until then, the bottom shows one Play button, as on the Mac.
 - Swipe the cover sideways for the next record on the page you came from, without playing it. **Decided.**
 - Swipe down to close. The cover goes back to its place in the grid.
 
-**Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **Decided.** The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs.
+**Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **Decided.** The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs. With nothing playing, adding to the queue doesn't start any sound: the small player appears with the song and a Play button.
 
 **Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room.
 
@@ -56,7 +57,7 @@ The rule stays: things turn into other things. The springs in `app.md` carry ove
 | Colour filling a cover as it downloads | Us |
 | Covers finding new places when you sort, filter or pinch | Us, as on the Mac |
 | Colour leaving the covers that can't play when the connection goes, and coming back | Us |
-| Page titles when you change tab | A short fade. The Mac's travelling letters stay on the Mac. |
+| Page titles when you change tab | The letters both names share travel, and the count rolls, as on the Mac |
 
 A light tap you can feel marks adding to the queue, picking up a song to move it, and a swipe reaching the next record. With Reduce Motion on, movement becomes a short fade.
 
@@ -144,7 +145,7 @@ Not confirmed:
 2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same. **Done 22 December 2026:** both apps build from `mac/Sources/tinytunes/Shared`, and both tell Plex what's been played.
 3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and run on Matt's phone the same day: signing in, the library, playing while locked and the Lock Screen controls all work.
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets. **Built 22 December 2026,** not yet measured on the phone.
-5. **The queue and similar records.**
+5. **The queue and similar records.** **Built 22 December.**
 6. **Search, sort and filters.**
 7. **Mobile data quality, downloads and no connection.**
 8. **Shared listening,** on both apps.
