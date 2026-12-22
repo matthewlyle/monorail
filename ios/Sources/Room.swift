@@ -110,7 +110,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         controls = UIHostingController(rootView: Controls(state: state, leave: { [weak self] in self?.showPlaying() }, toggle: { [weak self] in self?.toggleQueue() }, press: { [weak self] in self?.queue.pressed($0) }))
         controls.view.backgroundColor = .clear
         controls.safeAreaRegions = []
-        for v in [washes, songs, name, who, box, grab, shut, queue, foot] { view.addSubview(v) }
+        for v in [washes, box, songs, name, who, grab, shut, queue, foot] { view.addSubview(v) }
         addChild(controls)
         foot.addSubview(controls.view)
         controls.didMove(toParent: self)
@@ -332,6 +332,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private func make(_ a: Album) -> Front {
         let s = Slab(), w = Wash(a)
         s.cover.show(a, sharp: true)
+        s.glow(a)
         w.frame = washes.bounds
         washes.addSubview(w)
         s.bounds = box.bounds
@@ -479,9 +480,11 @@ private final class Foot: UIView {
     override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { p.y >= (open ? 48 : 0) && super.point(inside: p, with: e) }
 }
 
-/// Room's cover, with its shadow.
+/// Room's cover, with its shadow and, in Room, its own light behind it.
 final class Slab: UIView {
     let cover = CoverView()
+    private let halo = UIImageView()
+    private var lighting: Task<Void, Never>?
     var corner = coverCorner { didSet { if corner != oldValue { cover.layer.cornerRadius = corner; outline() } } }
 
     init() {
@@ -495,15 +498,52 @@ final class Slab: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Paused, it sits back a little.
-    func rest(_ on: Bool) { transform = on ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity }
+    /// Paused, it sits back a little and its light goes down.
+    func rest(_ on: Bool) {
+        transform = on ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity
+        halo.alpha = on ? 0.45 : 1
+    }
+
+    /// The cover's own colours, spilling out from behind it.
+    func glow(_ a: Album) {
+        insertSubview(halo, belowSubview: cover)
+        let key = UIColor(model.colours(a).key).cgColor
+        lighting = Task { [weak self] in
+            guard a.thumb != nil, let art = await model.art.load(a, ArtStore.small), let light = await Halo.of(art, key), !Task.isCancelled, let self else { return }
+            UIView.transition(with: halo, duration: model.calm ? 0 : 0.5, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.halo.image = UIImage(cgImage: light) }
+        }
+    }
 
     private func outline() { layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: corner).cgPath }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         cover.frame = bounds
+        halo.frame = bounds.insetBy(dx: -bounds.width * Halo.spill, dy: -bounds.height * Halo.spill)
         outline()
+    }
+}
+
+/// A cover blurred past its own edges. Made once and small, so nothing blurs while it moves.
+nonisolated enum Halo {
+    /// How far it reaches past each side, as a part of the cover.
+    static let spill: CGFloat = 0.35
+    private static let side: CGFloat = 96
+
+    @concurrent static func of(_ art: CGImage, _ key: CGColor) async -> CGImage? {
+        let k = side / CGFloat(max(1, art.width)), pad = side * spill
+        let small = CIImage(cgImage: art).transformed(by: CGAffineTransform(scaleX: k, y: side / CGFloat(max(1, art.height))))
+        // Black gives no light, so the album's main colour shows there instead.
+        let fill = CIImage(color: CIColor(cgColor: key)).cropped(to: small.extent), flip = CIVector(x: -3.3, y: 0, z: 0, w: 0)
+        let black = small.applyingFilter("CIMaximumComponent")
+            .applyingFilter("CIColorMatrix", parameters: ["inputRVector": flip, "inputGVector": flip, "inputBVector": flip, "inputBiasVector": CIVector(x: 1, y: 1, z: 1, w: 0)])
+            .applyingFilter("CIColorClamp")
+        let lit = fill.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: small.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.4]),
+            kCIInputMaskImageKey: black,
+        ])
+        let soft = lit.applyingGaussianBlur(sigma: side * 0.11)
+        return CIContext().createCGImage(soft, from: CGRect(x: -pad, y: -pad, width: side + 2 * pad, height: side + 2 * pad))
     }
 }
 
