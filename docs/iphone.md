@@ -147,7 +147,10 @@ What the engine needs added or changed:
 - **Locked, or in another app.** iOS puts the app to sleep, and the speaker plays on from its own list, which has up to 200 songs. Back in the app, it finds out where the speaker is.
 - **Lock Screen.** Apple's own controls only work for sound from the phone, so while a room plays there's a card (a Live Activity) with the cover, song, room, pause and next. It's in the Dynamic Island too. A button wakes the app, which asks the speaker what it's on before doing anything.
 - **What the card can't do.** Nobody tells it when the speaker goes on to the next song while the app sleeps. Once the song's time is up it shows the album instead, until a button is pressed or the app is opened. iOS takes it away after eight hours. Its cover is small, because everything in the card has to fit in 4 KB.
-- **Not known:** whether the buttons reach the speaker from a locked phone after the app was closed completely, and how long the temporary key lasts.
+- **Closed completely:** a button on the card still opens the app out of sight and reaches the pretend speaker.
+- **Asked twice:** iOS asks on the card whether to allow Live Activities the first time, and once more the next.
+- **The simulator** doesn't draw the buttons on Apple's own player on the Lock Screen, but they're there and work.
+- **Not known:** whether all this holds on a real, locked phone, and how long the temporary key lasts.
 
 ## Picking up again
 
