@@ -40,7 +40,7 @@ struct SignIn: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("tinytunes").font(.system(size: 44, weight: .bold, design: .rounded))
-            Text(model.trouble ?? "Your records, from your Plex server.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(model.trouble ?? "Your albums, from your Plex server.").foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button { model.signIn() } label: { Text("Sign in with Plex").fontWeight(.semibold).frame(width: 220, height: 50).contentShape(.capsule) }
                 .buttonStyle(.plain).foregroundStyle(.black).background(.white, in: .capsule).padding(.top, 18)
         }

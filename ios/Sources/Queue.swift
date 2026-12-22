@@ -48,7 +48,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         probe.cornerConfiguration = .corners(radius: .containerConcentric(minimum: 30))
         head.text = "Up next"
         head.accessibilityTraits = .header
-        empty.text = "Hold a record or a song and choose Add to Queue."
+        empty.text = "Hold an album or a song and choose Add to Queue."
         scroll.delegate = self
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = true

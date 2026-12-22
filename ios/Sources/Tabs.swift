@@ -131,7 +131,7 @@ final class Bar: UIView {
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(open)))
         words.isAccessibilityElement = true
         words.accessibilityTraits = .button
-        words.accessibilityHint = "Opens the record"
+        words.accessibilityHint = "Opens the album"
     }
     required init?(coder: NSCoder) { fatalError() }
 
