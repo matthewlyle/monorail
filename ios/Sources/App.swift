@@ -1,3 +1,4 @@
+import CoreSpotlight
 import Intents
 import OSLog
 import SafariServices
@@ -47,12 +48,20 @@ let model = Model()
     }
 }
 
-/// Where links from the Lock Screen come in.
+/// Where links from the Lock Screen come in, and what's picked in Spotlight.
 @objc(Door) final class Door: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func scene(_ s: UIScene, willConnectTo n: UISceneSession, options o: UIScene.ConnectionOptions) { follow(o.urlContexts) }
+    func scene(_ s: UIScene, willConnectTo n: UISceneSession, options o: UIScene.ConnectionOptions) {
+        follow(o.urlContexts)
+        o.userActivities.forEach(follow)
+    }
     func scene(_ s: UIScene, openURLContexts l: Set<UIOpenURLContext>) { follow(l) }
+    func scene(_ s: UIScene, continue a: NSUserActivity) { follow(a) }
+    private func follow(_ a: NSUserActivity) {
+        if a.activityType == CSSearchableItemActionType, let id = a.userInfo?[CSSearchableItemActivityIdentifier] as? String { Task { await model.open(found: id) } }
+        if a.activityType == CSQueryContinuationActionType, let t = a.userInfo?[CSSearchQueryString] as? String { Task { await model.search(t) } }
+    }
     private func follow(_ l: Set<UIOpenURLContext>) {
         guard let u = l.first?.url, u.scheme == "tinytunes", u.host() == "album" else { return }
         Task { await model.open(album: u.lastPathComponent) }
