@@ -97,13 +97,13 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
     /// Changes the words, and gives the speaker the space they leave.
     private func say(_ w: Music.Welcome, moving: Bool) {
         if w == .hello { reason = model.trouble }
-        if let old = words { fade(moving ? 0.2 : 0) { old.alpha = 0 } done: { old.removeFromSuperview() } }
+        if let old = words { fade(moving ? 0.12 : 0) { old.alpha = 0 } done: { old.removeFromSuperview() } }
         words = script(w)
         if let words { scroll.addSubview(words) }
         arrange(moving: moving)
         guard let words else { return }
         // Finding is often over before there's anything to read.
-        words.arrive(after: w == .finding ? 0.35 : now == nil || !moving ? 0.35 : 0.08)
+        words.arrive(after: w == .finding ? 0.35 : now == nil || !moving ? 0.35 : 0.12)
     }
 
     private func script(_ w: Music.Welcome) -> Words? {
@@ -138,7 +138,11 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
 
     private func again() {
         Touch.tap()
-        Task { await model.look() }
+        Task {
+            // It can fail before the next frame, and the page would never hear it had tried.
+            ask(.finding)
+            await model.look()
+        }
     }
 
     /// The words sit under the speaker. When there are more of them the speaker gets smaller, and after that the page scrolls.
