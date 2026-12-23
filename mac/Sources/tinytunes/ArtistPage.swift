@@ -38,7 +38,6 @@ struct ArtistPlace {
     var place = ArtistPlace(.zero, logo: nil, name: .zero, lines: 0, open: false, songs: 0)
     /// How the records are ordered here. Every artist's page starts with the newest.
     var sort = Sort.year { didSet { if sort != oldValue { resort() } } }
-    var hides = false { didSet { resort() } }
     let filter = Filter(least: 4)
     /// The similar artists' photos.
     @ObservationIgnored var faces: [String: CGImage] = [:]
@@ -51,7 +50,7 @@ struct ArtistPlace {
     var sorts: Bool { records >= 4 }
     func isSorting(_ m: Model) -> Bool { m.menu == .records(filter.id) }
     func hasMenu(_ m: Model) -> Bool { isSorting(m) || filter.isOpen(m) }
-    var isNarrow: Bool { filter.isOn || hides }
+    var isNarrow: Bool { filter.isOn }
     /// How many are left.
     var left: Int { filter.isOn ? filter.left : filter.total }
 }
@@ -299,7 +298,7 @@ final class ArtistPage: Page {
     // MARK: Filter and sort
 
     private func resort() {
-        all = model.lists.albums(words.sort, hidesSingles: words.hides, by: name)
+        all = model.lists.albums(words.sort, by: name)
         words.filter.all = all.compactMap(\.covers.first)
         withAnimation(.snappy46) { words.filter.count() }
         sift()
@@ -540,7 +539,7 @@ private struct Records: View {
                 Chosen(filter: f)
                 if words.sorts {
                     if f.isWorthIt { FilterButton(filter: f, top: ArtistPlace.inset).zIndex(f.isOpen(model) ? 1 : 0) }
-                    SortButton(open: words.isSorting(model), sort: words.sort, hides: words.hides, choices: Sort.allCases.filter { $0 != .artist }, show: { model.menu = $0 ? .records(f.id) : nil }, pick: { words.sort = $0 }, hide: { words.hides.toggle() })
+                    SortButton(open: words.isSorting(model), sort: words.sort, choices: Sort.allCases.filter { $0 != .artist }, show: { model.menu = $0 ? .records(f.id) : nil }, pick: { words.sort = $0 })
                         .zIndex(words.isSorting(model) ? 1 : 0)
                 }
             }
@@ -549,7 +548,6 @@ private struct Records: View {
                 VStack(spacing: 16) {
                     Text("Nothing matches.").font(.system(size: 20, weight: .semibold, design: .rounded))
                     Button {
-                        if words.hides { words.hides = false }
                         if f.isOn { f.clear() }
                     } label: { Text("Clear filters").font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(Color(white: 0.11), in: .capsule) }.buttonStyle(Dip())
                 }

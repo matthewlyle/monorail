@@ -617,7 +617,7 @@ private struct HeadingView: View {
                 if let filter { FilterButton(filter: filter).zIndex(filter.isOpen(model) ? 1 : 0) }
                 if let t = heading.list, t != .albums {
                     SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? "Name" : $0.rawValue }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
-                } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, hides: model.hidesSingles, show: { model.sorting = $0 }, pick: { model.sort = $0 }, hide: { model.hidesSingles.toggle() }).zIndex(model.sorting ? 1 : 0) }
+                } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, show: { model.sorting = $0 }, pick: { model.sort = $0 }).zIndex(model.sorting ? 1 : 0) }
             }
             .padding(.top, 74).padding(.trailing, margin).opacity(here ? 1 : 0)
         }
@@ -631,20 +631,14 @@ private struct HeadingView: View {
 /// The button becomes the menu.
 struct SortButton: View {
     let open: Bool, sort: Sort
-    var hides = false, choices = Sort.allCases, name: (Sort) -> String = \.rawValue
+    var choices = Sort.allCases, name: (Sort) -> String = \.rawValue
     let show: (Bool) -> Void, pick: (Sort) -> Void
-    /// Without this there's nothing to hide.
-    var hide: (() -> Void)?
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if open {
                 VStack(spacing: 0) {
                     ForEach(choices, id: \.self) { s in row(name(s), on: sort == s) { pick(s) } }
-                    if let hide {
-                        Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 14).padding(.vertical, 6)
-                        row("Hide singles and EPs", on: hides, hide)
-                    }
                 }
                 .padding(8).frame(width: 240).transition(.opacity.animation(.easeOut(duration: 0.16).delay(0.08)))
             } else {

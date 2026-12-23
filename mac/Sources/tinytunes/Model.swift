@@ -40,7 +40,6 @@ import SwiftUI
     var menu: Menu? { didSet { if menu != oldValue { view?.pages.current.arrange() } } }
     var sorting: Bool { get { menu == .sort } set { menu = newValue ? .sort : nil } }
     var sort: Sort { didSet { settings.set(sort.rawValue, forKey: "sort"); show(.albums, moving: true) } }
-    var hidesSingles: Bool { didSet { settings.set(hidesSingles, forKey: "hidesSingles"); show(.albums, moving: true) } }
     /// How the lists besides Albums are ordered.
     private var orders: [Tab: Sort]
     func order(_ t: Tab) -> Sort { t == .albums ? sort : orders[t] ?? .artist }
@@ -70,7 +69,6 @@ import SwiftUI
 
     override init() {
         sort = settings.string(forKey: "sort").flatMap(Sort.init) ?? .artist
-        hidesSingles = settings.bool(forKey: "hidesSingles")
         orders = Dictionary(uniqueKeysWithValues: [Tab.artists, .playlists, .collections].map { t in (t, settings.string(forKey: "\(t)Sort").flatMap(Sort.init) ?? (t == .playlists ? .played : .artist)) })
         coverSize = settings.object(forKey: "covers") as? CGFloat ?? 122
         super.init()
@@ -173,7 +171,7 @@ import SwiftUI
     private func entries(_ t: Tab) -> [Entry] {
         switch t {
         case .home: []
-        case .albums: lists.albums(sort, hidesSingles: hidesSingles)
+        case .albums: lists.albums(sort)
         case .artists: lists.artists(order(t))
         case .playlists: lists.playlists(order(t), heard: heardPlaylists)
         case .collections: lists.collections(order(t))

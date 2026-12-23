@@ -52,7 +52,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Sorted by artist to start with. A sort menu offers Artist, Title, Year, Newly added and Last played. The app remembers your choice.
 - Sorted by artist, one artist's albums sit together, oldest first.
 - While you scroll quickly, a large letter, year or month shows where you are.
-- Singles and EPs are included. 146 releases have three songs or fewer, so a switch in the sort menu hides them.
+- Singles and EPs are always included.
 - One round filter button sits beside the sort button and grows into a menu: Genre, Decade, and Only show (Not played, Lossless). Pages inside collections and artists have it too once they hold 12 albums or more.
 - Any of the genres or decades you pick can match, and different sections must all match. Each choice shows how many albums it would leave, and ones that would leave none are dimmed.
 - What you've chosen sits beside the title as white pills, and a click takes one off. Albums that stay slide to their new places. Play only plays what's shown. Filters are cleared when you quit.

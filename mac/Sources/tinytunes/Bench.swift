@@ -172,7 +172,7 @@ final class Bench: NSObject {
                 await click(m.bar.frame.minX + 5 + m.bar.tab * 2.5, v.bounds.height - 45); check("a click goes there", m.tab == .artists); await wait(500); await still("artists")
                 let p = v.pages.current as! GridPage, s = p.shelf, names = Set(m.lists.library.albums.map(\.artist))
                 check("everyone is there once (\(s.entries.count))", s.entries.count == names.count && Set(s.entries.map(\.title)) == names)
-                check("in the library's order", s.entries.map(\.title) == m.lists.albums(.artist, hidesSingles: false).map { if case .record(let r) = $0.go { r.artist! } else { "" } }.reduce(into: []) { if $0.last != $1 { $0.append($1) } })
+                check("in the library's order", s.entries.map(\.title) == m.lists.albums(.artist).map { if case .record(let r) = $0.go { r.artist! } else { "" } }.reduce(into: []) { if $0.last != $1 { $0.append($1) } })
                 let newest = Dictionary(grouping: m.lists.library.albums, by: \.artist).mapValues { $0.map(\.added).max()! }
                 m.order(.artists, by: .added); await wait(900); let a = s.entries.map { newest[$0.title]! }; check("Newly added goes by their newest", a == a.sorted(by: >) && s.stray == 0); await still("added")
                 for _ in 0..<6 { for o in [Sort.played, .artist, .added] { m.order(.artists, by: o); await wait(600); if s.stray != 0 { check("sorting \(o) \(s.why)", false) } } }
@@ -396,7 +396,7 @@ final class Bench: NSObject {
             }
             if only == "radio" { return await part32() }
             @_optimize(none) @MainActor func part3() async {
-                m.sort = .artist; m.hidesSingles = false
+                m.sort = .artist
                 m.go(to: .albums); await wait(700)
                 let p = v.pages.tabs[.albums] as! GridPage, f = p.filter!, all = m.lists.library.albums, right = v.bounds.width * 0.95, y: CGFloat = 92
                 @MainActor func good(_ n: String, _ ok: (Album) -> Bool) { let want = all.filter(ok).map(\.id), got = p.shelf.entries.map { $0.covers[0].id }; check("\(n): \(got.count)", want == got && f.left == want.count && p.shelf.stray == 0) }
@@ -814,7 +814,7 @@ final class Bench: NSObject {
                 m.go(s, 3); await ms(90); m.back(); await ms(60); m.go(s, 2); await ms(120); m.back(); await settled("quick opening and closing")
                 m.go(s, 3); await ms(900); v.pages.current.scroll(to: 400); await ms(100); m.back(); await settled("back from far down")
                 m.go(to: .home); await ms(100); m.go(to: .collections); await ms(100); m.go(s, 1); await settled("opening one while a tab's letters travel"); m.back(); await ms(900)
-                m.go(to: .home); await wait(900); v.pages.push(.albums, m.lists.albums(m.sort, hidesSingles: false), back: { m.back() }); await ms(90); await still("home-list"); await ms(900); m.back(); await ms(900); check("a list from Home opens and closes", !f.flying && !v.pages.isDeep)
+                m.go(to: .home); await wait(900); v.pages.push(.albums, m.lists.albums(m.sort), back: { m.back() }); await ms(90); await still("home-list"); await ms(900); m.back(); await ms(900); check("a list from Home opens and closes", !f.flying && !v.pages.isDeep)
                 m.go(to: .collections); await wait(900); answers = []; await b.part("open and close") { for i in 0..<5 { timed { m.go(s, i) }; await wait(700); m.back(); await wait(700) } }; said("open")
                 return NSApp.terminate(nil)
             }
@@ -951,7 +951,7 @@ final class Bench: NSObject {
             if only == "artist" { return await part24() }
             @_optimize(none) @MainActor func part25() async {
                 await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700); w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
-                let sort = m.sort, hid = m.hidesSingles
+                let sort = m.sort
                 m.openArtist("Charli xcx"); let p = v.pages.current as! ArtistPage, o = p.look.words, f = o.filter; await until(6) { p.look.settled && p.look.kind != nil }; await wait(900)
                 let mine = m.lists.library.albums.filter { $0.artist == "Charli xcx" }, right = v.bounds.width * 0.95
                 @MainActor func shown() -> [Album] { p.shelf.entries.map { $0.covers[0] } }
@@ -964,9 +964,9 @@ final class Bench: NSObject {
                 let d = f.decadeList[0].decade; f.toggle(decade: d); await wait(700); let row = p.rowAt; await still("filtered-open")
                 check("a decade: \(f.left) of \(mine.count)", shown().count == f.left && shown().allSatisfy { Filter.decade($0) == d } && f.left == mine.filter { Filter.decade($0) == d }.count && p.shelf.stray == 0)
                 await key(53); check("Escape closes only the menu", !o.hasMenu(m) && f.isOn && v.pages.isDeep); check("the row stays put", abs(p.rowAt - row) < 1); await still("filtered")
-                o.hides = true; await wait(700); check("singles hide too", shown().allSatisfy { $0.tracks > 3 && Filter.decade($0) == d } && shown().count == f.left); check("Albums keeps its own order and filters", m.sort == sort && m.hidesSingles == hid && (v.pages.tabs[.albums] as? GridPage)?.filter?.isOn == false)
+                check("Albums keeps its own order and filters", m.sort == sort && (v.pages.tabs[.albums] as? GridPage)?.filter?.isOn == false)
                 let want = shown(); o.play(); await wait(700); check("Play plays only what's shown, in that order", m.player.song?.album == want.first && Set(m.queue.filter { !$0.mine }.map(\.album.id)).union([want[0].id]) == Set(want.map(\.id)))
-                o.hides = false; f.clear(); await wait(700); check("cleared, all are back", shown().count == mine.count && p.shelf.stray == 0); check("and still by title", o.sort == .title)
+                f.clear(); await wait(700); check("cleared, all are back", shown().count == mine.count && p.shelf.stray == 0); check("and still by title", o.sort == .title)
                 if let g = f.genreList.first(where: { g in f.decadeList.contains { d in !mine.contains { $0.genres.contains(g.id) && Filter.decade($0) == d.decade } } }), let d = f.decadeList.first(where: { d in !mine.contains { $0.genres.contains(g.id) && Filter.decade($0) == d.decade } }) { f.toggle(genre: g.id); f.toggle(decade: d.decade); await wait(700); check("nothing matches", shown().isEmpty); await still("nothing"); await click(v.bounds.width / 2, p.rowAt + 18 + 60 + 24 + 16 + 18); check("Clear filters brings them back", shown().count == mine.count && !f.isOn) }
                 m.back(); await wait(600); m.openArtist("Charli xcx"); await wait(900); check("opened again, it's newest first with no filters", (v.pages.current as! ArtistPage).look.words.sort == .year && !(v.pages.current as! ArtistPage).look.words.filter.isOn); m.back(); await wait(500)
                 let few = Dictionary(grouping: m.lists.library.albums, by: \.artist).filter { $0.value.count == 2 }.keys.sorted()[0]; m.openArtist(few); await wait(2500); check("two records have no buttons", !(v.pages.current as! ArtistPage).look.words.sorts); await still("few"); m.back(); await wait(500)
