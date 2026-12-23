@@ -13,6 +13,7 @@ import SwiftUI
     @ObservationIgnored private var nowRecord: Record?
     @ObservationIgnored private var panel: SpeakerPanel?
     @ObservationIgnored private(set) var lock: LockScreen?
+    @ObservationIgnored let widgets = Widgets()
     /// A call or another app stopped the music, so it carries on afterwards.
     @ObservationIgnored private var interrupted = false
     /// The song broke off, so playing again has to load it again.
@@ -54,7 +55,7 @@ import SwiftUI
         downloads.changed = { [weak self] in self?.screens?.kept() }
         downloads.start(self)
         speakers.stays = true
-        player.kept = { [kept = player.kept, weak self] in kept(); self?.lock?.changed() }
+        player.kept = { [kept = player.kept, weak self] in kept(); self?.lock?.changed(); self?.widgets.changed() }
         speakers.places = { [weak self] in self?.net == .wifi ? await Nearby.look() : [] }
         paths.pathUpdateHandler = { [weak self] p in
             let n = p.status != .satisfied ? Net.none : p.usesInterfaceType(.cellular) ? .mobile : .wifi
@@ -69,7 +70,10 @@ import SwiftUI
         let l = LockScreen()
         lock = l
         RemotePress.act = { await l.press($0) }
-        Phrases.updateAppShortcutParameters()
+        ShelfPress.act = { [widgets] in await widgets.press($0) }
+        ShelfSwitch.act = { [widgets] in await widgets.play($0) }
+        ShelfOpen.act = { [weak self] in await self?.open(album: $0) }
+        widgets.changed()
     }
 
     // MARK: Connection
@@ -274,11 +278,7 @@ import SwiftUI
 
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
     override func showSignIn(_ page: URL) { window?.rootViewController?.present(SFSafariViewController(url: page), animated: true) }
-    override func filled() {
-        screens?.retab()
-        screens?.fill()
-        Phrases.updateAppShortcutParameters()
-    }
+    override func filled() { screens?.retab(); screens?.fill(); widgets.changed() }
 
     /// The tabs beside search. Apple's bar fits four, and turns a fifth into a list of its own.
     var bar: [Tab] { Array(tabs.prefix(Self.most)) }
@@ -291,6 +291,17 @@ import SwiftUI
         let c = RoomController(model: self, record: r, page: page ?? screens.covers, fromBar: bar)
         room = c
         screens.present(c, animated: moving)
+    }
+
+    /// A widget was tapped.
+    func open(album id: String) async {
+        for _ in 0..<80 where screens?.view.window == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let screens, let a = lists.byID[id] else { return }
+        let h: HomeList? = try? engine.now("home"), left = h.map { lists.home($0).again.compactMap { e -> Record? in if case .record(let r) = e.go { r } else { nil } } } ?? []
+        let r = player.song.flatMap { $0.album.id == a.id ? $0.record : nil } ?? left.first { $0.id == a.id } ?? Lists.record(a)
+        guard room?.record != r else { return }
+        if screens.presentedViewController != nil { screens.dismiss(animated: false); room = nil }
+        open(r, from: nil)
     }
 
     func openPlaying() { if let r = (player.song ?? queue.first)?.record { open(r, from: nil, bar: true) } }

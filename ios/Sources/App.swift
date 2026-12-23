@@ -1,3 +1,4 @@
+import Intents
 import OSLog
 import SafariServices
 import SwiftUI
@@ -7,8 +8,8 @@ nonisolated let log = Logger(subsystem: "com.matthewlyle.tinytunes", category: "
 
 let model = Model()
 
-@main final class Phone: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
-    var window: UIWindow?
+@main final class Phone: UIResponder, UIApplicationDelegate {
+    private let door = Door()
 
     /// iOS remembers the scene delegate an earlier build used. The first one was SwiftUI's, which opens to black and crashes on lock, so this takes its place.
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -18,23 +19,39 @@ let model = Model()
             nonisolated(unsafe) let s = n.object
             MainActor.assumeIsolated { if let s = s as? UIWindowScene { self?.open(s) } }
         }
-        c.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { model.returned(); model.lock?.changed() } }
+        c.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: nil) { _ in MainActor.assumeIsolated { model.returned(); model.lock?.changed(); Request.ask() } }
         c.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { model.resized() } }
         return true
     }
 
     func application(_ a: UIApplication, handleEventsForBackgroundURLSession id: String, completionHandler done: @escaping () -> Void) { model.downloads.woken(done) }
 
+    func application(_ a: UIApplication, handlerFor i: INIntent) -> Any? { i is INPlayMediaIntent ? Request() : nil }
+
+    func applicationWillTerminate(_ a: UIApplication) { model.widgets.stop() }
+
     private func open(_ s: UIWindowScene) {
-        s.delegate = self
+        if !(s.delegate is Door) { s.delegate = door }
         let w = UIWindow(windowScene: s)
         w.overrideUserInterfaceStyle = .dark
         w.backgroundColor = .black
         w.tintColor = .white
-        window = w
+        (s.delegate as? Door)?.window = w
         model.window = w
         model.staged()
         w.makeKeyAndVisible()
+    }
+}
+
+/// Where links from the Lock Screen come in.
+@objc(Door) final class Door: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ s: UIScene, willConnectTo n: UISceneSession, options o: UIScene.ConnectionOptions) { follow(o.urlContexts) }
+    func scene(_ s: UIScene, openURLContexts l: Set<UIOpenURLContext>) { follow(l) }
+    private func follow(_ l: Set<UIOpenURLContext>) {
+        guard let u = l.first?.url, u.scheme == "tinytunes", u.host() == "album" else { return }
+        Task { await model.open(album: u.lastPathComponent) }
     }
 }
 

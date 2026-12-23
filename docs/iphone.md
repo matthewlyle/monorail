@@ -11,7 +11,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 | In the first version | Straight after | Later |
 |---|---|---|
 | The four tabs, Room, the queue, similar records, artist pages, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
-| Downloads you pick. **Decided.** | | Widgets (mocked up), Spotlight, CarPlay |
+| Downloads you pick. **Decided.** | | Spotlight, CarPlay |
 | Lock Screen, Dynamic Island, AirPods and AirPlay | | |
 | Reduce Motion, VoiceOver and larger text | | |
 
@@ -182,19 +182,26 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 
 ## Siri
 
-**Built 22 December 2026.** It all works without opening tinytunes, and from fully closed.
+**Built 22 December 2026.** Speaking to it has to be tried on the iPhone, since the simulator has no Siri to talk to.
 
-- "Play Mogwai in tinytunes", "Play Mogwai radio in tinytunes", "Play Hard Life in tinytunes" and "Play my Late Night playlist in tinytunes" work without setting anything up. iOS learns the 150 artists and albums played most recently, and the first 150 playlists, each time the app starts.
-- "Play tinytunes" carries on with what's paused, or with the first album on Home, at the song it was left at.
-- For anything else, Siri hands over the words and tinytunes' own search finds the match. It understands "by", "the album", "the song", "playlist" and "radio", and "play next" or "add to queue".
-- Without a connection it plays what's downloaded. For anything else, Siri says it isn't downloaded.
+- Siri hands over the words and tinytunes' own search finds the match, so any name in the library works. It understands artists, albums, songs, playlists, "radio", "by", and "play next" or "add to queue".
+- It answers both of Apple's ways of asking: the standard one every music app has (`INPlayMediaIntent`), and the newer one in iOS 27. The first build only had the newer one, and on the iPhone Siri said tinytunes didn't support "Play Mogwai radio in tinytunes". The missing standard one is the likely cause.
+- tinytunes asks once whether Siri may be used. The standard way doesn't work without that.
+- Siri also knows the app as "Tiny Tunes", in two words.
+- No names are handed to iOS to learn. "Play tinytunes" is the only fixed phrase, and the only one in the Shortcuts app. It carries on with what's paused, or with the first album on Home, at the song it was left at.
+- Without a connection it plays what's downloaded.
 - tinytunes doesn't shuffle, so asking Siri to shuffle plays in order.
-- The same phrases show up in the Shortcuts app by themselves. Nothing more is built for Shortcuts.
-- Siri can't be spoken to in the simulator. There, the words were given straight to the app, and Play and Mogwai's radio were tapped in the Shortcuts app. Speaking to it has to be tried on the iPhone.
 
 ## Widgets
 
-Mocked up in `mockups/iphone/widgets.html`, in two looks, with one for the Lock Screen. Not built.
+**Built 22 December 2026**, from `mockups/iphone/widgets.html`. Matt picked both looks.
+
+- **Last Played** has the last album on its own colours, small or wide. The wide one adds the song it was left at.
+- **Covers** has the last album as a full cover, or the last three side by side.
+- The play button works in place, and with tinytunes closed. A tap anywhere else opens that album.
+- **Lock Screen:** the last album, which opens it. iOS opens the app for any tap on a Lock Screen widget, so the round play button from the mockup is a control instead. Controls go in the Lock Screen's bottom corners, in Control Center or on the Action button, and play without opening anything.
+- The app writes what they show to a folder it shares with them, whenever the music or Home changes. Nothing is fetched by the widgets.
+- If iOS stops tinytunes while it plays, the widgets show pause until it runs again.
 
 ## Accessibility
 

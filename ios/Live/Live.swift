@@ -3,7 +3,13 @@ import SwiftUI
 import WidgetKit
 
 @main struct Live: WidgetBundle {
-    var body: some Widget { RemoteCard() }
+    var body: some Widget {
+        RemoteCard()
+        ColoursWidget()
+        CoversWidget()
+        LockWidget()
+        PlayControl()
+    }
 }
 
 struct RemoteCard: Widget {
@@ -87,6 +93,6 @@ private struct Bar: View {
     }
 }
 
-private extension Color {
+extension Color {
     init(_ p: [Double]) { self = p.count == 3 ? Color(.sRGB, red: p[0], green: p[1], blue: p[2]) : .white }
 }
