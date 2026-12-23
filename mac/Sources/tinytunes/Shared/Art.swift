@@ -7,16 +7,23 @@ final class ArtStore {
     let engine: Engine
     private let cache = NSCache<NSString, CGImage>()
     private var turn = 0
+    /// The last few pictures from the top of an artist's page, and the ones on their way.
+    private let scenes = NSCache<NSString, Kept>()
+    private var making: [String: Task<Backdrop?, Never>] = [:]
+    private final class Kept { let it: Backdrop; init(_ b: Backdrop) { it = b } }
 
     init(engine: Engine) {
         self.engine = engine
         cache.totalCostLimit = 160 << 20
+        scenes.totalCostLimit = 60 << 20
     }
 
     /// Another library has other covers under the same numbers.
     func clear() {
         turn += 1
         cache.removeAllObjects()
+        scenes.removeAllObjects()
+        making = [:]
         WashPicture.clear()
     }
 
@@ -29,6 +36,32 @@ final class ArtStore {
               let i = await Self.decode(path), mine == turn else { return nil }
         cache.setObject(i, forKey: "\(album.id)-\(size)" as NSString, cost: i.bytesPerRow * i.height)
         return i
+    }
+
+    func ready(photo: String) -> CGImage? { cache.object(forKey: photo as NSString) }
+
+    /// An artist's photo, for a tile.
+    func load(photo: String) async -> CGImage? {
+        if let i = ready(photo: photo) { return i }
+        let mine = turn
+        guard let i = await picture(photo, Self.small, Self.small), mine == turn else { return nil }
+        cache.setObject(i, forKey: photo as NSString, cost: i.bytesPerRow * i.height)
+        return i
+    }
+
+    func scene(_ key: String) -> Backdrop? { scenes.object(forKey: key as NSString)?.it }
+
+    /// Two askers for the same picture share one.
+    func scene(_ key: String, _ make: @escaping () async -> Backdrop?) async -> Backdrop? {
+        if let b = scene(key) { return b }
+        if let t = making[key] { return await t.value }
+        let mine = turn, t = Task { await make() }
+        making[key] = t
+        let b = await t.value
+        guard mine == turn else { return nil }
+        making[key] = nil
+        if let b { scenes.setObject(Kept(b), forKey: key as NSString, cost: b.image.bytesPerRow * b.image.height) }
+        return b
     }
 
     /// A logo, with its see-through parts. It's small, so it's ready before the page appears.

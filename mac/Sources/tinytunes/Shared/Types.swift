@@ -18,11 +18,13 @@ struct Record: Hashable {
 }
 
 struct Entry {
-    enum Look { case cover, mosaic, stack, hero }
+    /// A face is round: an artist's photo, or their newest cover when there is none.
+    enum Look { case cover, mosaic, stack, hero, face }
     let go: Go, title: String, sub: String, covers: [Album], look: Look
     /// Shown large while scrolling quickly.
     var mark = ""
     var note = ""
+    var photo: String? = nil
 }
 
 /// One song on its way to playing, playing, or played. `record` is what it was started from: a record or a playlist.
@@ -33,7 +35,16 @@ struct Queued: Equatable {
     let album: Album
     /// You added it, so playing something else keeps it.
     var mine = false
+    /// It came from a radio, so its album doesn't surround it.
+    var stray = false
     var artist: String { track.artist ?? album.artist }
+}
+
+/// Songs that keep coming, chosen from an artist or a song.
+nonisolated struct Radio: Codable, Equatable, Sendable {
+    let name: String, artist: String
+    /// The song it's from. Without one it's the artist's.
+    var track: String?
 }
 
 /// Something in the library that matches what you typed.
@@ -47,9 +58,16 @@ nonisolated struct Hit: Decodable, Sendable, Identifiable {
 }
 
 enum Tab: Int, CaseIterable {
-    case home, albums, playlists, collections
-    var name: String { ["Home", "Albums", "Playlists", "Collections"][rawValue] }
-    var icon: String { ["house.fill", "opticaldisc.fill", "music.note.list", "square.stack.fill"][rawValue] }
+    case home, albums, artists, playlists, collections
+    var name: String { ["Home", "Albums", "Artists", "Playlists", "Collections"][rawValue] }
+    var icon: String { ["house.fill", "opticaldisc.fill", "music.microphone", "music.note.list", "square.stack.fill"][rawValue] }
+
+    /// The ones along the bottom until you choose others.
+    static let usual: [Tab] = [.home, .albums, .playlists, .collections]
+    static func saved() -> [Tab] {
+        guard let l = settings.stringArray(forKey: "tabs") else { return usual }
+        return allCases.filter { $0 == .home || l.contains("\($0)") }
+    }
 }
 
 enum Sort: String, CaseIterable {

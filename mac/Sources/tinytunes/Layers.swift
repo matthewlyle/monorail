@@ -24,6 +24,7 @@ let coverCorner: CGFloat = 6
 final class CoverBox {
     let layer = CALayer()
     private(set) var album: Album?
+    private var photo: String?
     private var task: Task<Void, Never>?
     private lazy var title: CATextLayer = {
         let t = words(14, .regular, NSColor(white: 0.67, alpha: 1))
@@ -50,8 +51,9 @@ final class CoverBox {
 
     func show(_ a: Album, _ model: Model, sharp: Bool = false) {
         layer.backgroundColor = NSColor(model.colours(a).key).cgColor
-        guard album != a else { return }
+        guard album != a || photo != nil else { return }
         task?.cancel()
+        photo = nil
         album = a
         layer.contents = sharp ? model.art.ready(a, ArtStore.large) ?? model.art.ready(a, ArtStore.small) : model.art.ready(a, ArtStore.small)
         if a.thumb == nil {
@@ -68,6 +70,23 @@ final class CoverBox {
                 self?.layer.add(f, forKey: "contents")
             }
             if sharp, let i = await model.art.load(a, ArtStore.large), !Task.isCancelled { self?.layer.contents = i }
+        }
+    }
+
+    func show(photo p: String, _ model: Model) {
+        guard photo != p else { return }
+        task?.cancel()
+        (album, photo) = (nil, p)
+        if title.superlayer != nil { title.isHidden = true }
+        layer.backgroundColor = CGColor(gray: 0.17, alpha: 1)
+        layer.contents = model.art.ready(photo: p)
+        guard layer.contents == nil else { return }
+        task = Task { [weak self] in
+            guard let i = await model.art.load(photo: p), !Task.isCancelled else { return }
+            self?.layer.contents = i
+            let f = CABasicAnimation(keyPath: "contents")
+            f.duration = 0.18
+            self?.layer.add(f, forKey: "contents")
         }
     }
 }

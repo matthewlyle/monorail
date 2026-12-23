@@ -55,16 +55,48 @@ struct Lists {
 
     func record(_ p: Playlist) -> Record { Record(kind: .playlist, id: p.id, title: p.title, line: Self.count(p.count, "song"), artist: nil, albums: p.covers) }
 
-    func playlists() -> [Entry] {
-        library.playlists.map { p in
-            let n = Self.count(p.count, "song")
-            return Entry(go: .record(record(p)), title: p.title, sub: n, covers: p.covers.compactMap { byID[$0] }, look: .mosaic)
+    /// `heard` has the ones played here, which the server doesn't know about.
+    func playlists(_ sort: Sort = .played, heard: [String: Int] = [:]) -> [Entry] {
+        func played(_ p: Playlist) -> Int { max(p.played ?? 0, heard[p.id] ?? 0) }
+        return order(library.playlists, sort, title: \.title, added: \.added, played: played).map { p, mark in
+            Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: p.covers.compactMap { byID[$0] }, look: .mosaic, mark: mark)
         }.filter { !$0.covers.isEmpty }
     }
 
-    func collections() -> [Entry] {
-        library.collections.map { c in
-            Entry(go: .collection(c), title: c.title, sub: Self.count(c.albums.count, "album"), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack)
+    /// A collection was last played when any of its albums was.
+    func collections(_ sort: Sort = .artist) -> [Entry] {
+        order(library.collections, sort, title: \.title, added: \.added, played: { $0.albums.compactMap { byID[$0]?.played }.max() ?? 0 }).map { c, mark in
+            Entry(go: .collection(c), title: c.title, sub: Self.count(c.albums.count, "album"), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack, mark: mark)
+        }
+    }
+
+    /// Puts playlists or collections in order, each with what's shown large while scrolling quickly.
+    private func order<T>(_ l: [T], _ sort: Sort, title: (T) -> String, added: (T) -> Int, played: (T) -> Int) -> [(T, String)] {
+        let named = l.sorted { title($0).localizedStandardCompare(title($1)) == .orderedAscending }
+        guard sort == .added || sort == .played else { return named.map { ($0, title($0).first.map { $0.isLetter ? $0.uppercased() : "#" } ?? "#") } }
+        let at = named.map { sort == .added ? added($0) : played($0) }
+        return named.indices.sorted { at[$0] == at[$1] ? $0 < $1 : at[$0] > at[$1] }.map { (named[$0], at[$0] == 0 ? sort == .played ? "Not played" : "No date" : Self.month(at[$0])) }
+    }
+
+    private static func month(_ t: Int) -> String { Date(timeIntervalSince1970: Double(t)).formatted(.dateTime.month(.wide).year()) }
+
+    /// Everyone with an album. By name, they're in the order the server sorts them.
+    func artists(_ sort: Sort) -> [Entry] {
+        let photos = Dictionary(library.artists.map { ($0.name, $0.photo) }, uniquingKeysWith: { a, _ in a })
+        var names: [String] = [], by: [String: [Album]] = [:]
+        for a in library.albums {
+            if by[a.artist] == nil { names.append(a.artist) }
+            by[a.artist, default: []].append(a)
+        }
+        func last(_ n: String) -> Int { by[n]!.map { sort == .added ? $0.added : $0.played ?? 0 }.max() ?? 0 }
+        if sort != .artist {
+            let at = Dictionary(uniqueKeysWithValues: names.map { ($0, last($0)) })
+            names = names.enumerated().sorted { a, b in at[a.element]! == at[b.element]! ? a.offset < b.offset : at[a.element]! > at[b.element]! }.map(\.element)
+        }
+        return names.map { n in
+            let l = by[n]!, newest = l.max { ($0.year ?? 0) < ($1.year ?? 0) }!, t = last(n)
+            let mark = sort == .artist ? l[0].letter : t == 0 ? "Not played" : Self.month(t)
+            return Entry(go: .artist(n), title: n, sub: Self.count(l.count, "album"), covers: [newest], look: .face, mark: mark, photo: photos[n] ?? nil)
         }
     }
 

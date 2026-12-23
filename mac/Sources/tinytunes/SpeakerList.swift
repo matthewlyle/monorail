@@ -46,7 +46,7 @@ struct SpeakerList: View {
             .padding(10).opacity(open ? 1 : 0)
             .animation(.easeOut(duration: (open ? 0.2 : 0.09) * slow).delay(open ? 0.08 * slow : 0), value: open)
             .frame(width: f.width, height: f.height, alignment: .top)
-            .background(Color(white: 0.11))
+            .background(Color(white: model.isOpen ? 0 : 0.11))
             .mask(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: open ? 26 : BarPlace.tall / 2).frame(width: r.width, height: r.height).offset(x: r.minX - f.minX, y: r.minY - f.minY)
             }

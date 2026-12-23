@@ -2,12 +2,15 @@ import SwiftUI
 
 /// Where the bar's shapes sit. The stage needs this too, because covers fly out of the bar.
 struct BarPlace {
-    static let tab: CGFloat = 82, tabs = tab * 4 + 10, pill: CGFloat = 290, tall: CGFloat = 58, gap: CGFloat = 10, low: CGFloat = 16
-    let size: CGSize, pill: Bool, small: Bool
+    static let pill: CGFloat = 290, tall: CGFloat = 58, gap: CGFloat = 10, low: CGFloat = 16
+    let size: CGSize, count: Int, pill: Bool, small: Bool
     /// There are speakers, so there's a button for them at the end.
     var speakers = false
 
-    private var tabsWide: CGFloat { small ? Self.tall : Self.tabs }
+    /// One tab. All five are a little narrower in a small window.
+    var tab: CGFloat { size.width < 800 && count > 4 ? 70 : 82 }
+    var tabs: CGFloat { tab * CGFloat(count) + 10 }
+    private var tabsWide: CGFloat { small ? Self.tall : tabs }
     /// A little narrower in the smallest window, to leave room for the speaker button.
     var pillWide: CGFloat { min(Self.pill, size.width - 32 - tabsWide - Self.gap - (speakers ? Self.gap + Self.tall : 0)) }
     var frame: CGRect {
@@ -38,6 +41,7 @@ struct Bar: View {
         .foregroundStyle(model.barInk)
         .environment(\.colorScheme, model.barInk == .white ? .dark : .light)
         .animation(model.calm ? .easeOut(duration: 0.15) : slow > 1 ? .spring(duration: 0.34 * slow, bounce: 0.14) : .spring(duration: 0.34, bounce: 0.14), value: [place.small, place.pill, place.speakers])
+        .animation(model.calm ? nil : .snappy46, value: place.count)
     }
 }
 
@@ -46,19 +50,20 @@ private struct Tabs: View {
     let small: Bool
 
     var body: some View {
+        let tab = model.bar.tab, at = CGFloat(model.tabs.firstIndex(of: model.tab) ?? 0)
         ZStack(alignment: .leading) {
-            Capsule().fill(model.barInk.opacity(0.16)).frame(width: BarPlace.tab, height: 48)
-                .offset(x: CGFloat(model.tab.rawValue) * BarPlace.tab).opacity(small ? 0 : 1)
+            Capsule().fill(model.barInk.opacity(0.16)).frame(width: tab, height: 48)
+                .offset(x: at * tab).opacity(small ? 0 : 1)
                 .animation(model.calm ? nil : .snappy46, value: model.tab)
             HStack(spacing: 0) {
-                ForEach(Tab.allCases, id: \.self) { t in
+                ForEach(model.tabs, id: \.self) { t in
                     let on = t == model.tab
                     Button { model.go(to: t) } label: {
                         VStack(spacing: 2) {
                             Image(systemName: t.icon).font(.system(size: 18, weight: .medium)).frame(height: 24).offset(y: small ? 8 : 0)
                             Text(t.name).font(.system(size: 11, weight: .semibold, design: .rounded)).opacity(small ? 0 : 1)
                         }
-                        .frame(width: BarPlace.tab, height: 48).contentShape(.rect)
+                        .lineLimit(1).frame(width: tab, height: 48).contentShape(.rect)
                     }
                     .buttonStyle(Dip(shape: small ? AnyShape(Rectangle().inset(by: -5)) : AnyShape(Capsule()), ink: model.barInk, lights: !on || small)).opacity(small && !on ? 0 : 1).allowsHitTesting(!small || on)
                     .accessibilityLabel(small ? "Back to \(t.name)" : t.name).accessibilityAddTraits(on ? .isSelected : []).accessibilityHidden(small && !on)
@@ -67,8 +72,8 @@ private struct Tabs: View {
         }
         .padding(5)
         // The round button is a window onto the tab you came from.
-        .offset(x: small ? (BarPlace.tall - BarPlace.tab) / 2 - 5 - CGFloat(model.tab.rawValue) * BarPlace.tab : 0)
-        .frame(width: small ? BarPlace.tall : BarPlace.tabs, height: BarPlace.tall, alignment: .leading)
+        .offset(x: small ? (BarPlace.tall - tab) / 2 - 5 - at * tab : 0)
+        .frame(width: small ? BarPlace.tall : model.bar.tabs, height: BarPlace.tall, alignment: .leading)
         .clipShape(.capsule).contentShape(.capsule)
         .glassEffect(.regular.tint(model.barInk == .white ? Color(white: 0.1, opacity: 0.55) : Color(white: 1, opacity: 0.5)).interactive(), in: .capsule)
     }

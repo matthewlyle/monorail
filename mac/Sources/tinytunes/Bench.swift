@@ -144,6 +144,71 @@ final class Bench: NSObject {
                 await reel("near", cabin); check("the title is the library's name", m.libraryName == "Music"); await reel("far", home)
                 NSApp.terminate(nil); _ = sw
             }
+            @_optimize(none) @MainActor func part31() async {
+                func film(_ name: String, _ secs: Double = 1.3, _ f: () -> Void) async { let t = Reel.start(w.windowNumber, "\(mark)/\(name)", secs); await wait(60); f(); await t.value; await wait(400) }
+                await until(5) { !m.isEmptyLibrary }; m.choose(.artists); m.go(to: .artists); await wait(900)
+                let s = v.pages.current.shelves[0], who = ProcessInfo.processInfo.environment["TINYTUNES_SCENES"]?.split(separator: ",").map(String.init) ?? ["Charli xcx", "Mogwai", "LUCKI", "Lil Wayne"]
+                for n in who {
+                    guard let i = s.entries.firstIndex(where: { $0.title == n }) else { print("no \(n)"); continue }
+                    v.pages.current.scroll(to: max(0, s.rect(i).minY - 200)); await wait(1500); await until(12) { v.pages.current.face(n) != nil }
+                    let q = n.filter(\.isLetter); await film(q, 2) { m.go(s, i) }; await wait(900); await still("\(q)-open"); await film("\(q)-back") { m.back() }
+                }
+                NSApp.terminate(nil)
+            }
+            @_optimize(none) @MainActor func part30() async {
+                await until(5) { !m.isEmptyLibrary }
+                func artist() -> ArtistPage? { v.pages.current as? ArtistPage }
+                func keys(_ n: Int) -> String? { NSApp.mainMenu?.item(withTitle: "View")?.submenu?.items[n].keyEquivalent }
+                check("Artists is off at first", m.tabs == [.home, .albums, .playlists, .collections]); await still("home")
+                v.pages.current.scroll(to: 99999); await wait(300); await still("home-end")
+                check("Command-3 is Playlists", keys(3) == "3" && keys(2) == "")
+                let hp = v.pages.current, row = hp.paper.frame.height
+                let faces = hp.shelves[2]; check("Home has a row of round photos", hp.shelves.count == 3 && faces.entries.count == 20 && faces.entries.allSatisfy { $0.look == .face } && faces.stray == 0)
+                m.go(faces, 1); await wait(900); check("one opens their page", artist()?.name == faces.entries[1].title && faces.away == 1); m.back(); await wait(900); check("and closes back into the row", v.pages.current === hp && faces.away == nil && faces.stray == 0)
+                m.go(to: .artists); await wait(700); check("without a tab it opens over Home", m.tab == .home && v.pages.isDeep && (v.pages.current as? GridPage)?.list == .artists); await still("from-home")
+                let deep = v.pages.current.shelves[0]; m.order(.artists, by: .added); await wait(700); check("and sorts there too", deep.stray == 0 && m.order(.artists) == .added); m.order(.artists, by: .artist); await wait(700)
+                open(4); await wait(1400); check("an artist opens from there", artist()?.name == deep.entries[4].title); m.back(); await wait(900); check("back to the list", v.pages.current.shelves[0] === deep && deep.away == nil); m.back(); await wait(600); check("back to Home", !v.pages.isDeep && v.pages.current === hp)
+                m.choose(.artists); await wait(700); check("switched on, it's the third tab", m.tabs == Tab.allCases && keys(2) == "3" && keys(4) == "5"); check("and Home has no row for it", hp.paper.frame.height < row && hp.shelves.count == 2); await still("five")
+                await click(m.bar.frame.minX + 5 + m.bar.tab * 2.5, v.bounds.height - 45); check("a click goes there", m.tab == .artists); await wait(500); await still("artists")
+                let p = v.pages.current as! GridPage, s = p.shelf, names = Set(m.lists.library.albums.map(\.artist))
+                check("everyone is there once (\(s.entries.count))", s.entries.count == names.count && Set(s.entries.map(\.title)) == names)
+                check("in the library's order", s.entries.map(\.title) == m.lists.albums(.artist, hidesSingles: false).map { if case .record(let r) = $0.go { r.artist! } else { "" } }.reduce(into: []) { if $0.last != $1 { $0.append($1) } })
+                let newest = Dictionary(grouping: m.lists.library.albums, by: \.artist).mapValues { $0.map(\.added).max()! }
+                m.order(.artists, by: .added); await wait(900); let a = s.entries.map { newest[$0.title]! }; check("Newly added goes by their newest", a == a.sorted(by: >) && s.stray == 0); await still("added")
+                for _ in 0..<6 { for o in [Sort.played, .artist, .added] { m.order(.artists, by: o); await wait(600); if s.stray != 0 { check("sorting \(o) \(s.why)", false) } } }
+                m.order(.artists, by: .played); await wait(900); check("Last played works \(s.stray == 0 ? "" : s.why)", s.stray == 0); m.sorting = true; await wait(500); await still("sort"); m.sorting = false; m.order(.artists, by: .artist); await wait(900)
+                let i = s.entries.firstIndex { $0.title == "Charli xcx" }!; _ = p.reveal(s, i); await wait(900); let c = middle(i)
+                await click(c.x, c.y); await wait(700); check("a photo opens the artist", artist()?.name == "Charli xcx" && artist()?.travelling == false); check("their photo faded on the way", artist()?.look.photo == 0); await still("artist"); check("its photo is away", s.away == i)
+                await key(53); await wait(500); check("Escape goes back, and the photo is home", v.pages.current === p && s.away == nil && s.stray == 0); await still("back")
+                for (t, first) in [(Tab.playlists, Sort.played), (.collections, .artist)] {
+                    m.go(to: t); await wait(700); let g = (v.pages.current as! GridPage).shelf, all = Set(g.entries.map(\.title)); check("\(t.name) starts in its usual order", m.order(t) == first)
+                    for o in [Sort.artist, .added, .played] {
+                        m.order(t, by: o); await wait(900); check("\(t.name) by \(o.rawValue): \(g.entries.prefix(3).map(\.title)) \(g.stray == 0 ? "" : g.why)", g.stray == 0 && Set(g.entries.map(\.title)) == all)
+                        if o == .artist { check("in name order", g.entries.map(\.title) == g.entries.map(\.title).sorted { $0.localizedStandardCompare($1) == .orderedAscending }) }
+                    }
+                    m.sorting = true; await wait(500); await still("sort-\(t)"); m.sorting = false; await wait(300)
+                    if t == .playlists { let last = g.entries.last!; m.start(last.go); await wait(600); m.toggle(); m.go(to: .home); await wait(600); m.go(to: t); await wait(700); check("one you've just played comes first", g.entries.first?.title == last.title) }
+                    m.order(t, by: first); await wait(700)
+                }
+                m.go(to: .artists); await wait(700)
+                // Changing your mind, at every moment.
+                for gap in [0, 60, 150, 260, 380, 520] { m.go(s, i); await wait(100 + gap); m.back(); await wait(900); check("back after \(gap) ms", v.pages.current === p && s.away == nil && s.stray == 0 && v.pages.subviews.count { $0 is ArtistPage } == 0) }
+                m.go(s, i); await wait(900); artist()?.scroll(to: 300); await wait(200); m.back(); await wait(700); check("scrolled down it fades", v.pages.current === p && s.away == nil)
+                m.go(s, i); await wait(1200); if let n = artist()?.look.words.artist?.similar.first?.name { await until(4) { artist()?.face(n) != nil || { artist()?.scroll(to: 99999); return false }() }; let was = artist()!; was.look.words.visit(n); await wait(1300); check("a similar artist opens too", artist()?.name == n && artist()?.travelling == false); m.back(); await wait(900); check("and closes", artist() === was && was.look.words.away == nil) }
+                m.go(to: .artists); await wait(700); check("the tab again goes back to the list", v.pages.current === p && s.away == nil)
+                b.gaps = []; await b.part("opening") { for _ in 0..<5 { timed { m.go(s, i) }; await wait(1000); timed { m.back() }; await wait(800) } }; said("a photo")
+                await b.part("scrolling") { for y in stride(from: 0, to: 4000, by: 40) as StrideTo<Double> { p.scroll(to: y); await wait(8) } }
+                w.setContentSize(NSSize(width: 720, height: 560)); await wait(700); await still("narrow"); check("five tabs and the song fit (\(Int(m.bar.frame.width)) of 720)", m.bar.frame.minX >= 0 && m.bar.frame.maxX <= 720); m.start(s.entries[i].go); await wait(1000); await still("narrow-playing"); check("with a song too", m.bar.frame.minX >= 8 && m.bar.frame.maxX <= 712); m.player.playing ? m.toggle() : ()
+                w.setContentSize(NSSize(width: 1100, height: 740)); await wait(500)
+                SettingsWindow.show(m, quiet: true); let sw = SettingsWindow.open!; await until(5) { m.listed }; await wait(500); picture(sw, "\(mark)/settings.png")
+                func press(_ codes: UInt16...) async { for c in codes { sw.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: sw.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!); await wait(80) } }
+                sw.keys.at = .tab(.albums); await press(124); check("right goes along the tabs", sw.keys.at == .tab(.artists)); picture(sw, "\(mark)/settings-ring.png")
+                await press(36); await wait(600); check("Return switches Artists off, and you're on Home", !m.tabs.contains(.artists) && m.tab == .home && v.pages.current === hp); picture(sw, "\(mark)/settings-off.png")
+                await press(125); check("down goes past them", sw.keys.at == .out); await press(126); check("and up comes back", sw.keys.at == .tab(.albums)); check("it's remembered", settings.stringArray(forKey: "tabs") == ["home", "albums", "playlists", "collections"])
+                for t in Tab.allCases.dropFirst() where m.tabs.contains(t) { m.choose(t) }; await wait(500); check("only Home left", m.tabs == [.home]); sw.close(); await wait(500); v.pages.current.scroll(to: 99999); await wait(300); await still("only-home")
+                for t in Tab.allCases.dropFirst() { m.go(to: t); await wait(500); check("\(t.name) opens from Home", (v.pages.current as? GridPage)?.list == t && m.tab == .home); m.back(); await wait(400) }
+                rest("artists"); NSApp.terminate(nil)
+            }
             @_optimize(none) @MainActor func part26() async {
                 func ask(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/do?" + q)!) }
                 func about() -> String { let a = m.lists.library.albums; return "\(a.count) albums, first \(a.first?.title ?? "none")" }
@@ -161,7 +226,7 @@ final class Bench: NSObject {
                 await wait(500); picture(sw, "\(mark)/settings.png")
                 func press(_ codes: UInt16..., shift: Bool = false) async { for c in codes { sw.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? .shift : [], timestamp: 0, windowNumber: sw.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!); await wait(60) } }
                 check("nothing is ringed at first", sw.keys.at == nil); await press(125); check("down goes to the next library", sw.keys.at == .library(cabin)); await wait(250); picture(sw, "\(mark)/keys.png")
-                await press(126, 126, 126); check("up stops at the top", sw.keys.at == .library(live)); await press(48, 48, 48); check("Tab reaches Sign out", sw.keys.at == .out); await press(48, shift: true); check("Shift-Tab goes back", sw.keys.at == .library(cabin)); await press(125)
+                await press(126, 126, 126); check("up stops at the top", sw.keys.at == .library(live)); await press(48, 48, 48, 48, 48, 48, 48); check("Tab reaches Sign out", sw.keys.at == .out); await press(48, shift: true); check("Shift-Tab goes back", sw.keys.at == .tab(.collections)); await press(125)
                 await press(36); check("Return asks first", sw.keys.asking && sw.keys.at == .cancel); await wait(300); picture(sw, "\(mark)/keys-out.png"); await press(36); check("twice doesn't sign out", !sw.keys.asking && m.stage == .ready); await press(36, 53); check("Escape stops asking", !sw.keys.asking && SettingsWindow.open === sw)
                 // Everything open that could be left behind.
                 m.go(to: .albums); await wait(400); open(3); await wait(700); m.play(); await wait(1500); m.showQueue(true); await wait(600)
@@ -207,7 +272,7 @@ final class Bench: NSObject {
                 await key(125); await key(51); check("Delete removes the second", names().count == one.count - 1 && names()[1] == one[2] && q.chosen == 1)
                 one = names(); q.scrollTo(0); await wait(100)
                 m.remove(Set(m.queue[3..<(third - 1)].map(\.id))); await wait(500); one = names()
-                let run = 3, c = at(0, cover: true); check("a record's cover offers all its songs (\(right(c)))", right(c) == ["Play", "Play Next", "Remove \(run) Songs"]); check("a song offers just itself", right(at(1)) == ["Play", "Play Next", "Remove"])
+                let run = 3, c = at(0, cover: true); check("a record's cover offers all its songs (\(right(c)))", right(c) == ["Play", "Play Next", "Remove \(run) Songs"]); check("a song offers just itself", right(at(1)) == ["Play", "Play Next", "Remove", "", "Start Radio"])
                 await pull(c, CGPoint(x: c.x, y: c.y + 140)); check("dragging a cover moves its whole run into the next record \(q.why)", Array(names()[2..<(2 + run)]) == Array(one[0..<run]) && names()[0] == one[run] && q.stray == 0); await still("run-moved")
                 m.move(Set(m.queue.filter { $0.album.title == al[two[2]].title }.map(\.id)), to: 0); await wait(500); check("and back", names() == one)
                 await click(at(0, cover: true).x, at(0, cover: true).y); check("clicking a cover lights its songs", q.picked.count == run); await still("run-lit"); await key(51); check("Delete removes them all", names() == Array(one[run...]) && q.stray == 0)
@@ -218,7 +283,7 @@ final class Bench: NSObject {
                 m.skip(-1); await wait(700); check("Previous goes back too", m.player.song?.track.title == one[2] && names() == Array(one[3...]) && m.played.isEmpty)
                 for _ in 0..<7 { m.skip(1); await wait(120) }; await wait(700); check("only the last five are kept (\(m.played.count))", m.played.count == 5 && q.stray == 0)
                 q.scrollTo(q.end); await wait(100); await still("end"); check("scrolled to the end \(q.why)", q.stray == 0)
-                await click(m.bar.frame.minX + 5 + BarPlace.tab * (CGFloat(Tab.albums.rawValue) + 0.5), v.bounds.height - 45); check("the tab you are on closes the queue", !m.queueOpen && m.tab == .albums)
+                await click(m.bar.frame.minX + 5 + m.bar.tab * (CGFloat(Tab.albums.rawValue) + 0.5), v.bounds.height - 45); check("the tab you are on closes the queue", !m.queueOpen && m.tab == .albums)
                 m.openPlaying(); await wait(900); check("Room opens on it", m.showsPlaying); m.showQueue(true); await wait(900); await still("open-room")
                 let before = m.queue.count; m.showQueue(false); await wait(700); m.enqueue(song: 1); await wait(900); check("one song can be added from Room", m.queue.count == before + 1 && m.queue.last?.track.title == m.tracks[1].title); m.enqueue(song: 0, next: true); await wait(900); check("or played next", m.queue.first?.track.title == m.tracks[0].title)
                 let mine = names(); m.close(); await wait(800); m.start([Lists.record(al[two[2]])]); await wait(900); check("playing something else keeps what you added", names() == m.tracksAfter(al[two[2]]) + mine)
@@ -270,6 +335,61 @@ final class Bench: NSObject {
                 m.close(); await wait(700); rest("similar"); return NSApp.terminate(nil)
             }
             if only == "similar" { return await part2() }
+            @_optimize(none) @MainActor func part32() async {
+                let q = v.queue, al = m.lists.library.albums, name = "High Vis"
+                func artists(_ l: [Queued]) -> [String] { l.map(\.album.artist) }
+                func apart(_ l: [Queued]) -> Bool { let a = artists(l); return zip(a, a.dropFirst()).allSatisfy { $0 != $1 } }
+                func unique(_ l: [Queued]) -> Bool { Set(l.map(\.track.id)).count == l.count }
+                func full() async { await until(4) { m.after.count >= 12 } }
+                m.go(to: .albums); await wait(600)
+                m.openArtist(name); await wait(1400); await still("artist")
+                let t0 = CACurrentMediaTime(); m.startRadio(name); let took = (CACurrentMediaTime() - t0) * 1000
+                check("an artist's radio starts with them at once (\(String(format: "%.1f", took)) ms)", m.player.song?.album.artist == name && m.player.playing && took < 60)
+                await full(); check("others follow (\(Set(artists(m.after)).count) artists)", m.after.count == 25 && Set(artists(m.after)).count > 5)
+                check("never one artist twice in a row, or a song twice", apart(m.line) && unique(m.line))
+                check("they come back every few songs", artists(m.after).filter { $0 == name }.count >= 3)
+                check("nothing counts as queued", m.queue.isEmpty)
+                m.showQueue(true); await wait(900); check("it's in the queue \(q.why)", q.stray == 0); await still("queue")
+                let was = m.after, y = q.similarTop; q.scrollTo(y); await wait(100)
+                await click(q.refreshAt.x, q.refreshAt.y); await until(3) { m.after != was }; await wait(1200)
+                check("refresh picks others", m.after.count == 25 && Set(m.after.map(\.track.id)).isDisjoint(with: was.map(\.track.id)) && q.stray == 0 && m.queueOpen); await still("refreshed")
+                q.scrollTo(q.similarTop); await wait(100); await click(q.similarAt.x, q.similarAt.y); await wait(700)
+                check("the switch stops it", m.after.isEmpty && !m.goesOn && m.similar && m.radio != nil && q.stray == 0); await still("off")
+                await click(q.similarAt.x, q.similarAt.y); await full(); await wait(500); check("and starts it again", m.after.count == 25 && m.goesOn && q.stray == 0)
+                let third = m.after[3], rest = Array(m.after[4...]); m.jump(m.line.firstIndex(of: third)!); await wait(600)
+                check("a later song plays, and the rest still follow", m.player.song == third && Array(m.after.prefix(rest.count)) == rest && m.queue.isEmpty && m.radio != nil && q.stray == 0)
+                let mine = al.first { $0.artist != name && $0.tracks > 3 }!, song = m.songs(Lists.record(mine))[1]
+                m.enqueue(song); await wait(500); check("a song you add comes before the radio's", m.queue.map(\.track.id) == [song.id] && !m.after.isEmpty && q.stray == 0); await still("added")
+                m.skip(1); await wait(500); check("it plays", m.player.song?.track.id == song.id); m.skip(1); await wait(500); check("then the radio goes on", m.player.song == rest[0])
+                m.player.seek(0); m.skip(-1); await wait(600); check("Previous goes back to what played, not into its album", m.player.song?.track.id == song.id && m.queue.first == rest[0])
+                m.skip(1); await wait(400)
+                m.showQueue(false); await wait(500)
+                var seen = [m.player.song!.track.id], stops = 0
+                for _ in 0..<60 { m.skip(1); if let t = m.player.song?.track.id { seen.append(t) } else { stops += 1 }; await wait(30) }
+                await full(); check("sixty skips never stop it or repeat a song (\(stops), \(seen.count - Set(seen).count))", stops == 0 && Set(seen).count == seen.count && m.after.count >= 12)
+                for _ in 0..<40 { m.skip(1); if m.player.song == nil { stops += 1 } }
+                check("nor do forty at once", stops == 0); await wait(900)
+                // From a song.
+                let t = m.songs(Lists.record(al.first { $0.artist == name }!))[0]
+                m.startRadio(t); await full()
+                check("a song's radio starts with it", m.player.song?.track.id == t.id && m.radio?.name == t.title && apart(m.line.suffix(26)) && unique(m.after))
+                check("it wanders further from the artist", artists(m.after).filter { $0 == name }.count <= 3)
+                await wait(1500); let at = m.player.song; m.startRadio(t); await full(); check("from the song that's on, the music doesn't start over", m.player.song == at && m.player.playing && m.after.count == 25)
+                m.showQueue(true); await wait(900); check("in the queue \(q.why)", q.stray == 0); await still("song")
+                let n = q.middle(m.after[1].id)!, r = right(n); check("a song in the queue offers it (\(r))", r.last == "Start Radio" && r.first == "Play")
+                check("so does the one playing", q.middle(m.player.song!.id).map { right($0) == ["Start Radio"] } ?? false)
+                m.showQueue(false); await wait(500); m.openPlaying(); await wait(1200); m.skip(1); await wait(1500)
+                check("Room goes along", m.isOpen && m.face?.id == m.player.song?.album.id && m.shown == m.player.song?.record); await still("room"); m.close(); await wait(700)
+                m.start([Lists.record(mine)]); await found(); await wait(500)
+                check("playing an album ends the radio", m.radio == nil && m.queue.count == mine.tracks - 1 && Set(m.after.map(\.album.id)).count == 1)
+                m.showQueue(true); await wait(900); check("and something similar is back", q.stray == 0); await still("similar"); m.showQueue(false); await wait(500)
+                // An artist with nobody like them still gets a radio.
+                let few = Dictionary(grouping: al, by: \.artist).filter { $0.value.reduce(0) { $0 + $1.tracks } == 1 }.keys.sorted().first
+                if let few { m.startRadio(few); await full(); check("an artist with one song works (\(few))", m.player.song?.album.artist == few && m.after.count == 25) }
+                m.startRadio("Nobody at all"); check("an artist who isn't there changes nothing", few == nil || m.radio?.artist == few)
+                await wait(900); check("nothing left over \(q.why) \(q.count)", q.stray == 0); return NSApp.terminate(nil)
+            }
+            if only == "radio" { return await part32() }
             @_optimize(none) @MainActor func part3() async {
                 m.sort = .artist; m.hidesSingles = false
                 m.go(to: .albums); await wait(700)
@@ -381,7 +501,7 @@ final class Bench: NSObject {
                 check("no speakers, no button", !m.bar.speakers); await still("off"); rest("end"); return NSApp.terminate(nil)
             }
             if only == "off" { return await part10() }
-            if ["rooms", "roomtrouble", "handover", "both", "handquit", "roomchange", "leave", "back", "long"].contains(only) {
+            if ["rooms", "roomtrouble", "handover", "both", "handquit", "radioleave", "radioback", "roomchange", "leave", "back", "long"].contains(only) {
                 /// Two pretend Sonos rooms. See tools/fake_sonos.py.
                 let first = Int(ProcessInfo.processInfo.environment["TINYTUNES_SPEAKERS"]!.split(separator: ",")[0].split(separator: ":").last!)!, p = m.player, s = m.speakers
                 func get(_ port: Int, _ path: String) async -> Data { (try? await URLSession.shared.data(for: URLRequest(url: URL(string: "http://127.0.0.1:\(port)/\(path)")!, cachePolicy: .reloadIgnoringLocalCacheData)))?.0 ?? Data() }
@@ -421,6 +541,17 @@ final class Bench: NSObject {
                     }
                     if ProcessInfo.processInfo.environment["TINYTUNES_PAUSE"] != nil { m.toggle(); await wait(800); print("quitting while paused"); rest("end"); return NSApp.terminate(nil) }
                     s.move(to: Speakers.here); check("back on this Mac the room has only its own songs", await until(6) { let x = await seen(); return x.queue == ["own", "own", "own"] && x.state == "STOPPED" && x.mode == "SHUFFLE" }); rest("end"); return NSApp.terminate(nil)
+                }
+                if only == "radioleave" {
+                    m.startRadio("High Vis"); await wait(1200); s.move(to: s.rooms[0].id); check("a radio moves to a speaker", await until(8) { !p.waiting && p.playing }); check("with its songs", await until(8) { await level() })
+                    let to = p.ahead()[2].id; await person("goto=\(await seen().place + 3)"); check("choosing a later one in the Sonos app keeps it on", await until(5) { p.song?.id == to && m.radio?.name == "High Vis" && m.queue.isEmpty }); check("and level", await until { await level() })
+                    for _ in 0..<14 { m.skip(1); _ = await until { !p.waiting } }; check("more songs arrive there too (\(m.after.count))", await until(8) { let l = await level(); return m.after.count >= 12 && l }); await wait(500)
+                    print("SONG \(p.song!.id)"); return NSApp.terminate(nil)
+                }
+                if only == "radioback" {
+                    check("opened again, the radio is still on", await until(8) { p.room?.name == "Era" && m.radio?.name == "High Vis" && m.goesOn && m.after.count >= 12 }); check("and level", await until { await level() })
+                    for _ in 0..<8 { m.skip(1); _ = await until { !p.waiting } }; check("and carries on", await until(8) { let l = await level(); return m.after.count >= 12 && l && Set(m.line.map(\.track.id)).count == m.line.count })
+                    s.move(to: Speakers.here); check("back on this Mac it's still the radio", await until(6) { p.room == nil && p.playing && m.radio != nil }); return NSApp.terminate(nil)
                 }
                 if only == "long" {
                     let many = m.lists.library.albums.filter { $0.tracks >= 10 }.prefix(24).map { Lists.record($0) }; m.start(Array(many)); await wait(700); s.move(to: s.rooms[0].id); check("it moves", await until(8) { !p.waiting }); let t = CACurrentMediaTime()
@@ -571,6 +702,8 @@ final class Bench: NSObject {
             if only == "settings" { return await part26() }
             if only == "switcher" { return await part27() }
             if only == "film" { return await part28() }
+            if only == "artists" { return await part30() }
+            if only == "artistfilm" { return await part31() }
             if only == "turn" || only == "rslow" { return await part11() }
             @_optimize(none) @MainActor func part12() async {
                 m.go(to: .albums); await wait(600); let s = v.pages.current.shelves[0]
@@ -585,9 +718,9 @@ final class Bench: NSObject {
             }
             if only == "qtime" { return await part12() }
             @_optimize(none) @MainActor func part13() async {
-                for t in Tab.allCases { m.go(to: t); await wait(900); await still("\(t)") }
+                for t in m.tabs { m.go(to: t); await wait(900); await still("\(t)") }
                 open(3); await wait(900); await still("collection"); m.back(); await wait(900)
-                for t in Tab.allCases.dropFirst() { m.go(to: t); await wait(400); for y in [40, 165] as [CGFloat] { v.pages.current.scroll(to: y); await wait(200); await still("edge-\(t)-\(Int(y))") }; v.pages.current.scroll(to: 0) }
+                for t in m.tabs.dropFirst() { m.go(to: t); await wait(400); for y in [40, 165] as [CGFloat] { v.pages.current.scroll(to: y); await wait(200); await still("edge-\(t)-\(Int(y))") }; v.pages.current.scroll(to: 0) }
                 m.go(to: .albums); await wait(500); m.sorting = true; await wait(700); await still("sorting"); m.sort = .year; m.sorting = false; await wait(700); await still("year")
                 v.pages.current.scroll(to: 30000); await wait(20); v.pages.current.scroll(to: 40000); await wait(60); await still("letter")
                 m.sort = .artist; await wait(300)
@@ -618,16 +751,16 @@ final class Bench: NSObject {
             }
             if only == "title" { return await part15() }
             @_optimize(none) @MainActor func part16() async {
-                for t in Tab.allCases { m.go(to: t); await wait(500) }; answers = []
-                await b.part("tabs") { for _ in 0..<5 { for t in Tab.allCases { timed { m.go(to: t) }; await wait(700) } } }; said("tab")
-                await b.part("quick tabs") { for _ in 0..<12 { for t in Tab.allCases { timed { m.go(to: t) }; await wait(70) } } }; said("quick tab"); return NSApp.terminate(nil)
+                for t in m.tabs { m.go(to: t); await wait(500) }; answers = []
+                await b.part("tabs") { for _ in 0..<5 { for t in m.tabs { timed { m.go(to: t) }; await wait(700) } } }; said("tab")
+                await b.part("quick tabs") { for _ in 0..<12 { for t in m.tabs { timed { m.go(to: t) }; await wait(70) } } }; said("quick tab"); return NSApp.terminate(nil)
             }
             if only == "tabspeed" { return await part16() }
             @_optimize(none) @MainActor func part17() async {
                 let f = v.pages.flight
                 @MainActor func settled(_ n: String) async { await ms(800); check(n, !f.flying && !m.titleFlying && f.layer.sublayers == nil) }
                 m.go(to: .albums); check("the letters set off", f.flying && m.titleFlying && f.layer.sublayers?.count == 10); await settled("and hand over to the page")
-                for gap in [0, 8, 30, 90, 200] { for _ in 0..<8 { m.go(to: Tab.allCases.randomElement()!); await wait(gap) }; m.go(to: gap == 0 ? .home : .collections); await settled("quick changes, \(gap) ms apart") }
+                for gap in [0, 8, 30, 90, 200] { for _ in 0..<8 { m.go(to: m.tabs.randomElement()!); await wait(gap) }; m.go(to: gap == 0 ? .home : .collections); await settled("quick changes, \(gap) ms apart") }
                 await still("after-quick")
                 m.go(to: .albums); await ms(120); v.pages.current.scroll(to: 30); check("scrolling lets the page take over at once", !f.flying && !m.titleFlying); await ms(100); check("and clears the letters", f.layer.sublayers == nil)
                 v.pages.current.scroll(to: 900); await ms(300); m.go(to: .playlists); await ms(150); await still("from-scrolled"); await settled("from a page that's scrolled down"); m.go(to: .albums); await ms(150); await still("to-scrolled"); await settled("to one that is"); check("which stays where it was", v.pages.current.contentView.bounds.minY == 900)
@@ -759,6 +892,7 @@ final class Bench: NSObject {
                 await click(p.look.words.place.margin + 18, 66); check("the back button leaves", !v.pages.isDeep)
                 p = await visit("LUCKI", "photo"); check("only a photo: it sits at the right, with the name in letters", p.look.kind == .side && !p.look.logo); m.back(); await wait(500)
                 p = await visit("Lil Wayne", "bare"); check("nothing at all: the newest cover's colours", p.look.kind == .wash && !p.look.logo && p.look.words.lines == 0); m.back(); await wait(500)
+                for (x, y) in [(1600, 560), (2400, 1300), (3400, 1400)] { w.setContentSize(NSSize(width: x, height: y)); await wait(400); p = await visit("Charli xcx", "wide-\(x)"); let r = p.look.pic; check("\(Int(v.bounds.width)) by \(Int(v.bounds.height)): the picture is whole, in the middle (\(Int(r.width)) by \(Int(r.height)))", abs(r.midX - v.bounds.midX) < 1 && r.minY == 0 && abs(r.height - p.look.words.place.hero) < 1 && r.width <= v.bounds.width); m.back(); await wait(500) }
                 for (x, y) in [(756, 804), (900, 700), (1000, 740), (1100, 740)] { w.setContentSize(NSSize(width: x, height: y)); await wait(400); p = await visit("Charli xcx", "size-\(x)"); let l = p.look.words.place; check("\(x) wide: the words start under the picture, and Play is above the bar", l.from + l.mark.height + 18 >= l.hero && l.from + l.mark.height + 18 + 24 + l.bio + 64 < CGFloat(y) - 90); m.back(); await wait(400) }
                 w.setContentSize(NSSize(width: 756, height: 804)); await wait(400); for n in ["Mogwai", "LUCKI", "Lil Wayne"] { _ = await visit(n, "small-\(n.prefix(3))"); m.back(); await wait(400) }
                 w.setContentSize(NSSize(width: 720, height: 560)); await wait(500); p = await visit("Charli xcx", "narrow"); p.scroll(to: 380); await wait(200); await still("narrow-scrolled"); m.back(); await wait(500); p = await visit("LUCKI", "narrow-photo"); m.back(); await wait(500)
@@ -835,7 +969,7 @@ final class Bench: NSObject {
                         case 15: if let q = m.queue.first { m.move([q.id], to: 1) }; v.queue.choose(1); m.skip(Bool.random(using: &g) ? 1 : -1)
                         case 0, 1, 2: if let s, !m.isOpen { m.go(s, Int.random(in: 0..<min(12, s.entries.count), using: &g)) }
                         case 3, 4: m.close()
-                        case 5: m.go(to: Tab.allCases.randomElement(using: &g)!)
+                        case 5: m.go(to: m.tabs.randomElement(using: &g)!)
                         case 6: m.step(Bool.random(using: &g) ? 1 : -1)
                         case 7: m.back()
                         case 8: m.isOpen ? m.play(Int.random(in: 0..<4, using: &g)) : m.openPlaying()
@@ -869,7 +1003,7 @@ final class Bench: NSObject {
             m.play(); await wait(1200)
             await b.part("skip songs") { for _ in 0..<4 { m.skip(1); await wait(600) } }
             m.close(); await wait(800); rest("closed")
-            await b.part("tabs") { for _ in 0..<3 { for t in Tab.allCases { timed { m.go(to: t) }; await wait(350) } } }; said("tab")
+            await b.part("tabs") { for _ in 0..<3 { for t in m.tabs { timed { m.go(to: t) }; await wait(350) } } }; said("tab")
             m.go(to: .collections); await wait(400)
             await b.part("collections") { for i in [3, 8, 12, 15] { open(i); await wait(700); m.back(); await wait(700) } }; said("collection")
             m.go(to: .playlists); await wait(400)
@@ -885,6 +1019,12 @@ final class Bench: NSObject {
     private static func picture(_ w: NSWindow, _ path: String) {
         // Only the words and buttons at the top of the page, for when the screen is locked.
         if ProcessInfo.processInfo.environment["TINYTUNES_DRAWN"] != nil, let v = w.contentView as? StageView {
+            if let l = (v.pages.current as? ArtistPage)?.layer, let c = CGContext(data: nil, width: Int(l.bounds.width), height: Int(l.bounds.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+                if l.contentsAreFlipped() { c.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: l.bounds.height)) }
+                l.render(in: c)
+                if let i = c.makeImage() { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(filePath: path)) }
+                return
+            }
             let model = v.pages.current.model
             if model.isOpen, model.face != nil {
                 let r = ImageRenderer(content: Words(place: RoomPlace(v.bounds.size)).environment(model).frame(width: v.bounds.width, height: v.bounds.height, alignment: .topLeading).background(Color(red: 0.45, green: 0.1, blue: 0.12)).overlay(alignment: .topLeading) { let c = RoomPlace(v.bounds.size).cover; Color.gray.frame(width: c.width, height: c.height).offset(x: c.minX, y: c.minY) }.overlay(alignment: .bottom) { Capsule().fill(.black.opacity(0.5)).frame(width: 340, height: 58).padding(.bottom, 16) })
@@ -913,6 +1053,8 @@ final class Bench: NSObject {
 private nonisolated enum Reel {
     static func start(_ window: Int, _ path: String, _ secs: Double) -> Task<Void, Never> {
         Task.detached(priority: .high) {
+            // With the display off, each picture takes seconds.
+            if ProcessInfo.processInfo.environment["TINYTUNES_DRAWN"] != nil { try? await Task.sleep(for: .seconds(secs)); return }
             typealias Shot = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
             guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return }
             let shot = unsafeBitCast(f, to: Shot.self), from = CACurrentMediaTime()

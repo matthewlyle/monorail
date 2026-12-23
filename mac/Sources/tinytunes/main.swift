@@ -20,6 +20,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         model.view = stage
         window.contentView = stage
         model.fill()
+        retab()
         window.center()
         if settings === UserDefaults.standard { window.setFrameAutosaveName("main") }
         if quiet { window.orderBack(nil) } else {
@@ -47,6 +48,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func showSettings(_ s: Any?) { SettingsWindow.show(model, quiet: quiet) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool { i.action != #selector(showSettings(_:)) || model.stage == .ready }
 
+    /// Command and a number goes to a tab. A list without one opens from here too, on Home.
+    func retab() {
+        for i in NSApp.mainMenu?.item(withTitle: "View")?.submenu?.items ?? [] where i.action == #selector(tab(_:)) {
+            i.keyEquivalent = Tab(rawValue: i.tag).flatMap(model.tabs.firstIndex).map { String($0 + 1) } ?? ""
+        }
+    }
+
     @objc func tab(_ i: NSMenuItem) { Tab(rawValue: i.tag).map(model.go(to:)) }
     @objc func larger() { model.zoom(1) }
     @objc func smaller() { model.zoom(-1) }
@@ -60,13 +68,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 func menu() -> NSMenu {
     let bar = NSMenu()
     func add(_ title: String, _ items: [(String, Selector, String)]) {
-        let top = NSMenuItem(), m = NSMenu(title: title)
+        let top = NSMenuItem(title: title, action: nil, keyEquivalent: ""), m = NSMenu(title: title)
         for (n, (t, s, k)) in items.enumerated() { m.addItem(withTitle: t, action: s, keyEquivalent: k).tag = n }
         top.submenu = m
         bar.addItem(top)
     }
     add("tinytunes", [("About tinytunes", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
-    add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), String($0.rawValue + 1)) } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
+    add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), "") } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
     add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
     return bar
 }

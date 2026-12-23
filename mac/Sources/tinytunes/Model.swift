@@ -39,8 +39,17 @@ import SwiftUI
     enum Menu: Equatable { case sort, filter(Int), records(Int) }
     var menu: Menu? { didSet { if menu != oldValue { view?.pages.current.arrange() } } }
     var sorting: Bool { get { menu == .sort } set { menu = newValue ? .sort : nil } }
-    var sort: Sort { didSet { settings.set(sort.rawValue, forKey: "sort"); showAlbums(moving: true) } }
-    var hidesSingles: Bool { didSet { settings.set(hidesSingles, forKey: "hidesSingles"); showAlbums(moving: true) } }
+    var sort: Sort { didSet { settings.set(sort.rawValue, forKey: "sort"); show(.albums, moving: true) } }
+    var hidesSingles: Bool { didSet { settings.set(hidesSingles, forKey: "hidesSingles"); show(.albums, moving: true) } }
+    /// How the lists besides Albums are ordered.
+    private var orders: [Tab: Sort]
+    func order(_ t: Tab) -> Sort { t == .albums ? sort : orders[t] ?? .artist }
+    func order(_ t: Tab, by s: Sort) {
+        if t == .albums { return sort = s }
+        orders[t] = s
+        settings.set(s.rawValue, forKey: "\(t)Sort")
+        show(t, moving: true)
+    }
     private(set) var coverSize: CGFloat
 
     @ObservationIgnored weak var view: StageView?
@@ -62,6 +71,7 @@ import SwiftUI
     override init() {
         sort = settings.string(forKey: "sort").flatMap(Sort.init) ?? .artist
         hidesSingles = settings.bool(forKey: "hidesSingles")
+        orders = Dictionary(uniqueKeysWithValues: [Tab.artists, .playlists, .collections].map { t in (t, settings.string(forKey: "\(t)Sort").flatMap(Sort.init) ?? (t == .playlists ? .played : .artist)) })
         coverSize = settings.object(forKey: "covers") as? CGFloat ?? 122
         super.init()
     }
@@ -128,12 +138,12 @@ import SwiftUI
         if d.title?.text != home.title?.text { v.pages.flight.go(from: d.title, to: home.title) }
         home.arriving = true
         let f = Flight(main: w, settings: s) { [weak self] in
-            home.shelves.forEach { $0.land() }
+            home.dealt.forEach { $0.land() }
             home.arriving = false
             self?.flight = nil
         }
         flight = f
-        f.go(d, seats: home.shelves.enumerated().flatMap { n, s in s.seats(in: home, row: n) })
+        f.go(d, seats: home.dealt.enumerated().flatMap { n, s in s.seats(in: home, row: n) })
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.68 * slow) { home.arriving = false }
         if w.isVisible, s.isKeyWindow { w.makeKey() }
     }
@@ -144,7 +154,7 @@ import SwiftUI
 
     var bar: BarPlace {
         let here = isOpen && player.song != nil && player.song?.record == shown
-        return BarPlace(size: size, pill: player.song != nil && !here, small: here, speakers: !speakers.rooms.isEmpty)
+        return BarPlace(size: size, count: tabs.count, pill: player.song != nil && !here, small: here, speakers: !speakers.rooms.isEmpty)
     }
 
     // MARK: Pages
@@ -154,17 +164,47 @@ import SwiftUI
         guard let v = view else { return }
         v.queue.isHidden = stage != .ready
         showHome()
-        showAlbums()
-        let p = lists.playlists(), c = lists.collections()
-        (v.pages.tabs[.playlists] as? GridPage)?.show(p, count: p.count)
-        (v.pages.tabs[.collections] as? GridPage)?.show(c, count: c.count)
+        for t in Tab.allCases where t != .home { show(t) }
         v.pages.warm()
     }
 
-    private func showAlbums(moving: Bool = false) {
-        guard let p = view?.pages.tabs[.albums] as? GridPage else { return }
-        let e = lists.albums(sort, hidesSingles: hidesSingles)
-        p.show(e, count: e.count, moving: moving)
+    private func entries(_ t: Tab) -> [Entry] {
+        switch t {
+        case .home: []
+        case .albums: lists.albums(sort, hidesSingles: hidesSingles)
+        case .artists: lists.artists(order(t))
+        case .playlists: lists.playlists(order(t), heard: heardPlaylists)
+        case .collections: lists.collections(order(t))
+        }
+    }
+
+    /// Fills a list's tab, and the same list opened from Home.
+    private func show(_ t: Tab, moving: Bool = false) {
+        let e = entries(t)
+        for p in view?.pages.lists(t) ?? [] { p.show(e, count: e.count, moving: moving) }
+    }
+
+    override func retabbed() {
+        (NSApp.delegate as? Delegate)?.retab()
+        guard let v = view else { return }
+        if !tabs.contains(tab) {
+            let was = tab
+            change(.home)
+            v.pages.clear(was)
+        }
+        (v.pages.tabs[.home] as? HomePage)?.show(rows)
+        v.pages.warm()
+    }
+
+    /// A list without a tab, over Home.
+    private func open(list t: Tab) {
+        if queueOpen { showQueue(false) }
+        if menu != nil { menu = nil }
+        if tab != .home { change(.home) }
+        openPage {
+            guard let v = view, (v.pages.current as? GridPage)?.list != t else { return }
+            v.pages.push(t, entries(t)) { [weak self] in self?.back() }
+        }
     }
 
     /// Home changes when you go to it, and after the library was read again. It doesn't follow each song, so nothing moves under your pointer.
@@ -172,12 +212,26 @@ import SwiftUI
         let now: [String: Any] = player.song.map { ["playing": $0.album.id] } ?? [:]
         guard let p = view?.pages.tabs[.home] as? HomePage, let h: HomeList = try? engine.now("home", now) else { return }
         let l = lists.home(h)
-        p.show(l.again, l.new)
+        p.show(l.again, l.new, rows)
+    }
+
+    /// The lists without a tab, for Home: the latest you played, then by name.
+    private var rows: [(Tab, [Entry])] {
+        Tab.allCases.filter { !tabs.contains($0) }.map { t in
+            let l = switch t {
+            case .artists: lists.artists(.played)
+            case .playlists: lists.playlists(.played, heard: heardPlaylists)
+            case .collections: lists.collections(.played)
+            default: entries(t)
+            }
+            return (t, Array(l.prefix(20)))
+        }
     }
 
     func go(to t: Tab) {
         guard stage == .ready, let v = view else { return }
         endSearch()
+        guard tabs.contains(t) else { return open(list: t) }
         if queueOpen { showQueue(false); if t == tab || isOpen { return } }
         if menu != nil { menu = nil }
         if isOpen {
@@ -189,6 +243,8 @@ import SwiftUI
 
     private func change(_ t: Tab) {
         if t == .home { showHome() }
+        // One you've just played has moved to the front.
+        if t == .playlists, order(t) == .played { show(t) }
         tab = t
         origin = nil
         view?.pages.go(t)
@@ -208,6 +264,11 @@ import SwiftUI
             open(r, first: e.covers[0], from: p.place(s, i), plate: plate, radius: e.look == .hero ? 16 : e.look == .mosaic && e.covers.count > 3 ? 0 : coverCorner)
             s.away = i
         case .collection(let c): push(c.title, lists.inside(c), from: (s, i))
+        case .artist(let a) where e.look == .face:
+            let p = v.pages.current
+            guard let f = p.face(a) else { return push(artist: a, from: nil) }
+            fetch(a)
+            push(artist: a, from: nil, face: f)
         case .artist(let a): push(artist: a, from: (s, i))
         }
     }
@@ -225,7 +286,15 @@ import SwiftUI
     /// An artist's page, from Room, search or another artist. One that's already there under Room is only uncovered.
     func openArtist(_ name: String, face: ArtistPage.Face? = nil) {
         guard !lists.by(name).isEmpty else { return }
-        openPage { if (view?.pages.current as? ArtistPage)?.name != name { push(artist: name, from: nil, face: face) } }
+        openPage { if face != nil || (view?.pages.current as? ArtistPage)?.name != name { push(artist: name, from: nil, face: face) } }
+    }
+
+    /// Starts on the picture for the top of an artist's page.
+    func fetch(_ name: String) {
+        let newest = lists.by(name).first?.covers.first, colours = newest.map(colours) ?? .plain
+        Task { [engine, art] in
+            if let a: Artist = try? engine.now("artist", ["name": name, "ask": false]) { _ = await art.backdrop(a, newest: newest, colours) }
+        }
     }
 
     private func openPage(_ show: () -> Void) {

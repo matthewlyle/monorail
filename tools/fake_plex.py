@@ -99,9 +99,9 @@ class H(BaseHTTPRequestHandler):
         if u.path.endswith('/start.mp3'):return s.out(b'x'*4096,'audio/mpeg')
         if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]+[{'key':str(20+i),'type':'artist','title':f'More {i+1}'} for i in range(int(os.environ.get('MORE','0')))]})
         if re.match(r'/(playlists|library/collections)/',u.path) and random.random()<float(os.environ.get('FLAKY','0')):return self.send_error(503)
-        if u.path=='/playlists':return j({'Metadata':[dict(ratingKey=str(k),title=n,leafCount=len(l)) for k,(n,l) in PL.items()]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
+        if u.path=='/playlists':return j({'Metadata':[dict(ratingKey=str(k),title=n,leafCount=len(l),addedAt=1600000000+int(k)*7919%90000000) for k,(n,l) in PL.items()]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
         if m:=re.match(r'/playlists/(\d+)/items',u.path):return j({'Metadata':[track(TR[i]) for i in PL.get(int(m[1]),('',[]))[1] if i in TR]})
-        if u.path=='/library/sections/5/collections':return j({'Metadata':[dict(ratingKey=str(k),title=n) for k,(n,l) in CO.items()]})
+        if u.path=='/library/sections/5/collections':return j({'Metadata':[dict(ratingKey=str(k),title=n,addedAt=1600000000+int(k)*7919%90000000) for k,(n,l) in CO.items()]})
         if m:=re.match(r'/library/collections/(\d+)/children',u.path):return j({'Metadata':[dict(ratingKey=str(i),title='') for i in CO[int(m[1])][1]]})
         if u.path.endswith('/all') and q.get('X-Plex-Container-Size')==['0']:return j({'totalSize':13 if '/3/' in u.path else len(R['albums'])})
         if u.path=='/library/sections/3/collections':return j({'Metadata':[]})
@@ -109,12 +109,17 @@ class H(BaseHTTPRequestHandler):
             few={str(a['id']) for a in R['albums'][:13]};k={'9':'ratingKey','10':'parentRatingKey'}.get(q['type'][0]);return j({'Metadata':[m for m in meta(q['type'][0]) if not k or m[k] in few]})
         if u.path=='/library/sections/5/all':return j({'Metadata':meta(q['type'][0])})
         if m:=re.match(r'/library/metadata/(\d+)/nearest$',u.path):
+            if HOW.get('busy'):return s.out(b'','text/plain',503)
+            if int(m[1]) in TR:
+                t=TR[int(m[1])];g=set(BY[t['a']].get('genres',[]));r=random.Random(t['id'])
+                near=sorted((x for x in R['tracks'] if x is not t),key=lambda x:(-len(g&set(BY.get(x['a'],{}).get('genres',[]))),r.random()))
+                return j({'Metadata':[track(x) for x in near[:int(q['limit'][0])]]})
             a=BY[int(m[1])];g=set(a.get('genres',[]))
             near=sorted(R['albums'],key=lambda b:(b is not a,b['artist']!=a['artist'],-len(g&set(b.get('genres',[]))),random.Random(b['id']*7+a['id']).random()))
             return j({'Metadata':[dict(ratingKey=str(b['id']),title=b['title']) for b in near[:int(q['limit'][0])]]})
         if u.path=='/photo/:/transcode':
             i,k=q['url'][0].split('/')[3:5]
-            if i in ANAME:return s.out(open(picture(ANAME[i],'b0.jpg' if k=='art' else 'p.jpg'),'rb').read(),'image/jpeg')
+            if i in ANAME:return s.out(open(os.environ.get('ART') if k=='art' and os.environ.get('ART') else picture(ANAME[i],'b0.jpg' if k=='art' else 'p.jpg'),'rb').read(),'image/jpeg')
             return s.out(open(f"{S if int(q['width'][0])<=320 else L}/{PIC.get(int(i),i)}.jpg",'rb').read(),'image/jpeg')
         if u.path.startswith('/library/parts/'):
             b=open(SONG,'rb').read();m=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range',''))

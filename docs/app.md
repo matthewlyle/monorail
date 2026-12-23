@@ -1,6 +1,6 @@
 # tinytunes: tabs, motion and icons
 
-Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue are mocked up in `../mockups/tabs/index.html`, using Matt's real library. The Mac app is in `../mac`, and so far has signing in, the four tabs, the bar, Room, playback, the queue, filters, search and similar albums. Colour has its own spec in `colour.md`.
+Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue are mocked up in `../mockups/tabs/index.html`, using Matt's real library. The Mac app is in `../mac`, and so far has signing in, the tabs, the bar, Room, playback, the queue, filters, search and similar albums. Colour has its own spec in `colour.md`.
 
 **Decided** marks Matt's choices. Everything else is a proposal.
 
@@ -8,22 +8,27 @@ Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue
 
 | Part | What it is |
 |---|---|
-| Tabs | Home, Albums, Playlists, Collections. **Decided.** |
+| Tabs | Home, Albums, Playlists, Collections, and Artists if you switch it on. **Decided.** |
 | Bar | A glass bar floating at the bottom, with the playing album beside it. **Decided.** |
 | Room | One album or playlist fills the window. **Decided.** |
 | Queue | A black shape that grows out of its button, top right. The room keeps its colour. **Decided.** |
 | Search | Start typing anywhere. **Decided.** |
 
-There is no Artists tab. You reach an artist by typing the name or clicking it anywhere. **Decided.**
+## Choosing tabs
+
+- In Settings, under Tabs, a white tile is a tab you have. Home always has one, so it isn't shown there. Artists is off to start with. **Decided.**
+- The order is always Home, Albums, Artists, Playlists, Collections. The Mac fits all five.
+- Lists without a tab are rows on Home, under Newly added: round photos for Artists, covers for the rest. Each shows 20, the last played first. Its name opens the whole list over Home, with a back button.
+- Switching off the tab you're on takes you Home.
 
 ## The bar
 
-- Four tabs, each an icon with one word. The selected tab has a glass highlight that slides between them.
+- Up to five tabs, each an icon with one word. The selected tab has a glass highlight that slides between them.
 - The playing album sits to the right of the tabs in its own glass shape: small cover, song, artist, play or pause. Click it to open Room.
 - The Sonos control is a round glass button at the end of the bar. It opens a list of speakers. **Decided.** In Room it stays, next to the tab button.
 - With nothing playing, that shape isn't there. It grows out of the bar when music starts.
 - In Room, for the album that's playing, the bar shrinks to one round button showing the tab you came from. The small cover has become Room's cover, so it isn't shown twice.
-- Command-1 to Command-4 switch tabs. Plain letters always search.
+- Command and a number switches tabs, counting from the left. The View menu also opens lists without a tab. Plain letters always search.
 - Each tab remembers where you scrolled. Clicking the tab you're on goes back to its top, or closes an open collection or artist first.
 
 ## Home
@@ -69,6 +74,25 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Opening one fans the stack out into a grid of its albums. It looks and works like Albums.
 - The grid has a Play button, which queues every song in the collection, one album after another.
 - None of the collections has its own picture, so the stack is always made from covers.
+
+## Artists
+
+- A grid of round photos with the name and number of albums under each, centred. An artist without a photo gets their newest cover.
+- The sort button offers Name, Newly added and Last played.
+
+## Radio
+
+- **An artist's:** a Radio button beside Play on their page. It starts with one of their songs, usually one you play a lot, and comes back to them about every four songs.
+- **A song's:** Start Radio in a song's right-click menu, in Room, on an artist's page and in the queue. It starts with that song and wanders further. If the song is already playing, it carries on.
+- There's no screen for it. The songs are in the queue, under "High Vis radio", where "Then something similar" usually is, with the same refresh button and switch. They aren't dimmed, because you asked for them. **Decided.**
+- It keeps going until you play something else. Songs you add yourself play first.
+- Your server says which songs sound alike. The app picks from those, so no artist plays twice in a row and no song plays twice until it has been through everything. If the server can't say, it goes by genre. Anything under a minute is left out.
+- It doesn't use Plex's own artist radio, which has no version for songs and can't promise that order.
+
+## Sorting playlists and collections
+
+- Playlists and Collections have the same sort button: Name, Newly added and Last played. Playlists start with the last played, Collections by name. Each list remembers its own choice.
+- A collection was last played when any of its albums was. A playlist you play here moves to the front of Last played, even though the server isn't told.
 
 ## An artist's page
 
@@ -262,7 +286,9 @@ A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 Decem
 ## Moving between pages
 
 - Home's title is the library's name.
-- From one artist to a similar one, the round photo opens out into the picture at the top, and stands in there until the real picture has loaded. Going back closes it into its circle again.
+- From a round photo, in Artists or under "Similar artists you have", the photo sets off for the logo and fades away on the way there, while the wide picture fades in, soft at first. Going back, the photo appears on the way and returns to where it came from. **Decided** on 22 December 2026, instead of the circle opening into the wide picture.
+- The page opens at once. If the wide picture isn't here yet, a soft copy of the photo holds its place, and the picture fades in over it. The picture starts loading as you press, not as you let go.
+- A wide picture is never cropped to fit. It's shown whole, in the middle, and melts into a soft mirrored copy of itself at each side. The sides have the picture's own brightness where they meet it, so there's no line on a light photo, and get darker towards the window's edges. In a very wide window they reach black before the people in the copy show. The picture is at most 700 points tall. **Decided** on 22 December 2026, instead of filling the top and cutting off faces.
 - An artist's page opened from anywhere else starts with the colours of their newest album, never with black.
 - On 22 December 2026 every change of page was filmed against a slow stand-in server. `TINYTUNES_PART=film` does it again.
 - In Settings, the arrows and Tab move a white ring through the libraries and Sign out. Return or Space chooses, and Escape closes. Signing out asks first, with the ring on Cancel.

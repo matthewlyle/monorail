@@ -46,8 +46,8 @@ final class SettingsWindow: NSWindow {
         }
         guard model.flight == nil else { model.flight?.end(); return }
         switch e.keyCode {
-        case 125, 124: keys.move(1, model)
-        case 126, 123: keys.move(-1, model)
+        case 125, 126: keys.move(e.keyCode == 125 ? 1 : -1, model, down: true)
+        case 123, 124: keys.move(e.keyCode == 124 ? 1 : -1, model)
         case 48: keys.move(e.modifierFlags.contains(.shift) ? -1 : 1, model)
         case 36, 76, 49: if !e.isARepeat { keys.press(model) }
         case 53: if keys.asking { keys.asking = false; keys.at = .out } else { close() }
@@ -75,13 +75,16 @@ final class SettingsWindow: NSWindow {
 
 /// What the keyboard is on.
 @Observable final class Keys {
-    enum Spot: Hashable { case library(Shelfmark), cancel, out }
+    enum Spot: Hashable { case library(Shelfmark), tab(Tab), cancel, out }
     /// Nothing, until a key is pressed.
     var at: Spot?
     var asking = false
 
-    func move(_ by: Int, _ model: Model) {
-        let all = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } } + (asking ? [.cancel, .out] : [.out])
+    /// Down goes past the tabs, which are side by side.
+    func move(_ by: Int, _ model: Model, down: Bool = false) {
+        var tabs = Tab.allCases.dropFirst().map(Spot.tab)
+        if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
+        let all = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } } + tabs + (asking ? [.cancel, .out] : [.out])
         guard let i = (at ?? model.shelfmark.map { .library($0) }).flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
         at = all[min(max(0, i + by), all.count - 1)]
     }
@@ -89,6 +92,7 @@ final class SettingsWindow: NSWindow {
     func press(_ model: Model) {
         switch at {
         case .library(let m): model.change(to: m)
+        case .tab(let t): model.choose(t)
         case .cancel: (asking, at) = (false, .out)
         case .out:
             let was = asking
@@ -125,6 +129,10 @@ private struct SettingsPage: View {
                 ForEach(l.servers) { s in ServerGroup(server: s) }
                 Text(model.refusal ?? "Changing library stops the music and empties the queue.").font(quietFont).foregroundStyle(muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
+                GroupName("Tabs").padding(.top, 14)
+                TabPicker().id("tabs")
+                Text("Lists without a tab are at the bottom of Home.").font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 10)
+                    .opacity(model.tabs.count < Tab.allCases.count ? 1 : 0).accessibilityHidden(model.tabs.count == Tab.allCases.count)
                 GroupName("Plex").padding(.top, 14)
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -149,7 +157,13 @@ private struct SettingsPage: View {
         // The library in use may be far down the list.
         .onChange(of: keys.at) { _, at in
             guard let at else { return }
-            withAnimation(model.calm ? nil : .snappy(duration: 0.2)) { if case .library(let m) = at { reader.scrollTo(m) } else { reader.scrollTo("out") } }
+            withAnimation(model.calm ? nil : .snappy(duration: 0.2)) { 
+                switch at {
+                case .library(let m): reader.scrollTo(m)
+                case .tab: reader.scrollTo("tabs")
+                case .cancel, .out: reader.scrollTo("out")
+                }
+             }
         }
         .onChange(of: tall) { if model.heading == nil, let m = model.shelfmark { reader.scrollTo(m) } }
         .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(.snappy(duration: 0.4)) { reader.scrollTo(m) } } }
@@ -184,6 +198,33 @@ private struct GroupName: View {
             if let note { Text(note) }
         }
         .font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 7)
+    }
+}
+
+/// Which lists have a tab. Home always has one, so it isn't here.
+private struct TabPicker: View {
+    @Environment(Model.self) private var model
+    @Environment(Keys.self) private var keys
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Tab.allCases.dropFirst(), id: \.self) { t in
+                let on = model.tabs.contains(t)
+                Button { model.choose(t) } label: {
+                    VStack(spacing: 7) {
+                        Image(systemName: t.icon).font(.system(size: 20, weight: .medium)).frame(height: 24)
+                        Text(t.name).font(.system(size: 12, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(on ? .black : muted).frame(maxWidth: .infinity).frame(height: 70)
+                    .background(.white.opacity(on ? 1 : 0), in: .rect(cornerRadius: 12)).contentShape(.rect)
+                }
+                .buttonStyle(Dip(shape: RoundedRectangle(cornerRadius: 12), ink: on ? .black : .white))
+                .overlay { Ring(on: keys.at == .tab(t), in: .rect(cornerRadius: 15)) }
+                .animation(.easeOut(duration: 0.15), value: on)
+                .accessibilityLabel(t.name).accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
+            }
+        }
+        .padding(8).background(Color(white: 0.11), in: .rect(cornerRadius: 18))
     }
 }
 
@@ -281,7 +322,7 @@ private struct Falling: ViewModifier {
     }
 }
 
-private struct RowLook: ButtonStyle {
+struct RowLook: ButtonStyle {
     let top: CGFloat, bottom: CGFloat
     @State private var over = false
     @Environment(\.isEnabled) private var enabled

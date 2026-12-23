@@ -51,7 +51,7 @@ private struct Songs: View {
                     LazyVStack(spacing: 0) {
                         // The same song can be in a playlist twice, so its place is its identity.
                         ForEach(Array(model.tracks.enumerated()), id: \.offset) { i, t in
-                            Row(track: t, number: i + 1, on: model.pick == i, colours: c, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }).id(i)
+                            Row(track: t, number: i + 1, on: model.pick == i, colours: c, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) }).id(i)
                         }
                     }
                 }
@@ -82,7 +82,7 @@ private struct Name: View {
 }
 
 private struct Row: View {
-    let track: Track, number: Int, on: Bool, colours: Colours, play: () -> Void, add: (Bool) -> Void
+    let track: Track, number: Int, on: Bool, colours: Colours, play: () -> Void, add: (Bool) -> Void, radio: () -> Void
     @State private var over = false
 
     var body: some View {
@@ -101,6 +101,8 @@ private struct Row: View {
             Button("Play", action: play)
             Button("Play Next") { add(true) }
             Button("Add to Queue") { add(false) }
+            Divider()
+            Button("Start Radio", action: radio)
         }
         .buttonStyle(Still())
         .overlay(alignment: .trailing) {
