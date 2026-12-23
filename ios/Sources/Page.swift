@@ -22,7 +22,6 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     }
     let deep: Bool
     /// Has a Play button for everything on it.
-    private let plays: Bool
     let name: String
     /// What it says at the top.
     var heading: String { didSet { if heading != oldValue, isViewLoaded { (list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell)?.retitle(heading) } } }
@@ -41,11 +40,10 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     /// The grid as it was before a pinch, while it fades.
     private weak var old: UIView?
 
-    init(_ name: String, deep: Bool = false, plays: Bool? = nil, sift: Sift? = nil) {
+    init(_ name: String, deep: Bool = false, sift: Sift? = nil) {
         self.name = name
         heading = name
         self.deep = deep
-        self.plays = plays ?? deep
         self.sift = sift
         super.init(nibName: nil, bundle: nil)
         sift?.changed = { [weak self] in self?.resift() }
@@ -401,12 +399,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
         if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : [], here: shelves[p.section].keeps, open: shelves[p.section].list.map { t in { [weak self] in (self?.tabBarController as? Tabs)?.push(list: t) } }) }
         if let h = v as? HeadCell {
-            h.show(heading, count, sift?.buttons ?? buttons, deep: deep, plays: plays)
+            h.show(heading, count, sift?.buttons ?? buttons, deep: deep)
             h.line.attributedText = line
             h.line.accessibilityLabel = line?.string.replacing("\u{FFFC}", with: "").trimmingCharacters(in: .whitespaces)
             h.away = titleAway
             h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
-            h.onPlay = { [weak self] in Touch.tap(); self?.playAll() }
         }
         return v
     }
@@ -420,7 +417,6 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     /// Plays one of the page's songs.
     func play(_ t: Track) { model.play(t) }
-    func playAll() { model.start(shown.compactMap(\.covers.first).map { Lists.record($0) }) }
     /// It's about songs, so each says who it's by and how long it is.
     var listsSongs: Bool { false }
     /// A quiet line under the name.
@@ -537,7 +533,6 @@ final class SongsPage: Page {
     override var bareWords: String? { nil }
     override var lead: (kind: String, height: CGFloat) { ("head", HeadCell.high + HeadCell.under) }
     override func play(_ t: Track) { model.play(t, among: model.picked) }
-    override func playAll() { if let t = model.picked.first { play(t) } }
     override func regather() { settle() }
 
     /// With the last song gone, there's nothing to stay for.

@@ -178,9 +178,9 @@ final class HeadCell: UICollectionReusableView {
     /// The space a line under the name needs.
     static var under: CGFloat { 6 + Type.tall(21, 15) }
     let line = label(.round(15), grey)
-    private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", "Back"), play = UIButton.round("play.fill", "Play")
+    private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", "Back")
     private var buttons: [UIButton] = []
-    var onBack: (() -> Void)?, onPlay: (() -> Void)?
+    var onBack: (() -> Void)?
     /// The letters are on their way here, above the pages.
     var away = false { didSet { for l in [title, count] { l.alpha = away ? 0 : 1 } } }
 
@@ -201,18 +201,16 @@ final class HeadCell: UICollectionReusableView {
         count.font = TitleFlight.small
         count.textColor = grey
         back.addAction(UIAction { [weak self] _ in self?.onBack?() }, for: .touchUpInside)
-        play.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
-        for v in [title, count, back, play, line] { addSubview(v) }
+        for v in [title, count, back, line] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ t: String, _ n: Int?, _ b: [UIButton], deep: Bool, plays: Bool) {
+    func show(_ t: String, _ n: Int?, _ b: [UIButton], deep: Bool) {
         title.text = t
         count.show(n)
         title.accessibilityValue = n?.formatted()
         swap(&buttons, b)
         back.isHidden = !deep
-        play.isHidden = !plays
         setNeedsLayout()
     }
     func retitle(_ t: String) { title.text = t; setNeedsLayout() }
@@ -220,9 +218,8 @@ final class HeadCell: UICollectionReusableView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, right = CGFloat(buttons.count + (play.isHidden ? 0 : 1)) * 52, room = bounds.width - x - cw - 10 - right, h = Type.tall(44, 34), y = 4 + (h - 44) / 2
+        let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, right = CGFloat(buttons.count) * 52, room = bounds.width - x - cw - 10 - right, h = Type.tall(44, 34), y = 4 + (h - 44) / 2
         back.frame = CGRect(x: 0, y: y, width: 44, height: 44)
-        play.frame = CGRect(x: bounds.width - 44, y: y, width: 44, height: 44)
         for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - right + 8 + 52 * CGFloat(i), y: y, width: 44, height: 44) }
         // A long name goes on two lines before it gets too small.
         let one = ((title.text ?? "") as NSString).size(withAttributes: [.font: TitleFlight.big]).width.rounded(.up), two = deep && one * 0.6 > room

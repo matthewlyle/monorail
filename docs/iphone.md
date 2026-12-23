@@ -31,7 +31,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - With no connection, a radio only picks songs that are downloaded: the artist's own first in turn, then the closest by genre, then anything else that's here. If the connection goes while one is on, the songs that can't play leave the queue and downloaded ones take their place.
 - Download Radio comes with downloaded radios on Home.
 
-**Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter. Artists, Playlists and Collections sort by name, newly added or last played, and each remembers its own order.
+**Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter. No list has a Play button at its top. Only an artist's page does, beside Radio. **Decided 22 December 2026.** Artists, Playlists and Collections sort by name, newly added or last played, and each remembers its own order.
 
 - The filter's menu stays open while you choose, and its counts keep up. The button is white while a filter is on.
 - Covers move to their new places, new ones grow in, and the count rolls.

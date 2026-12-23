@@ -172,7 +172,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
 
     /// A list without a tab, over Home.
     func push(list t: Tab) {
-        let p = Page(t.name, deep: true, plays: false, sift: .of(t))
+        let p = Page(t.name, deep: true, sift: .of(t))
         p.fill()
         push(p, from: nil)
     }
