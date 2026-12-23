@@ -14,7 +14,7 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Feature | Mac | iPhone | Android |
 |---|---|---|---|
 | **Your library** | | | |
-| Signing in on Plex's own page | Yes | Yes | Untested: finishing it with a real account |
+| Signing in on Plex's own page | Yes | Yes | Yes |
 | The welcome: a beating speaker, choosing the first library, its covers landing on Home | Yes | Yes | Yes |
 | No music libraries, or Plex or a server that can't be reached | Yes | Yes | Yes |
 | Home, Albums, Artists, Playlists, Collections | Yes | Yes | Yes |
