@@ -15,6 +15,8 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 |---|---|---|---|
 | **Your library** | | | |
 | Signing in on Plex's own page | Yes | Yes | Untested: finishing it with a real account |
+| The welcome: a beating speaker, choosing the first library, its covers landing on Home | Yes | Yes | Yes |
+| No music libraries, or Plex or a server that can't be reached | Yes | Yes | Yes |
 | Home, Albums, Artists, Playlists, Collections | Yes | Yes | Yes |
 | Choosing which tabs show | Yes | Yes | Yes |
 | Settings opens on one row for the library, with the list a page in | Yes | Yes | Yes |
