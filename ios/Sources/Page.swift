@@ -338,10 +338,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
                 return Model.menu { if let t = l.first { model.play(t, among: l) } } add: { next in model.add(l.flatMap(model.waiting), next: next, from: self?.source(p)) }
             }
         }
-        var record: Record?
+        var record: Record?, artist: String?
         if case .record(let r) = go { record = r }
+        if case .artist(let a) = go { artist = a }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu(keep: record) { model.start(go) } add: { next in model.add(model.records(go).flatMap(model.waiting), next: next, from: self?.source(p)) }
+            Model.menu(keep: record, artist: artist) { model.start(go) } add: { next in model.add(model.records(go).flatMap(model.waiting), next: next, from: self?.source(p)) }
         }
     }
 

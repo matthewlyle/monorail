@@ -125,11 +125,12 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
 
     func tableView(_ t: UITableView, contextMenuConfigurationForRowAt p: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
         guard let f = found(hits[p.row]) else { return nil }
-        var record: Record?, song: Track?
+        var record: Record?, song: Track?, artist: String?
+        if case .go(.artist(let a)) = f { artist = a }
         if case .go(.record(let r)) = f { record = r }
         if case .song(let r, let i) = f { song = model.songs(r)[safe: i] }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu(keep: record, song: song) {
+            Model.menu(keep: record, song: song, artist: artist) {
                 switch f {
                 case .go(let g): model.start(g)
                 case .song(let r, let i): model.begin([r], at: i)

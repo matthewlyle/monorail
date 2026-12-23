@@ -277,6 +277,7 @@ final class ArtistPage: Page {
         v.alpha = revealed ? 1 : 0
         v.onBio = { [weak self] in self?.toggle() }
         v.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+        v.onRadio = { [weak self] in if let self { model.startRadio(artist) } }
         dress()
         return v
     }
@@ -334,12 +335,12 @@ private enum Melt {
 
 /// What's under the logo: where they're from, their bio and Play.
 private final class LeadView: UICollectionReusableView {
-    private let facts = label(.round(16, .medium), UIColor(white: 1, alpha: 0.9)), box = UIControl(), short = UILabel(), all = UILabel(), play = UIButton(type: .system)
+    private let facts = label(.round(16, .medium), UIColor(white: 1, alpha: 0.9)), box = UIControl(), short = UILabel(), all = UILabel(), play = UIButton(type: .system), radio = UIButton(type: .system)
     static var line: CGFloat { Type.tall(22, 16) }
     static var button: CGFloat { 22 + Type.tall(22, 17) }
     private var heights = (short: CGFloat(0), all: CGFloat(0)), top: CGFloat = 0
-    var canPlay: Bool { get { play.isEnabled } set { play.isEnabled = newValue } }
-    var onBio: () -> Void = {}, onPlay: () -> Void = {}
+    var canPlay: Bool { get { play.isEnabled } set { play.isEnabled = newValue; radio.isEnabled = newValue } }
+    var onBio: () -> Void = {}, onPlay: () -> Void = {}, onRadio: () -> Void = {}
     var open = false {
         didSet {
             short.alpha = open ? 0 : 1
@@ -361,15 +362,19 @@ private final class LeadView: UICollectionReusableView {
         box.accessibilityTraits = .button
         box.addAction(UIAction { [weak self] _ in self?.onBio() }, for: .touchUpInside)
         for v in [short, all] { box.addSubview(v) }
-        play.configuration = .filled()
-        play.configuration?.baseBackgroundColor = .white
-        play.configuration?.baseForegroundColor = .black
-        play.configuration?.cornerStyle = .capsule
-        play.configuration?.image = UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
-        play.configuration?.imagePadding = 7
-        play.configuration?.attributedTitle = AttributedString("Play", attributes: AttributeContainer([.font: UIFont.round(17, .semibold)]))
+        for (b, name, icon, back, front) in [(play, "Play", "play.fill", UIColor.white, UIColor.black), (radio, "Radio", Model.waves, UIColor(white: 1, alpha: 0.17), .white)] {
+            var c = UIButton.Configuration.filled()
+            c.baseBackgroundColor = back
+            c.baseForegroundColor = front
+            c.cornerStyle = .capsule
+            c.image = UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+            c.imagePadding = 7
+            c.attributedTitle = AttributedString(name, attributes: AttributeContainer([.font: UIFont.round(17, .semibold)]))
+            b.configuration = c
+        }
+        radio.addAction(UIAction { [weak self] _ in self?.onRadio() }, for: .touchUpInside)
         play.addAction(UIAction { [weak self] _ in self?.onPlay() }, for: .touchUpInside)
-        for v in [facts, box, play] { addSubview(v) }
+        for v in [facts, box, play, radio] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -411,6 +416,7 @@ private final class LeadView: UICollectionReusableView {
         short.frame = CGRect(x: 0, y: 0, width: w, height: heights.short)
         all.frame = CGRect(x: 0, y: 0, width: w, height: heights.all)
         play.frame = CGRect(x: 0, y: top + Self.line + (h > 0 ? h + 8 : 0) + 18, width: 50 + Type.tall(54, 17), height: Self.button)
+        radio.frame = CGRect(x: play.frame.maxX + 10, y: play.frame.minY, width: 58 + Type.tall(64, 17), height: Self.button)
     }
 }
 

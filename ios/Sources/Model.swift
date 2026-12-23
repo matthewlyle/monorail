@@ -124,6 +124,7 @@ import SwiftUI
     /// Without a connection, a song that has already loaded still plays. Choosing to be offline leaves that out.
     override func canPlay(_ t: Track) -> Bool { !offline || downloads.has(t) || !staysOffline && player.holds(t) }
     override var within: [String]? { offline ? Array(downloads.some) : nil }
+    override var withinSongs: [String]? { offline ? downloads.here : nil }
 
     /// Whether anything in it plays now.
     func can(_ r: Record) -> Bool {
@@ -283,11 +284,14 @@ import SwiftUI
     /// Where Room's cover goes back to.
     var barCover: UIView? { screens?.bar.cover }
 
-    /// What holding a cover or a song offers.
-    static func menu(keep r: Record? = nil, song t: Track? = nil, play: @escaping () -> Void, add: @escaping (_ next: Bool) -> Void) -> UIMenu {
+    static let waves = "dot.radiowaves.left.and.right"
+
+    /// What holding a cover, an artist or a song offers.
+    static func menu(keep r: Record? = nil, song t: Track? = nil, artist: String? = nil, play: @escaping () -> Void, add: @escaping (_ next: Bool) -> Void) -> UIMenu {
         func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
         let last = r.map(keeping) ?? t.map(keeping) ?? []
-        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]))
+        let radio = t.map { t in { model.startRadio(t) } } ?? artist.map { a in { model.startRadio(a) } }
+        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (radio.map { [item("Start Radio", Self.waves, $0)] } ?? []) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]))
     }
 
     /// Downloading something, stopping that, or removing it.
@@ -379,9 +383,27 @@ import SwiftUI
     }
 
     override func begin(_ l: [Record], at i: Int, from second: Double = 0) {
+        dropTrailing()
+        super.begin(l, at: i, from: second)
+    }
+
+    private func dropTrailing() {
         queue.removeAll { trailing.contains($0.id) }
         trailing = []
-        super.begin(l, at: i, from: second)
+    }
+
+    override func startRadio(_ artist: String) {
+        Touch.tap()
+        dropTrailing()
+        super.startRadio(artist)
+        announce("\(artist) radio")
+    }
+
+    override func startRadio(_ t: Track) {
+        Touch.tap()
+        dropTrailing()
+        super.startRadio(t)
+        announce("\(t.title) radio")
     }
 
     /// One song, ready to queue.

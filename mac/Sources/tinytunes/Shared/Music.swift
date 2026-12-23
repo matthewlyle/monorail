@@ -357,6 +357,8 @@ let settings: UserDefaults = {
     func canPlay(_ t: Track) -> Bool { true }
     /// The only albums something similar may come from, or nil for all of them.
     var within: [String]? { nil }
+    /// The only songs a radio may pick, or nil for all of them.
+    var withinSongs: [String]? { nil }
     func recoloured() {}
     /// The list of songs is different. `arriving` are new in it, and `turning` means they take the place of others.
     func queueChanged(arriving: Set<Int> = [], turning: Bool = false) {}
@@ -660,6 +662,12 @@ let settings: UserDefaults = {
     /// What follows can't be played any more, so something else does.
     func rethink() {
         guard after.contains(where: { !canPlay($0.track) }) || after.isEmpty else { return player.prepare() }
+        if radio != nil {
+            // The songs that still play stay, and others join them.
+            after.removeAll { !canPlay($0.track) }
+            tuning = false
+            return changed()
+        }
         seed = nil
         lookAhead()
         player.prepare()
@@ -706,7 +714,9 @@ let settings: UserDefaults = {
 
     /// Starts with one of the artist's songs.
     func startRadio(_ artist: String) {
-        guard let s: [String] = (try? engine.now("radio_start", ["artist": artist])) ?? nil, let q = air([s]).first else { return }
+        var d: [String: any Sendable] = ["artist": artist]
+        if let withinSongs { d["only"] = withinSongs }
+        guard let s: [String] = (try? engine.now("radio_start", d)) ?? nil, let q = air([s]).first else { return }
         start(Radio(name: artist, artist: artist), with: q)
     }
 
@@ -741,7 +751,7 @@ let settings: UserDefaults = {
         (l ?? []).compactMap { x in
             guard x.count == 2, let a = lists.byID[x[0]] else { return nil }
             let r = Lists.record(a), all = songs(r)
-            guard let i = all.firstIndex(where: { $0.id == x[1] }) else { return nil }
+            guard let i = all.firstIndex(where: { $0.id == x[1] }), canPlay(all[i]) else { return nil }
             queued += 1
             aired.insert(x[1])
             return Queued(id: queued, record: r, track: all[i], index: i, album: a, stray: true)
@@ -750,7 +760,8 @@ let settings: UserDefaults = {
 
     private func request(ask: Bool, fresh: Bool = false) -> [String: any Sendable] {
         let before = Array(((player.song.map { [$0] } ?? []) + queue + (fresh ? [] : after)).suffix(4))
-        var d: [String: any Sendable] = ["artist": radio?.artist ?? "", "not": Array(aired), "last": before.map(\.album.artist), "count": 25, "ask": ask]
+        var d: [String: any Sendable] = ["artist": radio?.artist ?? "", "not": Array(aired), "last": before.map(\.album.artist), "count": 25, "ask": ask && withinSongs == nil]
+        if let withinSongs { d["only"] = withinSongs }
         if let t = radio?.track { d["track"] = t; d["from"] = before.last?.track.id }
         return d
     }

@@ -68,6 +68,7 @@ import UIKit
     // MARK: What's here
 
     func has(_ t: Track) -> Bool { files[t.id] != nil }
+    var here: [String] { Array(files.keys) }
     func file(_ t: Track) -> URL? { folder.flatMap { d in files[t.id].map { d.appending(path: $0.name) } } }
     func isWanted(_ r: Record) -> Bool { wants.contains(Want(r)) }
     var bytes: Int { files.values.reduce(0) { $0 + $1.bytes } }

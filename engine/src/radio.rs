@@ -18,10 +18,11 @@ type Song<'a> = (&'a Album, &'a Track);
 /// Skits and other bits under a minute don't belong. Some songs have no length.
 fn whole(t: &Track) -> bool { t.ms == 0 || t.ms >= 60_000 }
 
-/// An artist's songs, most played first, and in no order among the ones played equally.
-pub(crate) fn by<'a>(l: &'a Library, artist: &str, dice: &mut Dice) -> Vec<Song<'a>> {
+/// An artist's songs, most played first, and in no order among the ones played equally. With `only`, just the ones in it.
+pub(crate) fn by<'a>(l: &'a Library, artist: &str, only: Option<&HashSet<String>>, dice: &mut Dice) -> Vec<Song<'a>> {
     let mut all: Vec<(usize, Song)> = l.albums.iter().filter(|a| a.artist == artist)
-        .flat_map(|a| l.tracks.get(&a.id).into_iter().flatten().map(move |t| (a, t))).map(|s| (dice.below(1 << 20), s)).collect();
+        .flat_map(|a| l.tracks.get(&a.id).into_iter().flatten().map(move |t| (a, t)))
+        .filter(|(_, t)| only.is_none_or(|o| o.contains(&t.id))).map(|s| (dice.below(1 << 20), s)).collect();
     if all.iter().any(|(_, (_, t))| whole(t)) { all.retain(|(_, (_, t))| whole(t)); }
     all.sort_by_key(|(n, (_, t))| (Reverse(t.plays), *n));
     all.into_iter().map(|s| s.1).collect()
@@ -43,25 +44,30 @@ pub(crate) struct Ask<'a> {
     /// Who the songs before these are by, latest last.
     pub last: &'a [String],
     pub count: usize,
+    /// The only songs it may pick, for playing without a connection.
+    pub only: Option<&'a HashSet<String>>,
 }
 
 /// The next songs, as album and song. Never the same song twice, and never two in a row by one artist while there's anyone else.
 pub(crate) fn choose(l: &Library, q: &Ask, dice: &mut Dice) -> Vec<(String, String)> {
     let mut had = q.not.clone();
-    let mut mine = by(l, q.artist, dice);
+    let mut mine = by(l, q.artist, q.only, dice);
     mine.retain(|(_, t)| !had.contains(&t.id));
     let near: HashSet<&str> = q.near.iter().map(String::as_str).collect();
     let known: HashMap<&str, Song> = l.albums.iter().flat_map(|a| l.tracks.get(&a.id).into_iter().flatten().map(move |t| (a, t)))
         .filter(|(_, t)| near.contains(t.id.as_str())).map(|s| (s.1.id.as_str(), s)).collect();
-    let fits = |(a, t): &Song| a.artist != q.artist && whole(t) && !q.not.contains(&t.id);
+    let fits = |(a, t): &Song| a.artist != q.artist && whole(t) && !q.not.contains(&t.id) && q.only.is_none_or(|o| o.contains(&t.id));
     let mut others: Vec<Song> = q.near.iter().filter_map(|id| known.get(id.as_str()).copied()).filter(fits).collect();
     if others.len() < q.count {
         // Too few sound alike, or the server can't say, so songs from the same genres fill it up.
         let genres: HashSet<&String> = l.albums.iter().filter(|a| a.artist == q.artist).flat_map(|a| &a.genres).collect();
         let mut alike: Vec<(Reverse<usize>, usize, Song)> = l.albums.iter().filter_map(|a| {
             let shared = a.genres.iter().filter(|g| genres.contains(g)).count();
-            let t = l.tracks.get(&a.id).filter(|t| shared > 0 && !t.is_empty())?;
-            Some((Reverse(shared), dice.below(1 << 20), (a, &t[dice.below(t.len())])))
+            // Without a connection, anything that's here is better than silence.
+            if shared == 0 && q.only.is_none() { return None }
+            let t: Vec<&Track> = l.tracks.get(&a.id)?.iter().filter(|t| q.only.is_none_or(|o| o.contains(&t.id))).collect();
+            let t = t.get(dice.below(t.len()))?;
+            Some((Reverse(shared), dice.below(1 << 20), (a, *t)))
         }).filter(|x| fits(&x.2)).collect();
         alike.sort_by_key(|x| (x.0, x.1));
         others.extend(alike.into_iter().map(|x| x.2));
@@ -103,7 +109,7 @@ mod tests {
     }
     fn near(of: std::ops::Range<usize>) -> Vec<String> { (0..6).flat_map(|n| of.clone().map(move |a| format!("{a}-0-{n}"))).collect() }
     fn run(l: &Library, song: bool, near: &[String], not: &HashSet<String>, last: &[String], count: usize, dice: u64) -> Vec<String> {
-        choose(l, &Ask { artist: "0", song, near, not, last, count }, &mut Dice::new(dice)).into_iter().map(|x| x.1).collect()
+        choose(l, &Ask { artist: "0", song, near, not, last, count, only: None }, &mut Dice::new(dice)).into_iter().map(|x| x.1).collect()
     }
     fn who(s: &str) -> &str { s.split('-').next().unwrap() }
 
@@ -142,18 +148,27 @@ mod tests {
     }
 
     #[test]
+    fn without_a_connection_it_keeps_to_whats_here() {
+        let l = library();
+        let here: HashSet<String> = ["0-0-1", "3-1-4", "4-0-2", "8-1-5"].map(String::from).into();
+        let r = choose(&l, &Ask { artist: "0", song: false, near: &near(0..8), not: &HashSet::new(), last: &["0".into()], count: 25, only: Some(&here) }, &mut Dice::new(5));
+        assert_eq!(r.into_iter().map(|x| x.1).collect::<HashSet<_>>(), here);
+        assert!(by(&l, "0", Some(&here), &mut Dice::new(3)).iter().all(|(_, t)| t.id == "0-0-1"));
+    }
+
+    #[test]
     fn leaves_out_skits() {
         let mut l = library();
         for t in l.tracks.values_mut().flatten() { t.ms = if t.number == 0 { 20_000 } else { 200_000 }; }
         assert!(run(&l, false, &near(0..8), &HashSet::new(), &["0".into()], 40, 5).iter().all(|s| !s.ends_with("-0")));
         for t in l.tracks.values_mut().flatten() { t.ms = 20_000; }
-        assert!(early(&by(&l, "0", &mut Dice::new(3)), &mut Dice::new(3)).is_some());
+        assert!(early(&by(&l, "0", None, &mut Dice::new(3)), &mut Dice::new(3)).is_some());
     }
 
     #[test]
     fn favours_what_you_play() {
         let mut l = library();
         for t in l.tracks.get_mut("0-1").unwrap() { t.plays = 3; }
-        assert!(by(&l, "0", &mut Dice::new(3))[..6].iter().all(|(a, _)| a.id == "0-1"));
+        assert!(by(&l, "0", None, &mut Dice::new(3))[..6].iter().all(|(a, _)| a.id == "0-1"));
     }
 }

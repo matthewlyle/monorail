@@ -167,9 +167,10 @@ enum Request {
     /// With `only`, it's one of those.
     Similar { album: String, not: HashSet<String>, ask: bool, #[serde(default)] only: Option<HashSet<String>> },
     /// The song an artist's radio starts with.
-    RadioStart { artist: String },
+    RadioStart { artist: String, #[serde(default)] only: Option<HashSet<String>> },
     /// What a radio plays next. `track` is the song it's from, or nothing for an artist's. `last` is who the latest songs are by, and `from` is the very latest.
-    Radio { artist: String, track: Option<String>, from: Option<String>, not: HashSet<String>, last: Vec<String>, count: usize, ask: bool },
+    /// With `only`, every song is one of those.
+    Radio { artist: String, track: Option<String>, from: Option<String>, not: HashSet<String>, last: Vec<String>, count: usize, ask: bool, #[serde(default)] only: Option<HashSet<String>> },
     /// An artist's page. Without `ask` it answers from what's saved, without the server.
     Artist { name: String, ask: bool },
     /// Finds out about every artist, slowly, so their pages open complete.
@@ -551,13 +552,13 @@ impl Engine {
                 let near = if ask && known { self.server().and_then(|s| self.client.nearest(&s, &album)).unwrap_or_default() } else { vec![] };
                 Ok(json!(similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), &album, &not, &near, only.as_ref())))
             }
-            Request::RadioStart { artist } => {
+            Request::RadioStart { artist, only } => {
                 let mut dice = radio::Dice::new(nanos());
                 let l = self.library.read().unwrap();
-                let first = radio::early(&radio::by(&l, &artist, &mut dice), &mut dice);
+                let first = radio::early(&radio::by(&l, &artist, only.as_ref(), &mut dice), &mut dice);
                 Ok(json!(first.map(|(a, t)| (&a.id, &t.id))))
             }
-            Request::Radio { artist, track, from, not, last, count, ask } => {
+            Request::Radio { artist, track, from, not, last, count, ask, only } => {
                 let mut dice = radio::Dice::new(nanos());
                 // A song's radio starts from it, then also follows where it has got to. An artist's asks about a few of their songs.
                 let seeds: Vec<String> = if !ask { vec![] } else {
@@ -568,7 +569,7 @@ impl Engine {
                             [Some(t.clone()), from].into_iter().flatten().filter(known).collect::<HashSet<_>>().into_iter().collect()
                         }
                         None => {
-                            let all = radio::by(&l, &artist, &mut dice);
+                            let all = radio::by(&l, &artist, None, &mut dice);
                             (0..3).filter_map(|_| radio::early(&all, &mut dice)).map(|(_, t)| t.id.clone()).collect::<HashSet<_>>().into_iter().collect()
                         }
                     }
@@ -576,7 +577,7 @@ impl Engine {
                 let near = self.server().map(|s| self.together(&seeds, |id| self.client.nearest(&s, id).unwrap_or_default())).unwrap_or_default();
                 let near: Vec<String> = (0..near.iter().map(Vec::len).max().unwrap_or(0)).flat_map(|i| near.iter().filter_map(move |n| n.get(i).cloned())).collect();
                 let l = self.library.read().unwrap();
-                Ok(json!(radio::choose(&l, &radio::Ask { artist: &artist, song: track.is_some(), near: &near, not: &not, last: &last, count }, &mut dice)))
+                Ok(json!(radio::choose(&l, &radio::Ask { artist: &artist, song: track.is_some(), near: &near, not: &not, last: &last, count, only: only.as_ref() }, &mut dice)))
             }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
             Request::Artist { name, ask } => self.artist(&name, ask),

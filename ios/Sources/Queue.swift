@@ -1,6 +1,6 @@
 import UIKit
 
-/// One black shape in Room. Closed, it's the round button in the corner. Open, it's a list of songs: the last few played, the one playing, what's next, then something similar. With none of those, it's a card at the bottom.
+/// One black shape in Room. Closed, it's the round button in the corner. Open, it's a list of songs: the last few played, the one playing, what's next, then something similar or a radio. With none of those, it's a card at the bottom.
 final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private enum Part { case played, now, next, after }
     /// A song's place in the list.
@@ -43,6 +43,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private let nothing = label(.round(20, .bold)), hint = label(.round(16), grey, lines: 0), cross = UIButton(type: .system)
     private let fade = Fade([.clear, .black, .black, .clear], [0, 0.03, 0.94, 1])
     private let tail = UIView(), then = label(.round(17), grey), again = UIButton(type: .system), same = UISwitch()
+    private let waves = UIImageView(image: UIImage(systemName: Model.waves, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
     private weak var away: UITapGestureRecognizer?
     private let pan = UIPanGestureRecognizer(), press = UILongPressGestureRecognizer()
     private var lines: [Line] = [], runs: [Run] = [], heading: CGFloat?, tall: CGFloat = 0, rest: CGFloat = 0, hold: CGFloat = 0
@@ -59,6 +60,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         shape.layer.cornerCurve = .continuous
         probe.isHidden = true
         probe.cornerConfiguration = .corners(radius: .containerConcentric(minimum: 30))
+        until.adjustsFontSizeToFitWidth = true
+        until.minimumScaleFactor = 0.6
         head.text = "Up next"
         head.accessibilityTraits = .header
         nothing.text = "Nothing queued"
@@ -74,16 +77,15 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         port.mask = fade
         port.addSubview(scroll)
         then.numberOfLines = Type.isLarge ? 2 : 1
-        then.text = "Then something similar"
+        waves.tintColor = grey
+        waves.contentMode = .center
         again.setImage(UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)), for: .normal)
         again.tintColor = grey
-        again.accessibilityLabel = "Find something else similar"
         again.addAction(UIAction { [weak self] _ in self?.another() }, for: .touchUpInside)
         same.onTintColor = .white
         same.thumbTintColor = .black
-        same.accessibilityLabel = "Then something similar"
         same.addAction(UIAction { _ in Touch.step(); model.toggleSimilar() }, for: .valueChanged)
-        for v in [then, again, same] { tail.addSubview(v) }
+        for v in [waves, then, again, same] { tail.addSubview(v) }
         scroll.addSubview(tail)
         for v in [port, head, until, nothing, hint, cross] { inside.addSubview(v) }
         for v in [nothing, hint] { v.alpha = 0 }
@@ -212,6 +214,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         guard let now = lines.first(where: { $0.part == .now }), now.y < offset + 4 else { return 1 }
         return min(1, max(0, (bottom - offset - Self.two + 10) / 14))
     }
+    /// A radio's songs are what you asked for, so they aren't dimmed.
+    private func dims(_ p: Part) -> Bool { p == .played || p == .after && model.radio == nil }
     /// How far the songs under your finger are from their place.
     private var pulledBy: CGFloat {
         guard let l = lift, let f = lines.first(where: { l.ids.contains($0.song.id) }) else { return 0 }
@@ -231,18 +235,18 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             let near = l.part == .now || held || (l.y + l.height > from && l.y < to)
             guard near || rows[id] != nil else { continue }
             let f = CGRect(x: Self.edge, y: y, width: wide, height: l.height)
-            if let r = rows[id] { r.lay(f, l.head, l.part == .now, held ? (id == lift?.songs.first?.id, id == lift?.songs.last?.id) : nil, dim: l.part == .played || l.part == .after, timed: l.part == .next || l.part == .after) } else {
+            if let r = rows[id] { r.lay(f, l.head, l.part == .now, held ? (id == lift?.songs.first?.id, id == lift?.songs.last?.id) : nil, dim: dims(l.part), timed: l.part == .next || l.part == .after) } else {
                 let r = Row(l.song)
                 UIView.performWithoutAnimation {
                     r.addAction(UIAction { [weak self] _ in self?.tapped(id) }, for: .touchUpInside)
-                    r.lay(f, l.head, l.part == .now, held ? (id == lift?.songs.first?.id, id == lift?.songs.last?.id) : nil, dim: l.part == .played || l.part == .after, timed: l.part == .next || l.part == .after)
+                    r.lay(f, l.head, l.part == .now, held ? (id == lift?.songs.first?.id, id == lift?.songs.last?.id) : nil, dim: dims(l.part), timed: l.part == .next || l.part == .after)
                     r.alpha = 0
                     scroll.addSubview(r)
                 }
                 rows[id] = r
             }
             rows[id]!.alpha = l.part == .now || held ? 1 : under(y + l.height)
-            rows[id]!.say(l.part == .now ? "Now playing" : l.part == .played ? "Played" : l.part == .after ? "Similar" : "Up next", l.part == .now ? "" : times[id] ?? "")
+            rows[id]!.say(l.part == .now ? "Now playing" : l.part == .played ? "Played" : l.part == .after ? model.radio == nil ? "Similar" : "From the radio" : "Up next", l.part == .now ? "" : times[id] ?? "")
             rows[id]!.title.alpha = l.part == .now || model.canPlay(l.song.track) ? 1 : 0.45
             rows[id]!.bars.moving = l.part == .now && model.player.playing
         }
@@ -252,7 +256,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             let near = r.part == .now || held || (r.end > from && r.y < to)
             guard near || discs[r.id] != nil else { continue }
             let y = r.part == .now ? pinned(r.y) + 6 : held ? r.y + 5 + by : max(r.y + 5, min(offset + (r.part == .played ? 8 : Self.two + 14), r.end - Self.side - 5))
-            let f = CGRect(x: Self.edge + Self.gap, y: y, width: Self.side, height: Self.side), strength: CGFloat = r.part == .played || r.part == .after ? 0.45 : 1
+            let f = CGRect(x: Self.edge + Self.gap, y: y, width: Self.side, height: Self.side), strength: CGFloat = dims(r.part) ? 0.45 : 1
             if discs[r.id] == nil {
                 let d = Disc(r.id)
                 UIView.performWithoutAnimation {
@@ -273,12 +277,18 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         guard only == nil else { return }
         tail.isHidden = heading == nil
         if let h = heading { tail.frame = CGRect(x: Self.edge, y: h, width: wide, height: Self.tail) }
-        then.frame = CGRect(x: Self.gap, y: 0, width: wide - 130, height: Self.tail)
+        let radio = model.radio, x: CGFloat = radio == nil ? Self.gap : Self.gap + 33
+        then.text = radio.map { "\($0.name) radio" } ?? "Then something similar"
+        same.accessibilityLabel = then.text
+        again.accessibilityLabel = radio == nil ? "Find something else similar" : "Pick other songs"
+        waves.isHidden = radio == nil
+        waves.frame = CGRect(x: Self.gap, y: 0, width: 24, height: Self.tail)
+        then.frame = CGRect(x: x, y: 0, width: wide - 122 - x, height: Self.tail)
         same.sizeToFit()
         same.center = CGPoint(x: wide - Self.gap - same.bounds.width / 2, y: Self.tail / 2)
         again.frame = CGRect(x: same.frame.minX - 50, y: Self.tail / 2 - 22, width: 44, height: 44)
-        again.alpha = model.similar ? 1 : 0
-        if same.isOn != model.similar { same.setOn(model.similar, animated: open && !moving) }
+        again.alpha = model.goesOn ? 1 : 0
+        if same.isOn != model.goesOn { same.setOn(model.goesOn, animated: open && !moving) }
     }
 
     /// Lets go of rows and covers that are out of sight or no longer in the list.
@@ -308,7 +318,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             if l.part == .next { end = at }
         }
         let n = model.queue.count
-        until.text = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : "This is the last song"
+        until.text = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : model.radio != nil && model.goesOn ? "Keeps going until you play something else" : "This is the last song"
         for (id, r) in rows { if let t = times[id] { r.time.text = t } }
     }
 
@@ -746,10 +756,10 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let mine = turn
-        let cover = runs.first { $0.part == .after }.flatMap { discs[$0.id] }, was = old.first { $0.cover }
+        let covers = runs.filter { $0.part == .after && $0.end > view.lowerBound && $0.y < view.upperBound }.compactMap { r in discs[r.id].map { (y: r.y, disc: $0) } }, were = old.filter { $0.cover && (model.radio == nil || view.contains($0.y)) }
         for o in old {
             if o.cover {
-                if cover == nil { run(o.layer, "opacity", [o.alpha, 0], 0.2, 0.12) } else { o.layer.isHidden = true }
+                if covers.isEmpty { run(o.layer, "opacity", [o.alpha, 0], 0.2, model.radio == nil ? 0.12 : wait(o.y)) } else { o.layer.isHidden = true }
                 continue
             }
             run(o.layer, "transform.translation.y", [0, -5], 0.4, wait(o.y), curve: glide)
@@ -763,14 +773,16 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             run(c.row.layer, "transform.translation.y", [5, 0], 0.5, after - 0.12, curve: glide)
             run(c.row.layer, "opacity", [0, 1, 1], at: [0, 0.22, 1], 0.95, after)
             // New songs arrive bright, then dim to where they stay, so a glow runs down with the wave.
-            run(c.row.words.layer, "opacity", [1, 1, 0.5], at: [0, 0.4, 1], 0.95, after)
+            run(c.row.words.layer, "opacity", [1, 1, dims(.after) ? 0.5 : 1], at: [0, 0.4, 1], 0.95, after)
         }
-        if let cover {
+        let rest: Float = dims(.after) ? 0.45 : 1
+        for (i, c) in covers.enumerated() {
+            let cover = c.disc, was = were[safe: i], after = max(0, wait(c.y) - 0.06)
             let from = (was?.layer.delegate as? Disc)?.cover.album.flatMap { model.art.ready($0, ArtStore.small) }, to = cover.cover.album.flatMap { model.art.ready($0, ArtStore.small) }
             let steps = Blurred.steps(from) + Blurred.steps(to).reversed()
-            if steps.count > 1 { run(cover.cover.layer, "contents", steps, 0.62, 0, curve: CAMediaTimingFunction(name: .easeOut)) }
+            if steps.count > 1 { run(cover.cover.layer, "contents", steps, 0.62, after, curve: CAMediaTimingFunction(name: .easeOut)) }
             cover.layer.removeAnimation(forKey: "opacity")
-            run(cover.layer, "opacity", [from == nil ? 0 : 0.45, 1, 1, 0.45], at: [0, 0.22, 0.4, 1], 0.95, 0)
+            run(cover.layer, "opacity", [from == nil ? 0 : rest, 1, 1, rest], at: [0, 0.22, 0.4, 1], 0.95, after)
         }
         for l in leaving where l.delegate is UIView { l.opacity = 0 }
         CATransaction.commit()
