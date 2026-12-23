@@ -208,7 +208,9 @@ Each step ends with something to try.
 - Test build: `./gradlew assembleDebug`. The one to share: `./gradlew assembleRelease`. Speed checks: `assembleBench`, which is as fast as the shared one and can use a pretend server.
 - A test build reads `debug.tinytunes.server`, `.slow`, `.net` (`wifi`, `mobile` or `none`) and `.fresh` (`1` starts signed out and `half` signed in with no library chosen, and both remember signing in), set with `adb shell setprop` before it starts.
 - **Until Chrome has been opened once,** its own setup page opens instead of Plex's, as a separate app. Android then won't let tinytunes come back to the front, so you switch back yourself. A new simulator is like this.
-- The shared build is signed with this Mac's test key. **It needs its own key before it goes to friends:** changing it later means they'd have to delete the app first.
+- **The shared build is signed with its own key,** in `~/.android/tinytunes` on Matt's Mac, with its password in `signing.properties` beside it. Without that folder the shared build comes out unsigned. **Keep a copy somewhere safe:** without it, nobody can update without deleting the app first. A copy signed with the old test key has to be deleted once.
+- Its version number is the number of commits, so a later build always installs over an earlier one.
+- It holds no keys, accounts or server addresses, and none of this Mac's folder names. TheAudioDB's key is the free one everyone shares.
 - It uses the Compose release from September 2026. The newer one needs an Android part whose licence Matt hasn't accepted yet.
 
 ## Open risks
