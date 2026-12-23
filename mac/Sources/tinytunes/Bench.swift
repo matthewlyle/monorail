@@ -315,6 +315,7 @@ final class Bench: NSObject {
                 await click(q.refreshAt.x, q.refreshAt.y); await wait(400); let two = m.after.first?.album
                 check("refresh finds another", two != nil && two != one && m.queueOpen && q.stray == 0); await still("another")
                 q.scrollTo(q.similarTop); await wait(100); await click(q.similarAt.x, q.similarAt.y); await wait(500); check("the switch turns it off", !m.similar && m.after.isEmpty && q.stray == 0); await still("off")
+                check("what's playing is still in view", m.player.song.flatMap { q.middle($0.id) }.map { $0.y > 108 && $0.y < q.similarAt.y } ?? false); for (n, h) in [("off-small", 560), ("off-large", 950)] { w.setContentSize(NSSize(width: h == 560 ? 720 : 1500, height: h)); await wait(600); await still(n) }; w.setContentSize(NSSize(width: 1100, height: 740)); await wait(600)
                 await click(q.similarAt.x, q.similarAt.y); await found(); await wait(400); check("and on again", m.similar && !m.after.isEmpty && q.stray == 0)
                 let ids = Set(m.after.map(\.id)), was = m.after.first?.album; m.remove(Set([m.after[0].id])); await wait(400); check("removing one of its songs leaves the rest", m.after.count == ids.count - 1); m.remove(ids); await wait(900); check("removing them all finds another", !m.after.isEmpty && m.after.first?.album != was)
                 await key(53); await wait(500); check("closed, nothing is left over \(q.why)", q.count == 0 && q.stray == 0)

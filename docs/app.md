@@ -140,7 +140,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Plex has already analysed how each album sounds, and the server says which ones are closest. The closest one plays, unless it's by the same artist, has three songs or fewer, is already queued, or was played in the last week.
 - If the server can't say, the album that shares the most genres plays, closest in year first.
 - It's found as soon as the end of the queue changes, so there's no wait. Its songs show dimmed at the end of the queue under "Similar", with a refresh button that finds another.
-- A switch on that same line turns it on or off, and it's remembered. The line stays when it's off, and the music stops after the last song. **Decided.**
+- A switch on that same line turns it on or off, and it's remembered. The line stays when it's off, and the music stops after the last song. Your own songs come back into view, and the queue never shrinks below about 60% of the window. **Decided.**
 - Refresh blurs the cover and every song into the new album's, in one slow wave down the list. They arrive bright, then dim. The switch makes them melt away and back. The refresh button doesn't move, so it can be pressed again and again.
 - Return or a click plays it now. Delete picks another.
 
