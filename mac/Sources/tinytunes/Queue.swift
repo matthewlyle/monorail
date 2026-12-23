@@ -75,7 +75,7 @@ final class QueueView: NSView {
         list.masksToBounds = true
         head.string = "Up next"
         empty.isWrapped = true
-        then.string = "Then something similar"
+        then.string = "Similar"
         similar.cornerRadius = 11
         knob.bounds = CGRect(x: 0, y: 0, width: 18, height: 18)
         knob.cornerRadius = 9
@@ -111,7 +111,7 @@ final class QueueView: NSView {
     private var place: RoomPlace { RoomPlace(bounds.size) }
     private var panel: CGRect {
         // As tall as its songs, up to a height that stays clear of the bar.
-        let list = lines.isEmpty ? 44 : tall - rest, most = max(420, bounds.height * 0.75).rounded(), w = min(400, bounds.width - 24)
+        let list = lines.isEmpty ? 44 : tall - rest, most = min(bounds.height - 98, max(420, bounds.height * 0.86)).rounded(), w = min(400, bounds.width - 24)
         return CGRect(x: bounds.width - 12 - w, y: 12, width: w, height: min(most, 96 + Self.inset + list + Self.foot))
     }
     private var next: Queued? { model.queue.first ?? model.after.first }
@@ -122,7 +122,7 @@ final class QueueView: NSView {
     /// The switch, in the list, on the line that introduces the similar songs.
     private var similarPlace: CGRect { CGRect(x: Self.edge + wide - 12 - 38, y: (heading ?? 0) + 11, width: 38, height: 22) }
     /// What the line above the songs that follow says.
-    private var title: String { model.radio.map { "\($0.name) radio" } ?? "Then something similar" }
+    private var title: String { model.radio.map { "\($0.name) radio" } ?? "Similar" }
     private var crossPlace: CGRect { CGRect(x: panel.width - 50, y: 10, width: 40, height: 40) }
     private var texts: [CALayer] { [list, head, until, empty, cross] }
     private var limit: CGFloat { max(rest, hold, tall + Self.foot + Self.inset - port.height) }

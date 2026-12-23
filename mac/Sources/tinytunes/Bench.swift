@@ -774,6 +774,21 @@ final class Bench: NSObject {
                 let fl = (v.pages.tabs[.albums] as! GridPage).filter!; m.go(to: .albums); await ms(800); fl.toggle(genre: "Rock"); await ms(700); m.go(to: .playlists); await ms(800); m.go(to: .albums); await ms(560); await still("filtered-7"); await settled("with a filter on"); await still("filtered-0"); return NSApp.terminate(nil)
             }
             if only == "titlecheck" { return await part17() }
+            @_optimize(none) @MainActor func part33() async {
+                let f = v.pages.flight; m.go(to: .collections); await ms(900)
+                let s = v.pages.current.shelves[0], long = s.entries.indices.max { TitleFlight.width(s.entries[$0].title) < TitleFlight.width(s.entries[$1].title) }!
+                @MainActor func settled(_ n: String) async { await ms(900); check(n, !f.flying && !m.titleFlying && f.layer.sublayers == nil && s.stray == 0) }
+                await still("0"); m.go(s, 3); check("opening a collection sends the letters off", f.flying && v.pages.current.title?.text == s.entries[3].title); for i in 1...7 { await ms(i == 1 ? 30 : 50); await still("open-\(i)") }; await settled("and they hand over"); await still("open-8")
+                m.back(); check("going back sends them home", f.flying && !v.pages.isDeep); for i in 1...7 { await ms(i == 1 ? 30 : 50); await still("back-\(i)") }; await settled("and they hand over again"); await still("back-8")
+                m.go(s, 3); await ms(90); m.back(); await ms(60); m.go(s, 2); await ms(120); m.back(); await settled("quick opening and closing")
+                m.go(s, 3); await ms(900); v.pages.current.scroll(to: 400); await ms(100); m.back(); await settled("back from far down")
+                w.setContentSize(NSSize(width: 720, height: 560)); await wait(700); m.go(s, long); await ms(90); await still("long-1"); await settled("the longest name (\(s.entries[long].title))"); await still("long-2"); m.back(); await ms(90); await still("long-back"); await settled("and back"); w.setContentSize(NSSize(width: 1100, height: 740)); await wait(600)
+                m.go(to: .home); await wait(900); v.pages.push(.albums, m.lists.albums(m.sort, hidesSingles: false), back: { m.back() }); check("a list opened from Home does too", f.flying); await ms(120); await still("home-list"); await ms(900); check("and settles", !f.flying); m.back(); await ms(900); check("and closes", !f.flying && !v.pages.isDeep)
+                m.go(to: .collections); await wait(900); answers = []
+                for n in ["first", "again"] { for i in 0..<5 { TitleFlight.ready(s.entries[i].title) }; await wait(300); await b.part("\(n): open") { for i in 0..<5 { timed { m.go(s, i) }; await wait(700); m.back(); await wait(700) } }; said("open") }
+                return NSApp.terminate(nil)
+            }
+            if only == "deeptitle" { return await part33() }
             @_optimize(none) @MainActor func part18() async {
                 m.go(to: .home); await ms(900); await still("stack-0")
                 var differ = 0
@@ -889,7 +904,7 @@ final class Bench: NSObject {
                 for y in [120, 200, 260, 310, 360, 420] as [CGFloat] { p.scroll(to: y); await wait(120); await still("scroll-\(Int(y))") }
                 var both: Float = 0; for y in stride(from: 0, through: 700, by: 10) { p.scroll(to: CGFloat(y)); await wait(4); both = max(both, min(p.look.photo, Float(p.look.top))) }; check("the photo is gone before the top turns solid (\(both))", both < 0.06)
                 p.scroll(to: 240); await wait(150); check("tiles are where they belong partway down", p.shelf.stray == 0)
-                p.scroll(to: 900); await wait(120); let small = p.look.mark; check("scrolled, the logo is small, level with the back button and still in the middle", small.height < 40 && abs(small.midY - 66) < 1 && abs(small.midX - v.bounds.midX) < 1); await still("scroll-900"); p.scroll(to: 90_000); await wait(400); await still("foot"); check("every row is in place at the end", p.shelf.stray == 0 && p.shelf.rect(p.shelf.columns).minY == p.shelf.rect(0).height + Shelf.line)
+                p.scroll(to: 900); await wait(120); let small = p.look.mark; check("scrolled, the logo is small, level with the back button and still in the middle", small.height > 20 && small.height < 48 && abs(small.midY - 66) < 1 && abs(small.midX - v.bounds.midX) < 1); await still("scroll-900"); p.scroll(to: 90_000); await wait(400); await still("foot"); check("every row is in place at the end", p.shelf.stray == 0 && p.shelf.rect(p.shelf.columns).minY == p.shelf.rect(0).height + Shelf.line)
                 p.scroll(to: 0); await wait(200); check("back at the top, it's as it was", p.look.mark == was)
                 m.openArtist(a.similar[0].name); await wait(900); check("a similar artist opens over it", page().name == a.similar[0].name); await key(53); check("Escape goes back to the first", page() === p && p.look.settled); await still("again")
                 if let t = a.top.first { m.play(t); await wait(700); check("a most played song plays", m.player.song?.track.id == t.id); check("without leaving the page", !m.isOpen && page() === p) }

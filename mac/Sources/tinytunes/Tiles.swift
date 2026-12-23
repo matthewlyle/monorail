@@ -456,6 +456,7 @@ final class Shelf: NSView {
     override func mouseDown(with e: NSEvent) {
         pressed = hit(e)
         if !model.calm { dip(pressed.flatMap { tiles[$0] }) }
+        if let i = pressed, entries[i].look == .stack { TitleFlight.ready(entries[i].title) }
         // The picture sets off now, so it's usually here when you let go.
         if let i = pressed, entries[i].look == .face, case .artist(let a) = entries[i].go { model.fetch(a) }
     }
