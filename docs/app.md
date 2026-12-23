@@ -312,7 +312,7 @@ A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 Decem
 - A server that's off is dimmed, with the libraries it had last time. Someone else's server that has never answered isn't listed.
 - Your choice is never changed for you. If that library can't be reached, the app says so and keeps showing its saved albums.
 - Servers number their albums separately, so each library has its own folder for covers, colours and history. The first one is in the app's own folder, the others in `libraries`.
-- **Sign out** asks once, stops the music, and removes everything the app saved on the Mac, the sign-in included. Nothing changes on the server.
+- **Sign out** asks once, stops the music, and removes everything the app saved on the Mac, the sign-in included. Plex is told too, so the old sign-in stops working. Without a connection it's only removed here. Nothing changes on the server.
 
 ## Moving between pages
 

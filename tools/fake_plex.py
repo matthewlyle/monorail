@@ -60,6 +60,7 @@ class H(BaseHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError):pass
     def do_POST(s):s.rfile.read(int(s.headers.get('Content-Length',0)));s.do_GET()
     def do_PUT(s):s.do_GET()
+    def do_DELETE(s):s.do_GET()
     def go(s):
         u=urlparse(s.path);q=parse_qs(u.query)
         if u.path.startswith(('/photo','/library/metadata','/audiodb')):time.sleep(float(os.environ.get('LAG','0')))
@@ -81,7 +82,11 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith('/plextv/api/v2/pins'):
             if u.path.endswith('/pins'):HOW['asked']=0;return s.out(json.dumps({'id':7,'code':'test'}).encode(),'application/json',201)
             HOW['asked']=HOW.get('asked',0)+1;return s.out(json.dumps({'id':7,'code':'test','authToken':'test' if HOW.get('allow',HOW['asked']>2) else None}).encode(),'application/json')
+        # Somewhere else a song's address can send the app, with moved=1. It should never hear the key.
+        if u.path=='/else':HOW['told']=HOW.get('told',0)+(s.headers.get('X-Plex-Token') is not None);return s.out(open(SONG,'rb').read(),'audio/flac')
+        if u.path=='/outs':return s.out(json.dumps({'outs':HOW.get('outs',0),'told':HOW.get('told',0)}).encode(),'application/json')
         if u.path not in ('/identity','/rates','/plays','/shows','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        if u.path=='/plextv/api/v2/users/signout' and s.command=='DELETE':HOW['outs']=HOW.get('outs',0)+1;return s.out(b'','text/plain',204)
         # A stand-in for plex.tv, with this server and the second one.
         if u.path=='/plextv/api/v2/user':return s.out(json.dumps({'email':'sam@example.com'}).encode(),'application/json')
         # For the first time someone signs in: alone is one library, empty is none, mine is a server of their own that's off, and theirs is someone else's.
@@ -95,7 +100,7 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/shows':return j({'shows':SHOWS,'on':list(ON.values())})
         if u.path=='/do':
-            for k in('allow','empty','alone','mine','theirs','plexoff','late','broken','busy','nodb','dark','slow','noparts','nosmall','end'):
+            for k in('allow','empty','alone','mine','theirs','plexoff','late','broken','busy','nodb','dark','slow','noparts','nosmall','end','moved'):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
@@ -171,6 +176,7 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith('/library/parts/'):
             b=open(SONG,'rb').read();m=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range',''))
             PARTS.append(['part',u.path.split('/')[3],s.headers.get('Range')])
+            if HOW.get('moved'):return s.out(b'','text/plain',302,{'Location':f"http://localhost:{s.headers['Host'].split(':')[1]}/else"})
             if HOW.get('noparts'):return s.out(b'','text/plain',404)
             # Slow enough to watch a download.
             if HOW.get('slow') and not m:

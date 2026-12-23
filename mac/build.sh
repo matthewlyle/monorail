@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 export MACOSX_DEPLOYMENT_TARGET=26.0
 # rustup's cargo reads engine/rust-toolchain.toml. mise's stops when no Rust version is set.
 export PATH="$HOME/.cargo/bin:$PATH"
+# Leaves this Mac's folders out of the app.
+export RUSTFLAGS="--remap-path-prefix=$HOME=~"
 (cd ../engine && cargo build --release --quiet)
 # SwiftPM doesn't notice when only the engine changed.
 bin=$(swift build -c release --show-bin-path)

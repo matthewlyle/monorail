@@ -744,6 +744,8 @@ final class Bench: NSObject {
                     await home("chosen"); await wait(500); await still("5-home"); check("it's the one chosen", m.shelfmark == main)
                     await key(125); check("the keyboard works on Home", m.view!.pages.current.shelves.contains { $0.selected != nil })
                     m.signOut(); check("signing out brings the welcome back", await until(1) { m.welcomeView?.part == .hello }); await wait(700); await still("6-again")
+                    let outs = try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/outs")!).0
+                    check("and tells Plex to end the sign-in, once", outs.map { String(decoding: $0, as: UTF8.self).contains("\"outs\": 1,") } ?? false)
                 } else if only == "welcome2" {
                     await signIn("allow=1&empty=1"); check("no music", await until(6) { m.welcome == Music.Welcome.none }); await wait(900); await still("none")
                     await ask("empty=0&alone=1"); let t = film("alone", 5); await key(36); await t.value; await home("one library"); check("one library opens by itself", m.shelfmark == main); await still("alone")

@@ -41,10 +41,12 @@ import kotlin.math.max
 @OptIn(UnstableApi::class)
 class Player(private val m: Music) {
     private val http = DefaultHttpDataSource.Factory().setUserAgent("tinytunes").setConnectTimeoutMs(8000).setReadTimeoutMs(12000)
-    @Volatile private var token = ""
-    /** The server's key goes in a header, never in the address. */
+    /** The key for each server address. It goes in a header, never in the address, and only to that server. */
+    private val keys = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun place(u: Uri) = "${u.scheme}://${u.authority}"
     private val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(m.app, http)) { d: DataSpec ->
-        if (d.uri.scheme == "file") d else d.withAdditionalHeaders(mapOf("X-Plex-Token" to token, "X-Plex-Product" to "tinytunes"))
+        val k = keys[place(d.uri)]
+        if (k == null) d else d.withAdditionalHeaders(mapOf("X-Plex-Token" to k, "X-Plex-Product" to "tinytunes"))
     }
     val exo: ExoPlayer = ExoPlayer.Builder(m.app).setMediaSourceFactory(DefaultMediaSourceFactory(source))
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 250, 1500).setTargetBufferBytes(48 shl 20).build())
@@ -102,7 +104,7 @@ class Player(private val m: Music) {
         val s = runCatching {
             if (small) m.engine.now<Stream>("small_stream") { put("track", t.id); put("at", at) } else m.engine.now("stream") { put("part", t.part) }
         }.getOrElse { Stream("https://127.0.0.1/none", "") }
-        token = s.token
+        if (s.token.isNotEmpty()) keys[place(Uri.parse(s.url))] = s.token
         if (small) base[q.id.toString()] = kotlin.math.floor(at)
         return b.setUri(s.url).build()
     }
@@ -190,6 +192,7 @@ class Player(private val m: Music) {
         exo.stop()
         exo.clearMediaItems()
         base.clear()
+        keys.clear()
         report()
     }
 

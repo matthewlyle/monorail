@@ -172,6 +172,12 @@ fn play_query(p: &Play) -> String {
     format!("key=%2Flibrary%2Fmetadata%2F{0}&ratingKey={0}&offline=1&state=stopped&time={1}&duration={1}&updatedAt={2}", p.track, p.ms, p.at)
 }
 
+/// Ids end up in file names and addresses, and Plex only makes them out of digits. Anything else is left out.
+fn item(v: Value) -> Option<Item> {
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    serde_json::from_value(v).ok().filter(|i: &Item| !i.rating_key.is_empty() && digits(&i.rating_key) && digits(&i.parent_rating_key))
+}
+
 fn tiers(l: &[Connection]) -> Vec<(u8, String)> {
     l.iter().map(|c| (if c.relay { 2 } else { !c.local as u8 }, c.uri.clone())).collect()
 }
@@ -258,6 +264,14 @@ impl Client {
     pub fn pin_token(&self, id: u64, code: &str) -> Result<Option<String>> {
         let r: PinReply = self.get(&format!("{}/api/v2/pins/{id}?code={code}", plex_tv()), None)?;
         Ok(r.token.filter(|t| !t.is_empty()))
+    }
+
+    /// Ends this app's sign-in on plex.tv, so its key stops working.
+    pub fn sign_out(&self, account: &str) -> Result<()> {
+        self.agent.delete(format!("{}/api/v2/users/signout", plex_tv()))
+            .config().timeout_global(Some(Duration::from_secs(15))).build()
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Token", account).call().map(drop).map_err(fail)
     }
 
     /// The account's name on plex.tv, to show who is signed in.
@@ -392,7 +406,7 @@ impl Client {
         all.retain(|v| v["ratingKey"].as_str().is_none_or(|k| seen.insert(k.to_string())));
         // Something moved between two pages. All at once can't miss any.
         if all.len() < total { return self.items(s, &path) }
-        Ok(all.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+        Ok(all.into_iter().filter_map(item).collect())
     }
 
     /// The first few albums in some order, for a glimpse of a library that isn't open.
@@ -403,7 +417,7 @@ impl Client {
     /// An item Plex sends in a shape we don't expect is left out, so it can't cost the whole library.
     pub fn items(&self, s: &Server, path: &str) -> Result<Vec<Item>> {
         let r: Reply<Value> = self.get(&format!("{}{path}", s.url), Some(&s.token))?;
-        Ok(r.container.metadata.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+        Ok(r.container.metadata.into_iter().filter_map(item).collect())
     }
 
     /// Albums that sound like this album, or songs that sound like this song, closest first, from Plex's own analysis of the music.
@@ -447,6 +461,14 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_item_with_an_odd_id_is_left_out() {
+        let kept = |id: &str, parent: &str| item(serde_json::json!({ "ratingKey": id, "parentRatingKey": parent, "title": "x" })).is_some();
+        assert!(kept("12", "7") && kept("12", ""));
+        for bad in ["", "../../x", "1/2", "1?a=b"] { assert!(!kept(bad, "7"), "{bad}"); }
+        assert!(!kept("12", "../7"));
+    }
 
     #[test]
     fn a_play_is_sent_finished_with_its_own_time() {

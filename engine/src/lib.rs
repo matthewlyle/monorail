@@ -165,7 +165,7 @@ enum Request {
     StopPreparing,
     OpenLibrary { server: String, section: String },
     /// Removes everything that was saved.
-    Forget,
+    Forget { #[serde(default)] account: Option<String> },
     Library,
     /// The songs of one record, or of several one after another.
     Tracks { albums: Vec<String> },

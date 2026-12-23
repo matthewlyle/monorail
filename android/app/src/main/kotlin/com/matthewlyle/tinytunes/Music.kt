@@ -426,7 +426,7 @@ class Music(val app: Application) {
         if (heading != null) runCatching { engine.ask("stop_preparing") {} }
         lack = null
         leaveLibrary()
-        runCatching { engine.ask("forget") {} }
+        runCatching { engine.ask("forget") { account?.let { put("account", it.token) } } }
         if (keeps) safe.forget()
         account = null
         shelfmark = null

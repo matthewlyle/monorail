@@ -354,7 +354,7 @@ let settings: UserDefaults = {
         if heading != nil { let _: Done? = try? engine.now("stop_preparing") }
         lack = nil
         leaveLibrary()
-        let _: Done? = try? engine.now("forget")
+        let _: Done? = try? engine.now("forget", account.map { ["account": $0.token] } ?? [:])
         if !testing { Account.forget() }
         account = nil
         shelfmark = nil

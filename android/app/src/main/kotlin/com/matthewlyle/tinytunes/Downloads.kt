@@ -413,6 +413,8 @@ class Downloads(private val m: Music) {
     private suspend fun save(s: Stream, to: File, t: Track) {
         val c = URL(s.url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
+        // A redirect could carry the key to another host.
+        c.instanceFollowRedirects = false
         c.readTimeout = 30_000
         c.setRequestProperty("X-Plex-Token", s.token)
         c.setRequestProperty("X-Plex-Product", "tinytunes")

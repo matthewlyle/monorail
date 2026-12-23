@@ -272,7 +272,12 @@ impl App {
             Request::PileCover { server, section, thumb } => Ok(json!(self.pile_cover(&key(&server, &section), &thumb)?)),
             Request::Progress => Ok(json!(self.progress())),
             Request::StopPreparing => { self.stop_preparing(); Ok(Value::Null) }
-            Request::Forget => { self.forget(); Ok(Value::Null) }
+            Request::Forget { account } => {
+                self.forget();
+                // Nobody waits for Plex. Without a connection, the sign-in is only gone from here.
+                if let Some(a) = account { let c = self.client.clone(); std::thread::spawn(move || c.sign_out(&a)); }
+                Ok(Value::Null)
+            }
             r => {
                 let e = self.now.read().unwrap().clone();
                 e.handle(r)
