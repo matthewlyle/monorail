@@ -52,7 +52,8 @@ import UIKit
     @ObservationIgnored private var radios: [String: Picks] = [:]
     /// The songs a radio had before, while new ones arrive.
     @ObservationIgnored private var old: [Want: [Track]] = [:]
-    @ObservationIgnored private var picking: Set<String> = []
+    /// Radios whose songs are being chosen.
+    private var picking: Set<String> = []
     @ObservationIgnored private var shelf: Shelfmark?
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var tries: [String: Int] = [:]
@@ -91,6 +92,7 @@ import UIKit
         return state(w)
     }
     func state(radio a: String) -> State { state(Want(radio: a)) }
+    func isPicking(radio a: String) -> Bool { picking.contains(a) }
 
     private func state(_ w: Want) -> State {
         guard wants.contains(w), let l = songs[w], !l.isEmpty else { return .none }

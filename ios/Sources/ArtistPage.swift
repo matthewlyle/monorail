@@ -288,7 +288,7 @@ final class ArtistPage: Page {
         v.onBio = { [weak self] in self?.toggle() }
         v.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         v.onRadio = { [weak self] in if let self { model.startRadio(artist) } }
-        v.onHold = { [artist] in [UIAction(title: "Start Radio", image: UIImage(systemName: Model.waves)) { _ in model.startRadio(artist) }, UIMenu(options: .displayInline, children: Model.keeping(radio: artist))] }
+        v.keep.show(artist)
         dress()
         return v
     }
@@ -346,14 +346,13 @@ private enum Melt {
 
 /// What's under the logo: where they're from, their bio and Play.
 private final class LeadView: UICollectionReusableView {
-    private let facts = label(.round(16, .medium), UIColor(white: 1, alpha: 0.9)), box = UIControl(), short = UILabel(), all = UILabel(), play = UIButton(type: .system), radio = UIButton(type: .system)
+    private let facts = label(.round(16, .medium), UIColor(white: 1, alpha: 0.9)), box = UIControl(), short = UILabel(), all = UILabel(), play = UIButton(type: .system), radio = UIButton(type: .system), split = UIView()
+    let keep = RadioKeepButton()
     static var line: CGFloat { Type.tall(22, 16) }
     static var button: CGFloat { 22 + Type.tall(22, 17) }
     private var heights = (short: CGFloat(0), all: CGFloat(0)), top: CGFloat = 0
     var canPlay: Bool { get { play.isEnabled } set { play.isEnabled = newValue; radio.isEnabled = newValue } }
     var onBio: () -> Void = {}, onPlay: () -> Void = {}, onRadio: () -> Void = {}
-    /// What holding Radio offers.
-    var onHold: () -> [UIMenuElement] = { [] }
     var open = false {
         didSet {
             short.alpha = open ? 0 : 1
@@ -375,7 +374,7 @@ private final class LeadView: UICollectionReusableView {
         box.accessibilityTraits = .button
         box.addAction(UIAction { [weak self] _ in self?.onBio() }, for: .touchUpInside)
         for v in [short, all] { box.addSubview(v) }
-        for (b, name, icon, back, front) in [(play, "Play", "play.fill", UIColor.white, UIColor.black), (radio, "Radio", Model.waves, UIColor(white: 1, alpha: 0.17), .white)] {
+        for (b, name, icon, back, front) in [(play, "Play", "play.fill", UIColor.white, UIColor.black), (radio, "Radio", Model.waves, .clear, .white)] {
             var c = UIButton.Configuration.filled()
             c.baseBackgroundColor = back
             c.baseForegroundColor = front
@@ -386,9 +385,12 @@ private final class LeadView: UICollectionReusableView {
             b.configuration = c
         }
         radio.addAction(UIAction { [weak self] _ in self?.onRadio() }, for: .touchUpInside)
-        radio.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] f in f(self?.onHold() ?? []) }])
+        split.backgroundColor = UIColor(white: 1, alpha: 0.17)
+        split.clipsToBounds = true
+        for v in [radio, keep] { split.addSubview(v) }
+        keep.changed = { [weak self] in if self?.window == nil { self?.place() } else { spring(0.42, 0.16) { self?.place() } } }
         play.addAction(UIAction { [weak self] _ in self?.onPlay() }, for: .touchUpInside)
-        for v in [facts, box, play, radio] { addSubview(v) }
+        for v in [facts, box, play, split] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -429,8 +431,14 @@ private final class LeadView: UICollectionReusableView {
         box.frame = CGRect(x: 0, y: top + Self.line + 8, width: w, height: h)
         short.frame = CGRect(x: 0, y: 0, width: w, height: heights.short)
         all.frame = CGRect(x: 0, y: 0, width: w, height: heights.all)
-        play.frame = CGRect(x: 0, y: top + Self.line + (h > 0 ? h + 8 : 0) + 18, width: 50 + Type.tall(54, 17), height: Self.button)
-        radio.frame = CGRect(x: play.frame.maxX + 10, y: play.frame.minY, width: 58 + Type.tall(64, 17), height: Self.button)
+        // With the largest text both buttons are a little tighter, so they fit.
+        let one = 50 + Type.tall(54, 17), two = 58 + Type.tall(64, 17), over = max(0, one + 10 + two + RadioKeepButton.wide - w) / 2
+        play.frame = CGRect(x: 0, y: top + Self.line + (h > 0 ? h + 8 : 0) + 18, width: one - over, height: Self.button)
+        radio.frame = CGRect(x: 0, y: 0, width: two - over, height: Self.button)
+        keep.frame = CGRect(x: radio.frame.maxX, y: 0, width: RadioKeepButton.wide, height: Self.button)
+        keep.alpha = keep.idle ? 0 : 1
+        split.frame = CGRect(x: play.frame.maxX + 10, y: play.frame.minY, width: radio.frame.width + (keep.idle ? 0 : RadioKeepButton.wide), height: Self.button)
+        split.layer.cornerRadius = Self.button / 2
     }
 }
 

@@ -80,9 +80,9 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     func say(_ t: String) {
         announce(t)
         saying?.removeFromSuperview()
-        let l = label(.round(15, .semibold, upTo: 23), lines: 2), v = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+        let l = label(.round(15, .semibold, upTo: 23), lines: 3), v = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
         l.text = t
-        let most = view.bounds.width - 40 - 36, size = l.sizeThatFits(CGSize(width: most, height: 200)), w = min(most, ceil(size.width)) + 36, h = ceil(size.height) + 20
+        let most = view.bounds.width - 140 - 36, size = l.sizeThatFits(CGSize(width: most, height: 200)), w = min(most, ceil(size.width)) + 36, h = ceil(size.height) + 20
         v.bounds.size = CGSize(width: w, height: h)
         v.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top + max(26, 4 + h / 2))
         v.cornerConfiguration = .corners(radius: .fixed(min(h / 2, 24)))
