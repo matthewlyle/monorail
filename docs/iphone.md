@@ -137,7 +137,7 @@ Both apps tell the Plex server what you've played, so Pick up again matches on e
 - The Mac app needs a small change, which belongs to the Mac session.
 - What's playing shows on the server's dashboard as "iPhone", the same as from the Mac. Stopping it there pauses the phone. Closing tinytunes takes it off. Closing doesn't use the Mac's `player.quit()`, which also lets go of a paused speaker, because the Lock Screen's buttons still need that one.
 - Paused and out of sight, iOS puts tinytunes to sleep, so the server takes it off the dashboard in its own time.
-- Songs played without a connection count once each when it's back, at the time they were played. Checked with the stand-in server switched off.
+- Songs played without a connection count once each when it's back, at the time they were played. Checked with the stand-in server switched off. Matt has the dashboard working from their iPhone.
 
 ## What's shared
 
@@ -185,10 +185,10 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 
 ## Siri
 
-**Built 22 December 2026.** Speaking to it has to be tried on the iPhone, since the simulator has no Siri to talk to.
+**Built 22 December 2026.** Matt has it working by voice on their iPhone. The simulator has no Siri to talk to, so changes here need trying on the phone.
 
 - Siri hands over the words and tinytunes' own search finds the match, so any name in the library works. It understands artists, albums, songs, playlists, "radio", "by", and "play next" or "add to queue".
-- It answers both of Apple's ways of asking: the standard one every music app has (`INPlayMediaIntent`), and the newer one in iOS 27. The first build only had the newer one, and on the iPhone Siri said tinytunes didn't support "Play Mogwai radio in tinytunes". The missing standard one is the likely cause.
+- It answers both of Apple's ways of asking: the standard one every music app has (`INPlayMediaIntent`), and the newer one in iOS 27. The first build only had the newer one, and on the iPhone Siri said tinytunes didn't support "Play Mogwai radio in tinytunes". Adding the standard one fixed it.
 - tinytunes asks once whether Siri may be used. The standard way doesn't work without that.
 - Siri also knows the app as "Tiny Tunes", in two words.
 - No names are handed to iOS to learn. "Play tinytunes" is the only fixed phrase, and the only one in the Shortcuts app. It carries on with what's paused, or with the first album on Home, at the song it was left at.
@@ -197,7 +197,7 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 
 ## Widgets
 
-**Built 22 December 2026**, from `mockups/iphone/widgets.html`. Matt picked both looks.
+**Built 22 December 2026**, from `mockups/iphone/widgets.html`. Matt picked both looks, and has them working on their iPhone.
 
 - **Last Played** has the last album on its own colours, small or wide. The wide one adds the song it was left at.
 - **Covers** has the last album as a full cover, or the last three side by side.
