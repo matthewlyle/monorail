@@ -826,9 +826,9 @@ final class Bench: NSObject {
                 await key(53); check("Escape closes it", !m.isOpen)
                 do {
                     open(1, 0); await wait(700); m.play(); await wait(500)
-                    for (n, size) in [("controls", NSSize(width: 1100, height: 740)), ("controls-small", NSSize(width: 720, height: 560)), ("controls-large", NSSize(width: 1500, height: 950))] {
+                    for (n, size) in [("controls", NSSize(width: 1100, height: 740)), ("controls-small", NSSize(width: 720, height: 560)), ("controls-large", NSSize(width: 1500, height: 950)), ("controls-wide", NSSize(width: 1430, height: 690)), ("controls-widest", NSSize(width: 2400, height: 1300))] {
                         w.setContentSize(size); await wait(500); let p = RoomPlace(v.bounds.size), mid = p.margin + p.side / 2, line = p.top + p.side + 20 + 60 + 11, keys = line + 11 + 18 + 32, long = Double(m.player.song!.track.ms) / 1000
-                        check("\(n): the keys stay above the tab bar", keys + 32 <= v.bounds.height - 74); check("the cover fits", p.top > 34)
+                        check("\(n): the keys stay above the tab bar", keys + 32 <= v.bounds.height - 74); check("the cover fits", p.top > 34); check("the list stays readable, and the sides match (\(Int(p.list)))", p.list <= 520 && p.list > 200 && abs(v.bounds.width - p.right - p.list - p.margin) <= 1)
                         await click(p.margin + p.side / 2, line); check("clicking the middle of the bar goes there (\(Int(m.player.seconds)) of \(Int(long)))", abs(m.player.seconds - long / 2) < 4)
                         await click(mid, keys); check("the big key pauses", !m.player.playing); await click(mid, keys); check("and plays", m.player.playing)
                         let far = 61 + min(34, (p.side - 180) / 2), was = m.player.song!.index; await click(mid + far, keys); check("Next", m.player.song!.index == was + 1); await click(mid - far, keys); check("Previous", m.player.song!.index == was)

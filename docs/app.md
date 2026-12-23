@@ -193,6 +193,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 ## Look
 
 - **Font:** SF Rounded. **Decided.**
+- **Width:** the song list is never wider than 520, so a time stays close to its song's name. In a larger window the cover and the list sit in the middle together. **Decided** on 22 December 2026.
 - **Sizes:** album title 44, artist 20, song under the cover 18, track list 16, times and small labels 15 to 16.
 - **App icon:** a tiny speaker, the whole icon being its front. **Decided.** Plum to coral with dark cones in light mode, and black with coral rings in dark mode. Both apps use `icon/AppIcon.icon`, which opens in Icon Composer. The other directions are in `mockups/icon`.
 - **Icons:** SF Symbols everywhere, filled. **Decided.** Tabs use `house.fill`, `opticaldisc.fill`, `music.note.list` and `square.stack.fill`. Playback uses `play.fill`, `pause.fill`, `backward.fill` and `forward.fill`. Icon changes use the built-in symbol animations.

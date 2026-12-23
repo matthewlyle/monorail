@@ -2,13 +2,16 @@ import SwiftUI
 
 /// Room's measurements for a window size.
 struct RoomPlace {
-    let margin, side, top, right: CGFloat
+    let margin, side, top, right, list: CGFloat
     init(_ s: CGSize) {
-        margin = (s.width * 0.07).rounded()
+        let edge = (s.width * 0.07).rounded(), gap = min(edge, 100)
         // 184 is the controls under the cover. They stay clear of the tab bar, which takes the bottom 86.
         side = max(160, min(390, s.width * 0.33, s.height - 318)).rounded()
         top = min((s.height - side - 184) / 2, s.height - side - 184 - 86).rounded()
-        right = margin + side + margin
+        // Any wider and a song's time is too far from its name. The cover and the list then sit in the middle together.
+        list = min(520, s.width - 2 * edge - side - gap)
+        margin = ((s.width - side - gap - list) / 2).rounded()
+        right = margin + side + gap
     }
     var cover: CGRect { CGRect(x: margin, y: top, width: side, height: side) }
 }
@@ -36,7 +39,8 @@ private struct Songs: View {
     let record: Record, album: Album, place: RoomPlace
 
     var body: some View {
-        let c = model.colours(album)
+        // The top fades what scrolls under it, and never the title at rest.
+        let c = model.colours(album), clear = min(0.1, place.top / max(1, model.size.height))
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -56,10 +60,10 @@ private struct Songs: View {
                     }
                 }
                 .padding(.leading, 40).padding(.trailing, 12).padding(.top, place.top - 6).padding(.bottom, 104)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: 40 + place.list + 12).frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0.02), .init(color: .black, location: 0.1), .init(color: .black, location: 0.78), .init(color: .clear, location: 0.94)], startPoint: .top, endPoint: .bottom))
+            .mask(LinearGradient(stops: [.init(color: .clear, location: clear * 0.2), .init(color: .black, location: clear), .init(color: .black, location: 0.78), .init(color: .clear, location: 0.94)], startPoint: .top, endPoint: .bottom))
             .onChange(of: model.pick) { _, i in
                 guard model.tracks.indices.contains(i) else { return }
                 withAnimation(.smooth42) { proxy.scrollTo(i, anchor: i < 3 ? .bottom : nil) }
@@ -67,7 +71,7 @@ private struct Songs: View {
         }
         .id(record.id)
         .opacity(model.hushed ? 0 : 1).animation(.easeOut(duration: (model.hushed ? 0.1 : 0.2) * slow), value: model.hushed)
-        .padding(.leading, place.right - 40).padding(.trailing, place.margin - 12)
+        .padding(.leading, place.right - 40)
     }
 }
 
