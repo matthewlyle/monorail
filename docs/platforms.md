@@ -3,27 +3,28 @@
 The rule is in `../CLAUDE.md`: a change is for every platform, and this table changes in the same commit.
 
 - **Yes:** built and checked.
+- **Untested:** built, and what nobody has checked.
 - **To do:** wanted there, not built.
 - **Later:** Matt put it off.
 - **No:** it doesn't belong there, and why.
 - **Ask:** missing, and Matt hasn't decided.
 
-Android isn't on `main` yet. Its column is what its own notes said on 23 December 2026, and hasn't been checked here. None of it has run on a real phone.
+Android has only been checked in a simulator with a pretend server, by the session that built it, on 23 December 2026. None of it has run on a real phone.
 
 | Feature | Mac | iPhone | Android |
 |---|---|---|---|
 | **Your library** | | | |
-| Signing in on Plex's own page | Yes | Yes | Yes |
+| Signing in on Plex's own page | Yes | Yes | Untested: finishing it with a real account |
 | Home, Albums, Artists, Playlists, Collections | Yes | Yes | Yes |
 | Choosing which tabs show | Yes | Yes | Yes |
 | Changing library, with the covers dealt out | Yes | Yes | Yes |
 | Search | Yes | Yes | Yes |
 | Sorting | Yes | Yes | Yes |
-| Covers blend in place when sorting | Yes | Yes | To do |
-| Singles and EPs always show, with no switch to hide them | Yes | Yes | To do |
+| Covers blend in place when sorting | Yes | Yes | Yes |
+| Singles and EPs always show, with no switch to hide them | Yes | Yes | Yes |
 | Filtering albums | Yes | Yes | Yes |
 | Artist pages | Yes | Yes | Yes |
-| Artist pages in the middle, not from the left | Yes | Yes | To do |
+| Artist pages in the middle, not from the left | Yes | Yes | Yes |
 | **Playing** | | | |
 | Room, in the album's colours | Yes | Yes | Yes |
 | The queue | Yes | Yes | Yes |
@@ -34,7 +35,7 @@ Android isn't on `main` yet. Its column is what its own notes said on 23 Decembe
 | AirPlay | Later | Yes | No: Android has its own list of outputs |
 | **Plex** | | | |
 | Plays count in Plex | Yes | Yes | Yes |
-| Shows on the server's dashboard while it plays | Yes | Yes | To do |
+| Shows on the server's dashboard while it plays | Yes | Yes | Yes |
 | **Away from home** | | | |
 | Downloads, downloaded radios and Offline | Ask | Yes | Yes |
 | Smaller songs on mobile data | No: a Mac has no mobile data | Yes | Yes |
@@ -42,9 +43,10 @@ Android isn't on `main` yet. Its column is what its own notes said on 23 Decembe
 | The system's own player controls | Yes | Yes | Yes |
 | Home Screen and Lock Screen widgets | Ask | Yes | Later |
 | Siri, or asking out loud | Ask | Yes | Ask |
+| Finding your library from the system's own search | Ask | Yes | Ask |
 | Keyboard shortcuts | Yes | No: no keyboard | No: no keyboard |
 | Less movement, when the system asks for it | Yes | Yes | Yes |
-| Screen reader | Ask | Yes | Yes |
+| Screen reader | Ask | Yes | Untested: nobody has listened to it |
 | Larger text | Ask | Yes | Yes |
 | In the car | No: a Mac isn't in the car | Later | Later |
 | Tablets | No: a Mac isn't a tablet | Later | Later |

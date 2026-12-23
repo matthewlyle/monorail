@@ -1,12 +1,13 @@
 # tinytunes
 
-A music player for your own Plex library, on Mac and iPhone. Android is on its own branch.
+A music player for your own Plex library, on Mac, iPhone and Android.
 
 - `engine/`: the shared Rust engine.
 - `mac/`: the Mac app. `mac/build.sh run` builds and opens it.
 - `ios/`: the iPhone app.
+- `android/`: the Android app. Build it with `./gradlew assembleRelease` and copy the result to `android/tinytunes.apk`, which `android/try.sh` opens in a pretend Pixel.
 - `docs/platforms.md`: which app has which feature. `CLAUDE.md` has the rule that keeps them in step.
-- `docs/`: what the app does (`app.md`), how its colours work (`colour.md`), and the plan for iPhone (`iphone.md`).
+- `docs/`: what the app does (`app.md`), how its colours work (`colour.md`), and the plans for iPhone (`iphone.md`) and Android (`android.md`).
 - `mockups/`: the approved mockup, and one for filters.
 - `tools/fake_plex.py`: a stand-in Plex server for tests.
 - `tools/check.sh`: run before committing. It builds every app, tests the engine and checks the table.

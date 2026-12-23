@@ -346,4 +346,4 @@ Measured on Matt's Mac on 21 December 2026, against a stand-in server on the sam
 ## After the first version
 
 - An AirPlay button.
-- Android, once the Mac and iPhone apps are right. The queue rules move into Rust then. **Decided.**
+- The Mac and iPhone apps using the engine's queue and list rules, which Android already does. Until then a change goes in both places. **Decided.**

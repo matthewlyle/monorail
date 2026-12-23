@@ -1,0 +1,17 @@
+[package]
+name = "tinytunes-android"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "tinytunes_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.22"
+tinytunes-engine = { path = "../../engine" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

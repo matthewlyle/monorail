@@ -46,7 +46,7 @@ impl Name {
     fn has_word(&self, start: &str) -> bool { self.words.split(' ').any(|w| w.starts_with(start)) }
 }
 
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     let c: Vec<char> = s.to_lowercase().chars().collect();
     let mut out = String::with_capacity(s.len());
     for (i, &x) in c.iter().enumerate() {
