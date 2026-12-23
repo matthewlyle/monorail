@@ -56,6 +56,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 - All of their photo shows, across the whole screen, and melts into soft copies of itself above and below. **Decided** 22 December 2026. It ends at the logo, so the words sit on black. A photo comes before a wide picture. With neither, it's the colours of their newest album.
 - Under the logo: where they're from, their genre, how many albums you have, two lines of bio and Play. Tap the bio to read all of it.
 - Then the songs you've played most, their albums, newest first, and similar artists you have.
+- The logo, facts, words and buttons move to the middle, as on the Mac. Songs, albums and similar artists still start from the left. Scrolled, the small logo sits in the middle, level with the back button. An artist with no picture gets a shorter top in their newest album's colours. **Matt asked for it on 22 December 2026.** Mocked up in `mockups/iphone/artists.html`, under Centred, and not built yet.
 - Scroll up and the logo shrinks to sit beside the back button. Pull down and the picture grows.
 - With four albums or more, you can sort and filter them. Play then plays the ones showing.
 
