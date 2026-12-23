@@ -60,7 +60,20 @@ object Landing {
     fun words(k: String) = since(k)?.let { ease((it + 0.26f) / 0.3f) } ?: 1f
     /** The large tile's colours open out from its cover. */
     fun opens(k: String) = since(k)?.let { easeOut.transform(((it + 0.26f) / 0.45f).coerceIn(0f, 1f)) } ?: 1f
+    /** Until its cover has landed, in seconds. */
+    fun left(k: String) = times?.get(k)?.let { it - now } ?: 0f
     val names get() = if (times == null) 1f else ease((now - 0.7f) / 0.3f)
+}
+
+/** A place on Home that a cover can land on. */
+class Seat(val key: String, val e: Entry, val r: Rect)
+/** The ones that can be seen, one from each row in turn. */
+fun seats(d: Deck, window: IntSize): List<Seat> {
+    val home = d.roots.getValue(Tab.Home)
+    return home.shelves.filter { it.shape == Shape.Hero || it.shape == Shape.Row }.flatMapIndexed { s, shelf -> shelf.entries.take(8).mapIndexedNotNull { i, e ->
+        val k = Spots.key(home, shelf.name, e.key)
+        Spots.of(k)?.takeIf { it.left < window.width && it.top < window.height }?.let { i * 2 + s to Seat(k, e, it) }
+    } }.sortedBy { it.first }.take(16).map { it.second }
 }
 
 /** The new library's pile lifts out of Settings, the sheet drops away, and the covers are dealt into Home. A touch finishes it early. */
@@ -68,8 +81,8 @@ object Landing {
 
 @Composable private fun Dealing(d: Deck, x: Dealt) {
     val window = LocalWindowInfo.current.containerSize; val g = LocalDensity.current.density
-    class Seat(val key: String, val e: Entry, val r: Rect, val mine: Piles.Heap?)
-    var seats by remember { mutableStateOf<List<Seat>?>(null) }
+    class Deal(val seat: Seat, val mine: Piles.Heap?)
+    var dealing by remember { mutableStateOf<List<Deal>?>(null) }
     val page = remember { Animatable(1f) }; val drop = remember { Animatable(0f) }
     val lift = remember { List(16) { Animatable(0f) } }; val deal = remember { List(16) { Animatable(0f) } }
     fun leaves(i: Int) = 0.5f + 0.045f * i
@@ -82,18 +95,15 @@ object Landing {
             if (opened) d.toHome()
             repeat(3) { withFrameNanos { } }
             if (!opened || x.sheet == null) return@LaunchedEffect paced { page.animateTo(0f, tween(300)) }
-            val home = d.roots.getValue(Tab.Home); val left = x.cards.toMutableList()
-            val l = home.shelves.filter { it.shape == Shape.Hero || it.shape == Shape.Row }.flatMapIndexed { s, shelf -> shelf.entries.take(8).mapIndexedNotNull { i, e ->
-                val k = Spots.key(home, shelf.name, e.key)
-                Spots.of(k)?.takeIf { it.left < window.width && it.top < window.height }?.let { Triple(i * 2 + s, k, e to it) }
-            } }.sortedBy { it.first }.take(16).map { (_, k, p) ->
-                val mine = if (p.first.look == Look.Cover || p.first.look == Look.Hero) left.find { it.id == p.first.covers[0].id } else null
+            val left = x.cards.toMutableList()
+            val l = seats(d, window).map { s ->
+                val mine = if (s.e.look == Look.Cover || s.e.look == Look.Hero) left.find { it.id == s.e.covers[0].id } else null
                 left.remove(mine)
-                Seat(k, p.first, p.second, mine)
+                Deal(s, mine)
             }
             Landing.now = 0f
-            Landing.times = l.mapIndexed { i, s -> s.key to lands(i) }.toMap()
-            seats = l
+            Landing.times = l.mapIndexed { i, s -> s.seat.key to lands(i) }.toMap()
+            dealing = l
             val all = 0.5f + 0.045f * l.size + 0.75f
             paced { coroutineScope {
                 launch { androidx.compose.animation.core.animate(0f, all, animationSpec = tween((all * 1000).toInt(), easing = LinearEasing)) { v, _ -> Landing.now = v } }
@@ -108,8 +118,8 @@ object Landing {
             } }
         } finally { Landing.times = null; if (d.dealt === x) d.dealt = null }
     }
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (seats != null) d.dealt = null } }) {
-        val l = seats; val s = x.sheet; val p = x.picture
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (dealing != null) d.dealt = null } }) {
+        val l = dealing; val s = x.sheet; val p = x.picture
         if (s == null) Box(Modifier.fillMaxSize().graphicsLayer { alpha = page.value }.drawBehind { drawImage(p) })
         else {
             val top = s.top.toInt()
@@ -129,7 +139,7 @@ object Landing {
         val bar = remember(l) { Path().apply { for (k in listOf("tabs", "search")) Spots.of(k)?.let { addRoundRect(RoundRect(it, CornerRadius(it.height / 2))) } } }
         Box(Modifier.fillMaxSize().drawWithContent { if (Landing.now > 0.5f) clipPath(bar, ClipOp.Difference) { this@drawWithContent.drawContent() } else drawContent() }) {
             for (i in l.indices.reversed()) {
-                val seat = l[i]; val r = seat.r; val e = seat.e; val mine = seat.mine
+                val seat = l[i].seat; val r = seat.r; val e = seat.e; val mine = l[i].mine
                 val shape = if (e.look == Look.Face) CircleShape else RoundedCornerShape(coverCorner)
                 Box(Modifier.graphicsLayer {
                     val mid = Offset(window.width / 2f + Piles.angle(i) * 2, window.height * 0.4f - i * 1.2f * g); val start = x.from?.center ?: mid

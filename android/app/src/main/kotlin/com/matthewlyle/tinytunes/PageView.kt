@@ -171,7 +171,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
 
     Box(Modifier.fillMaxSize().then(if (clear) Modifier else Modifier.background(Color.Black))) {
         val k = n
-        fun <T> LazyGridItemScope.finds(): Modifier = if (still || deck.dealt != null) Modifier else Modifier.animateItem(tween(if (calm) 160 else 200), if (calm) null else spring<IntOffset>(0.44f, 0.16f, IntOffset(1, 1)), tween(160))
+        fun <T> LazyGridItemScope.finds(): Modifier = if (still || deck.arriving) Modifier else Modifier.animateItem(tween(if (calm) 160 else 200), if (calm) null else spring<IntOffset>(0.44f, 0.16f, IntOffset(1, 1)), tween(160))
         LazyVerticalGrid(
             GridCells.Fixed(k), Modifier.fillMaxSize().pointerInput(large) {
                 if (large) return@pointerInput
@@ -206,7 +206,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
                     s.shape == Shape.Row -> item("row ${s.name}", all, "row") {
                         val w = Sizes.wide()
                         LazyRow(finds<Unit>().bleed(20.dp).fillMaxWidth(), p.row(s.name), PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(s.entries, { it.key }, { it.look }) { Tile(it, p, s, Modifier.width(w).height(w + 4.dp + Sizes.under()).then(if (deck.dealt != null) Modifier else Modifier.animateItem())) }
+                            items(s.entries, { it.key }, { it.look }) { Tile(it, p, s, Modifier.width(w).height(w + 4.dp + Sizes.under()).then(if (deck.arriving) Modifier else Modifier.animateItem())) }
                         }
                     }
                     s.shape == Shape.Faces -> item("faces", all) {

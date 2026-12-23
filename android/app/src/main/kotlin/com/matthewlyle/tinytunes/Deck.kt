@@ -175,6 +175,10 @@ class Deck(val motion: CoroutineScope) {
     var away by mutableStateOf<String?>(null)
     var flight by mutableStateOf<Flight?>(null)
     var dealt by mutableStateOf<Dealt?>(null)
+    /** The welcome is on screen. */
+    var greeting by mutableStateOf(false)
+    /** Covers are on their way to Home, so nothing on it moves. */
+    val arriving get() = dealt != null || greeting
 
     var filming by mutableStateOf(false); private set
     var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null

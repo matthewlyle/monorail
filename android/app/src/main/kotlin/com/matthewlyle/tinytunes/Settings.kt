@@ -96,7 +96,9 @@ object Piles {
     fun clear() { cards.clear(); growing = null }
 
     private suspend fun known(m: Shelfmark, ask: Boolean) = runCatching { music.engine.call<List<Card>>("pile") { put("server", m.server); put("section", m.section); put("ask", ask) } }.getOrDefault(emptyList())
-    private suspend fun heap(k: Card, m: Shelfmark, lean: Int): Heap? = runCatching { music.engine.call<String>("pile_cover") { put("server", m.server); put("section", m.section); put("thumb", k.thumb) } }.getOrNull()?.let { music.art.decode(it) }?.let { Heap(k.id, it, lean) }
+    /** What Home shows first. */
+    suspend fun first(m: Shelfmark) = known(m, true).ifEmpty { known(m, false) }
+    suspend fun heap(k: Card, m: Shelfmark, lean: Int): Heap? = runCatching { music.engine.call<String>("pile_cover") { put("server", m.server); put("section", m.section); put("thumb", k.thumb) } }.getOrNull()?.let { music.art.decode(it) }?.let { Heap(k.id, it, lean) }
 
     suspend fun show(all: List<Shelfmark>, ask: Boolean) = coroutineScope {
         all.filter { it != growing }.map { m -> async {
@@ -115,7 +117,7 @@ object Piles {
         try {
             launch { while (isActive) { val p = music.progress(); if (p > arrived) arrived = minOf(1f, arrived + maxOf(0.002f, (p - arrived) * 0.12f)); delay(40) } }
             // What's on top at the end is what Home shows first.
-            val drop = known(m, true).ifEmpty { known(m, false) }.take(if (albums > 3000) 24 else 12).asReversed()
+            val drop = first(m).take(if (albums > 3000) 24 else 12).asReversed()
             for ((i, k) in drop.withIndex()) {
                 val h = heap(k, m, drop.size - 1 - i)
                 // A small library arrives in one piece, so covers don't wait long for the count.
@@ -148,7 +150,6 @@ private val block = RoundedCornerShape(18.dp)
             if (picture != null) d.dealt = Dealt(picture, sheet, Piles.cards[m].orEmpty(), at, music.filled)
             d.settings = false
         }
-        music.settled = { androidx.compose.runtime.snapshotFlow { d.dealt }.first { it == null } }
     }
     LaunchedEffect(d.settings) { if (d.settings) inside = false else { delay(1200); if (!d.settings) Piles.clear() } }
     Sheet(d.settings, "Settings", 0.5f, 0.92f, close, gone = { d.dealt != null }) {
@@ -237,9 +238,9 @@ private val block = RoundedCornerShape(18.dp)
     }
 }
 
-@Composable private fun Rule() = Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+@Composable fun Rule() = Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
 
-@Composable private fun Named(t: String, note: String? = null, above: Dp = 28.dp, lit: Float = 0f) = Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = above, bottom = 8.dp)) {
+@Composable fun Named(t: String, note: String? = null, above: Dp = 28.dp, lit: Float = 0f) = Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = above, bottom = 8.dp)) {
     Words(t, round(15, 600), androidx.compose.ui.graphics.lerp(grey, Color.White, lit), Modifier.weight(1f).semantics { heading() }, if (Type.isLarge) 2 else 1)
     if (note != null) Words(note, small, grey)
 }
@@ -282,32 +283,31 @@ private val block = RoundedCornerShape(18.dp)
 }
 
 /** A small stack of a library's covers. While it's being fetched, more of them fall onto it. */
-@Composable private fun Pile(cards: List<Piles.Heap>, side: Dp, modifier: Modifier = Modifier, falling: Shelfmark? = null, on: Boolean = false) {
+@Composable private fun Pile(cards: List<Piles.Heap>, side: Dp, modifier: Modifier = Modifier, falling: Shelfmark? = null, on: Boolean = false, after: Int? = null) {
     Box(modifier.size(side).background(Color.White.copy(alpha = if (cards.isEmpty()) 0.07f else 0f), RoundedCornerShape(side * 0.17f)), Alignment.Center) {
         val tick by animateFloatAsState(if (on) 1f else 0f, spring(0.3f, 0.3f), label = "tick")
         if (tick > 0) Icon(R.drawable.ic_check, 24.dp, modifier = Modifier.graphicsLayer { alpha = tick.coerceIn(0f, 1f); scaleX = mix(0.5f, 1f, tick); scaleY = scaleX })
         cards.forEachIndexed { i, c -> key(c.id) {
-            val fall = remember { Animatable(if (falling != null && !calm) 0f else 1f) }
-            LaunchedEffect(Unit) { if (fall.value < 1f) { fall.to(1f, spring(0.4f, 0.25f)); if (falling != null && Piles.growing == falling) Touch.step() } }
-            Image(c.image, null, Modifier.fillMaxSize().graphicsLayer { val f = fall.value; rotationZ = Piles.angle(c.lean) * mix(3f, 1f, f); translationY = -120.dp.toPx() * (1 - f); translationX = Piles.angle(c.lean + 3) * 3 * (1 - f); scaleX = mix(1.35f, 1f, f); scaleY = scaleX; alpha = f.coerceIn(0f, 1f) }
+            val fall = remember { Animatable(if ((falling != null || after != null) && !calm) 0f else 1f) }
+            LaunchedEffect(Unit) { if (fall.value < 1f) { if (after != null) delay(after + 50L * i); fall.to(1f, spring(0.4f, 0.25f)); if (falling != null && Piles.growing == falling) Touch.step() } }
+            Image(c.image, null, Modifier.fillMaxSize().graphicsLayer { val f = fall.value; rotationZ = Piles.angle(c.lean) * mix(3f, 1f, f); translationY = -(if (after != null) 26 else 120).dp.toPx() * (1 - f); translationX = Piles.angle(c.lean + 3) * 3 * (1 - f); scaleX = mix(1.35f, 1f, f); scaleY = scaleX; alpha = f.coerceIn(0f, 1f) }
                 .then(if (cards.size - 1 - i < 4) Modifier.dropShadow(RoundedCornerShape(side * 0.045f), Shadow(4.dp, Color.Black, offset = DpOffset(0.dp, 1.dp), alpha = 0.5f)) else Modifier).clip(RoundedCornerShape(side * 0.045f)), contentScale = ContentScale.Crop)
         } }
     }
 }
 
-/** One library. While it's fetched, its row grows and covers fall onto its pile. */
-@Composable private fun Shelfrow(s: Listing.Place, l: Listing.Shelf) {
+/** One library. While it's fetched, its row grows and covers fall onto its pile. With `after`, its first covers drop in that many milliseconds later. */
+@Composable fun Shelfrow(s: Listing.Place, l: Listing.Shelf, after: Int? = null) {
     val m = Shelfmark(s.id, l.section); val big = Piles.growing == m; val on = music.heading == null && music.shelfmark == m; val n = count(l.albums, "album"); val v by animateFloatAsState(if (big) 1f else 0f, spring(0.45f, if (big) 0.22f else 0f), label = "big")
     val side = androidx.compose.ui.unit.lerp(46.dp, 116.dp, v.coerceAtLeast(0f))
     val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(big) { if (big) { delay(450); seen.bringIntoView() } }
     Row(Modifier.fillMaxWidth().bringIntoViewRequester(seen).graphicsLayer { alpha = if (s.reached) 1f else 0.45f }.press(small = 0.98f, enabled = s.reached) { Touch.step(); music.change(m) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "${l.title}, ${if (music.heading == m) "getting " else ""}$n" }
         .heightIn(min = androidx.compose.ui.unit.lerp(68.dp, 176.dp, v)).padding(start = androidx.compose.ui.unit.lerp(14.dp, 30.dp, v), end = 14.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(androidx.compose.ui.unit.lerp(14.dp, 28.dp, v)), Alignment.CenterVertically) {
-        Pile(if (on) emptyList() else Piles.cards[m].orEmpty(), side, Modifier.spot("pile $m"), m.takeIf { big }, on)
+        Pile(if (on) emptyList() else Piles.cards[m].orEmpty(), side, Modifier.spot("pile $m"), m.takeIf { big }, on, after)
         Column(Modifier.weight(1f).clearAndSetSemantics { }, Arrangement.spacedBy(2.dp)) {
             Words(l.title, strong, lines = if (Type.isLarge || big) 2 else 1)
-            val got = (l.albums * Piles.arrived).toInt()
-            Words(if (!big) n else if (got == 0) "Getting $n" else if (got >= l.albums) n else "${"%,d".format(got)} of $n", round(15, digits = true), grey, lines = 2)
+            Words(if (!big) n else getting(l.albums, Piles.arrived).let { if (" of " in it) it.removePrefix("Getting ") else it }, round(15, digits = true), grey, lines = 2)
         }
     }
 }

@@ -11,6 +11,10 @@ object Checks {
         runCatching { ProcessBuilder("/system/bin/getprop", "debug.tinytunes.$name").start().inputStream.bufferedReader().readText().trim() }.getOrNull()?.ifEmpty { null }
 
     val server = read("server")?.also { Os.setenv("TINYTUNES_TEST_SERVER", it, true) }
+    /** Remembers signing in as the app you use does, and starts signed out. */
+    val fresh = server != null && read("fresh") != null
+    /** Starts signed in, with no library chosen. */
+    val half = fresh && read("fresh") == "half"
     /** 1 in normal use. */
     val slow = read("slow")?.toFloatOrNull() ?: 1f
     val net get() = Net.entries.find { it.name.equals(read("net"), ignoreCase = true) }

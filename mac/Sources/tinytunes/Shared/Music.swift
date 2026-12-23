@@ -12,7 +12,8 @@ let settings: UserDefaults = {
 /// Everything about the music that no screen decides: signing in, the library, the queue and what follows it.
 /// Each app has its own `Model` on top, which overrides the few functions under "What each app does".
 @Observable class Music {
-    enum Stage: Equatable { case signedOut, waiting, ready }
+    /// `choosing` is signed in, with no library opened yet.
+    enum Stage: Equatable { case signedOut, waiting, choosing, ready }
 
     private(set) var stage = Stage.ready { didSet { staged() } }
 
@@ -104,7 +105,7 @@ let settings: UserDefaults = {
         palettes = (try? engine.now("palettes")) ?? [:]
         // A test server, so checks never touch a real account.
         if let url = env["TINYTUNES_TEST_SERVER"] {
-            account = Account(token: "test", library: Server(id: "fake", name: "Test", url: url, token: "test", section: "5"))
+            account = env["TINYTUNES_FRESH"] == "half" ? Account(token: "test", library: nil) : env["TINYTUNES_FRESH"] != nil ? nil : Account(token: "test", library: Server(id: "fake", name: "Test", url: url, token: "test", section: "5"))
         } else {
             account = Account.load()
         }
@@ -137,7 +138,10 @@ let settings: UserDefaults = {
         speakers.found = { [weak self] in self?.pickUp() }
         // The songs a room was given are known by these numbers, so new ones start after them.
         queued = left?.lines.flatMap(\.self).map(\.id).max() ?? 0
-        if account == nil { stage = .signedOut } else {
+        if account == nil { stage = .signedOut } else if account?.library == nil {
+            stage = .choosing
+            Task { await look() }
+        } else {
             Task { await update() }
             if left != nil { speakers.find() }
         }
@@ -261,9 +265,9 @@ let settings: UserDefaults = {
     }
 
     @ObservationIgnored private var choices = 0
-    /// Changes to another library. Choosing the one in use stays there after all.
+    /// Changes to another library, or opens the first. Choosing the one in use stays there after all.
     func change(to s: Shelfmark) {
-        guard let a = account, a.library != nil, heading != s else { return }
+        guard let a = account, heading != s else { return }
         refusal = nil
         if heading != nil { let _: Done? = try? engine.now("stop_preparing") }
         heading = s == shelfmark ? nil : s
@@ -273,6 +277,7 @@ let settings: UserDefaults = {
         Task {
             do {
                 let new: Server = try await engine.call("prepare_library", ["account": a.token, "server": s.server, "section": s.section])
+                if a.library == nil { await poured() }
                 guard heading == s, mine == choices, account?.token == a.token else { return }
                 leaving(for: s)
                 leaveLibrary()
@@ -281,6 +286,7 @@ let settings: UserDefaults = {
                 remember()
                 lists = Lists((try? engine.now("library")) ?? Library())
                 palettes = (try? engine.now("palettes")) ?? [:]
+                stage = .ready
                 switched()
                 await settled()
                 await update()
@@ -293,12 +299,60 @@ let settings: UserDefaults = {
         }
     }
 
+    // MARK: The first time
+
+    /// What the welcome shows, until there's a library.
+    enum Welcome: Equatable {
+        case hello, waiting, finding, choosing, getting(Shelfmark)
+        /// The account has no music libraries.
+        case none
+        /// A server that may have some didn't answer. Without a name, it's Plex itself.
+        case away(String?)
+    }
+    var welcome: Welcome? {
+        switch stage {
+        case .signedOut: .hello
+        case .waiting: .waiting
+        case .choosing: heading.map { .getting($0) } ?? lack ?? (listed ? .choosing : .finding)
+        case .ready: nil
+        }
+    }
+    private var lack: Welcome?
+
+    /// Finds every library there is. A single one opens by itself.
+    func look() async {
+        guard let a = account, stage == .choosing, heading == nil else { return }
+        (lack, listed, refusal) = (nil, false, nil)
+        do {
+            let l: Listing = try await engine.call("libraries", ["account": a.token, "ask": true])
+            guard account?.token == a.token, stage == .choosing else { return }
+            listing = l
+            listed = true
+            let all = l.servers.filter(\.reached).flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
+            if all.isEmpty { lack = (l.servers.first { !$0.reached }?.name ?? l.silent.first).map { .away($0) } ?? Welcome.none }
+            else if all.count == 1, l.servers.count == 1 { change(to: all[0]) }
+        } catch {
+            guard account?.token == a.token, stage == .choosing else { return }
+            if (error as? EngineError)?.code == "signed-out" { signOut() } else { lack = .away(nil) }
+        }
+    }
+
+    /// Stops fetching the first library, to choose another one.
+    func chooseAgain() {
+        guard stage == .choosing, heading != nil else { return }
+        let _: Done? = try? engine.now("stop_preparing")
+        heading = nil
+        choices += 1
+    }
+
     /// For the checks.
     var isUpdating: Bool { updating != nil }
     var isEmptyLibrary: Bool { lists.library.albums.isEmpty }
 
     func signOut() {
-        guard stage == .ready else { return }
+        guard stage == .ready || stage == .choosing else { return }
+        if heading != nil { let _: Done? = try? engine.now("stop_preparing") }
+        lack = nil
         leaveLibrary()
         let _: Done? = try? engine.now("forget")
         if !testing { Account.forget() }
@@ -338,6 +392,8 @@ let settings: UserDefaults = {
 
     // MARK: What each app does
 
+    /// The first library is ready. Returns once the welcome has shown enough of its covers.
+    func poured() async {}
     /// Another library is ready, and this is the last look at the old one.
     func leaving(for s: Shelfmark) {}
     /// Returns once the new library has finished arriving on screen, so nothing changes under it.
@@ -415,31 +471,49 @@ let settings: UserDefaults = {
 
     // MARK: Plex
 
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var page: URL?
+
+    /// Asking again while it waits only shows Plex's page again.
     func signIn() {
         nonisolated struct Pin: Decodable, Sendable { let id: Int, code: String, url: URL }
+        if stage == .waiting { return page.map(showSignIn) ?? () }
+        guard stage == .signedOut else { return }
         trouble = nil
+        page = nil
         stage = .waiting
-        Task {
+        asking = Task {
             do {
                 let pin: Pin = try await engine.call("pin")
+                guard !Task.isCancelled else { return }
+                page = pin.url
                 showSignIn(pin.url)
                 let end = ContinuousClock.now + .seconds(600)
-                while ContinuousClock.now < end, stage == .waiting {
-                    try await Task.sleep(for: .seconds(1.5))
-                    if let token: String = try await engine.call("pin_token", ["id": pin.id, "code": pin.code]) as String? {
+                while ContinuousClock.now < end {
+                    try await Task.sleep(for: .seconds(testing ? 0.2 : 1.5))
+                    let token: String? = try await engine.call("pin_token", ["id": pin.id, "code": pin.code])
+                    guard !Task.isCancelled else { return }
+                    if let token {
                         account = Account(token: token, library: nil)
                         remember()
-                        stage = .ready
+                        stage = .choosing
                         signedIn()
-                        return await update()
+                        return await look()
                     }
                 }
-                if stage == .waiting { stage = .signedOut }
+                stage = .signedOut
             } catch {
+                guard !Task.isCancelled else { return }
                 stage = .signedOut
                 trouble = "Couldn't reach Plex."
             }
         }
+    }
+
+    func stopSigningIn() {
+        guard stage == .waiting else { return }
+        asking?.cancel()
+        stage = .signedOut
     }
 
     @ObservationIgnored private var updated: ContinuousClock.Instant?
@@ -453,17 +527,16 @@ let settings: UserDefaults = {
         updating = mine
         defer { if updating == mine { updating = nil } }
         do {
-            if let s = account?.library {
-                let _: Done? = try engine.now("use_server", ["server": s.sendable])
+            guard let s = account?.library else { return }
+            let _: Done? = try engine.now("use_server", ["server": s.sendable])
+            do { let _: Done? = try await engine.call("sync") } catch {
+                guard mine == era else { return }
+                await locate()
                 do { let _: Done? = try await engine.call("sync") } catch {
                     guard mine == era else { return }
-                    await locate()
-                    do { let _: Done? = try await engine.call("sync") } catch {
-                        guard mine == era else { return }
-                        try await checkSignIn()
-                    }
+                    try await checkSignIn()
                 }
-            } else { try await find() }
+            }
             guard mine == era else { return }
             trouble = nil
             updated = .now
@@ -488,7 +561,7 @@ let settings: UserDefaults = {
             signOut()
         } catch {
             guard mine == era else { return }
-            trouble = (error as? EngineError)?.code == "no-server" ? "There's no server with music on this account." : "Can't reach your Plex server."
+            trouble = "Can't reach your Plex server."
         }
     }
 
@@ -497,17 +570,6 @@ let settings: UserDefaults = {
         guard let token = account?.token, !testing else { throw EngineError(code: "unreachable") }
         let _: Listing = try await engine.call("libraries", ["account": token, "ask": true])
         throw EngineError(code: "unreachable")
-    }
-
-    private func find() async throws {
-        // Checks never touch the real account.
-        guard let token = account?.token, !testing else { throw EngineError(code: "unreachable") }
-        let s: Server = try await engine.call("find_server", ["account": token])
-        guard account?.token == token else { throw EngineError(code: "unreachable") }
-        account?.library = s
-        remember()
-        // Only plex.tv can end a sign-in. A server that says no is just out of reach.
-        do { let _: Done? = try await engine.call("sync") } catch { throw EngineError(code: "unreachable") }
     }
 
     // MARK: Queue

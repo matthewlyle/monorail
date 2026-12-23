@@ -60,7 +60,11 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
 @Serializable data class Account(val token: String, val library: Server? = null)
 
 /** Every music library the account can reach. */
-@Serializable data class Listing(val who: String = "", val servers: List<Place> = emptyList()) {
+@Serializable data class Listing(
+    val who: String = "", val servers: List<Place> = emptyList(),
+    /** Other people's servers that didn't answer and never have. They may have music. */
+    val silent: List<String> = emptyList(),
+) {
     @Serializable data class Shelf(val section: String, val title: String, val albums: Int)
     /** `reached` is false for a server that's switched off. Its libraries are the ones it had last time. */
     @Serializable data class Place(val id: String, val name: String, val owned: Boolean, val reached: Boolean, val libraries: List<Shelf>)

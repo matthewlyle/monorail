@@ -231,7 +231,7 @@ impl Client {
     }
 
     pub fn pin(&self, platform: &str) -> Result<Pin> {
-        let r: PinReply = self.agent.post(format!("{PLEX_TV}/api/v2/pins"))
+        let r: PinReply = self.agent.post(format!("{}/api/v2/pins", plex_tv()))
             .header("Accept", "application/json")
             .header("X-Plex-Client-Identifier", &self.id)
             .header("X-Plex-Product", "tinytunes")
@@ -245,7 +245,7 @@ impl Client {
     }
 
     pub fn pin_token(&self, id: u64, code: &str) -> Result<Option<String>> {
-        let r: PinReply = self.get(&format!("{PLEX_TV}/api/v2/pins/{id}?code={code}"), None)?;
+        let r: PinReply = self.get(&format!("{}/api/v2/pins/{id}?code={code}", plex_tv()), None)?;
         Ok(r.token.filter(|t| !t.is_empty()))
     }
 
@@ -266,31 +266,6 @@ impl Client {
         let token = r.access_token.clone()?;
         let url = self.quickest(&tiers(&r.connections), &token, &r.client_identifier)?;
         Some(Server { id: r.client_identifier.clone(), name: r.name.clone(), url, token, section: String::new(), others: vec![] })
-    }
-
-    /// The account's own server with music on it, at the quickest address that answers.
-    pub fn find_server(&self, account: &str) -> Result<Server> {
-        let servers = self.servers(account)?;
-        let mut best: Option<(bool, u64, Server)> = None;
-        let mut error = "no-server";
-        // All at once, so a server that's switched off doesn't hold up the rest.
-        let found: Vec<_> = thread::scope(|sc| {
-            let l: Vec<_> = servers.iter().map(|r| sc.spawn(|| self.reach(r))).collect();
-            l.into_iter().map(|h| h.join().ok().flatten()).collect()
-        });
-        for (r, s) in servers.iter().zip(found) {
-            let Some(s) = s else {
-                if r.access_token.is_some() { error = "unreachable" }
-                continue;
-            };
-            for m in self.music(&s.url, &s.token).unwrap_or_default() {
-                // Another server on the account can have a few records on it. The main library is the largest.
-                if best.as_ref().is_none_or(|b| (r.owned, m.albums) > (b.0, b.1)) {
-                    best = Some((r.owned, m.albums, Server { section: m.section, ..s.clone() }));
-                }
-            }
-        }
-        best.map(|b| b.2).ok_or_else(|| error.into())
     }
 
     /// Tries every address at once. A home one wins, and Plex's relay is the last choice.

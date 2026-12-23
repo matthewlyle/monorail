@@ -65,7 +65,10 @@ White is still the only highlight. Material You, which colours apps from your wa
 | **Artist's page** | Photo, logo, bio, Play and Radio, most played, albums. The logo, facts, bio and buttons are centred, as on the Mac and iPhone. Songs, albums and similar artists start from the left. **Decided.** The logo stays in the middle as it shrinks. | Back shows the page behind. | |
 | **Search** | Black, keyboard already up, results as you type. | The field is at the top. The first back hides the keyboard, the second closes search. | Where Android apps have it. |
 | **Settings** | Two pages. The first has one row for the library in use, then Downloads and data, the tabs, and the account. The row opens Library, the list of every library, and the sheet changes height with it. **Decided.** The covers are dealt into Home when you change library. | Material's sheet and switches, in white. Back goes from Library to the first page, then closes Settings, and the page follows your finger. The four tabs are side by side, two by two with larger text, and one to a row with the largest. | |
-| **Signing in** | One button, then Plex's own page inside the app. | It's a Chrome tab, so a friend already signed in to Plex in Chrome stays signed in. | |
+| **Welcome and signing in** | The speaker, then Plex's own page inside the app. | It's a Chrome tab, so a friend already signed in to Plex in Chrome stays signed in. The app comes back by itself when it's done. While it waits there's "Open Plex again", because the tab can be closed. | |
+| **Choosing a library** | The same list as in Settings. | Going back while a library is being fetched is the same as "Choose another". | |
+| **Getting it** | Covers come out of the speaker and land on Home. | Covers skip the spots where they'd hide the words, on small screens or with large text. Remove animations gives a still speaker and plain fades. | |
+| **Nothing to play** | A grey speaker, why, and two buttons. | | |
 | **Lock screen** | Cover, song, times, previous, play, next. | Android draws it, in its own colours from the cover. | There's no way to style it, and it's what people expect. |
 
 **One clash to settle:** swiping from the edge is Back, so a drag on the time bar or a swipe on a song that starts right at the edge could close the page instead. The time bar can ask Android to leave its edges alone. The mockups keep the rest clear of the edge.
@@ -203,7 +206,8 @@ Each step ends with something to try.
 ## Building it
 
 - Test build: `./gradlew assembleDebug`. The one to share: `./gradlew assembleRelease`. Speed checks: `assembleBench`, which is as fast as the shared one and can use a pretend server.
-- A test build reads `debug.tinytunes.server`, `.slow` and `.net` (`wifi`, `mobile` or `none`), set with `adb shell setprop` before it starts.
+- A test build reads `debug.tinytunes.server`, `.slow`, `.net` (`wifi`, `mobile` or `none`) and `.fresh` (`1` starts signed out and `half` signed in with no library chosen, and both remember signing in), set with `adb shell setprop` before it starts.
+- **Until Chrome has been opened once,** its own setup page opens instead of Plex's, as a separate app. Android then won't let tinytunes come back to the front, so you switch back yourself. A new simulator is like this.
 - The shared build is signed with this Mac's test key. **It needs its own key before it goes to friends:** changing it later means they'd have to delete the app first.
 - It uses the Compose release from September 2026. The newer one needs an Android part whose licence Matt hasn't accepted yet.
 

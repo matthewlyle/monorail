@@ -68,7 +68,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -86,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -110,7 +110,15 @@ var wantsRoom by mutableStateOf(false)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     SideEffect { Permits.request = { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
     val out = music.stage != Stage.Ready
-    AnimatedContent(out, Modifier.fillMaxSize().background(Color.Black), { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "stage") { if (it) SignIn() else Pages(d) }
+    remember { d.greeting = out }; val veil = remember { Animatable(if (out) 1f else 0f) }; var over by remember { mutableStateOf(false) }
+    // Nothing on Home changes while covers are on their way to it.
+    LaunchedEffect(Unit) { music.settled = { androidx.compose.runtime.snapshotFlow { d.arriving }.first { !it } } }
+    LaunchedEffect(out, over) { if (out) { over = false; d.greeting = true; veil.to(1f, tween(300)) } else if (over) { veil.to(0f, tween(200)); d.greeting = false; over = false } }
+    val covered by remember { androidx.compose.runtime.derivedStateOf { veil.value == 1f } }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (!out || !covered) Pages(d)
+        if (d.greeting || out) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }) { WelcomeView(d) { over = true } }
+    }
 }
 
 @Composable private fun Pages(d: Deck) {
@@ -297,15 +305,4 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
         val t = to; val v = p.value; val e = if (t == null) f.from.center else { val a = f.from.center; val b = t.center; Offset(mix(a.x, b.x, v), mix(a.y, b.y, v) - kotlin.math.sin(v * Math.PI.toFloat()) * 40.dp.toPx()) }
         val s = mix(1f, (t?.width ?: side).coerceAtMost(side) / side, v); translationX = e.x - side / 2; translationY = e.y - side / 2; scaleX = s; scaleY = s; alpha = if (v > 0.9f) (1 - v) * 10 else 1f
     }.size(with(LocalDensity.current) { side.toDp() }).dropShadow(RoundedCornerShape(coverCorner), shadow)) { CoverArt(f.album, Modifier.fillMaxSize()) }
-}
-
-@Composable private fun SignIn() {
-    val waiting = music.stage == Stage.Waiting
-    Column(Modifier.fillMaxSize().padding(horizontal = 36.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        androidx.compose.foundation.Image(painterResource(R.drawable.icon_flat), null, Modifier.size(104.dp).clip(RoundedCornerShape(26.dp)))
-        Words("tinytunes", round(34, 700), modifier = Modifier.padding(top = 22.dp))
-        Words(if (waiting) "Finish signing in on Plex's page." else music.trouble ?: "Your albums, from your Plex server.", round(17, align = TextAlign.Center), grey, Modifier.padding(top = 8.dp), 4)
-        Pill(if (waiting) "Cancel" else "Sign in with Plex", !waiting, Modifier.padding(top = 34.dp)) { Touch.tap(); if (waiting) music.stopSigningIn() else music.signIn() }
-        Spacer(Modifier.height(60.dp))
-    }
 }
