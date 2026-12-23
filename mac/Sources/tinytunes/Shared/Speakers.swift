@@ -33,6 +33,10 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
     @ObservationIgnored private var watch: Task<Void, Never>?
     /// The network was asked and there are rooms.
     @ObservationIgnored var found: () -> Void = {}
+    /// Where there are speakers, for a device whose engine can't ask the network itself.
+    @ObservationIgnored var places: (() async -> [String])?
+    /// Whether the list stays up to say what went wrong when every room is gone. It needs a place of its own for that, not only its button's.
+    @ObservationIgnored var stays = false
 
     init(engine: Engine, player: Player) {
         self.engine = engine
@@ -69,7 +73,10 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
         asked = .now
         Task {
             let steady = joining == 0, first = current
-            let l: [Room] = (try? await engine.call("rooms")) ?? []
+            var how: [String: any Sendable] = [:]
+            // Rooms it already knows are asked first, so the network only matters when there are none or they're quiet.
+            if let places { how["at"] = rooms.isEmpty || missing > 0 ? await places() : [] }
+            let l: [Room] = (try? await engine.call("rooms", how)) ?? []
             looking = false
             // Rooms can be joined and taken out in the Sonos app too.
             if steady, joining == 0, first == current, first != Self.here, !player.waiting, l.contains(where: { $0.id == first && $0.lead == nil }) {
@@ -79,7 +86,7 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
             missing = l.isEmpty ? missing + 1 : 0
             if l.isEmpty {
                 if missing > 1, player.room == nil { rooms = [] } else if missing == 1 { find() }
-                if rooms.isEmpty { open = false }
+                if rooms.isEmpty, !(stays && message != nil) { open = false }
                 return
             }
             if l != rooms { rooms = l }
@@ -89,7 +96,7 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
     }
 
     func show(_ on: Bool, saying m: String? = nil) {
-        if on, rooms.isEmpty { return }
+        if on, rooms.isEmpty, !(stays && m != nil) { return }
         // What it said stays readable while it closes.
         if on { message = m }
         chosen = nil

@@ -18,7 +18,7 @@ VW={};VN={(v['artist'],v['album'],v['title']):v['n'] for v in R['views']}
 for v in R['views']:VW[(v['artist'],v['album'],v['title'])]=v['at']
 BY={}
 for a in R['albums']:BY[a['id']]=a
-PLAYS=[];HOW={};SEEN={}
+PLAYS=[];PARTS=[];HOW={};SEEN={}
 def seen(t):
     if t['id'] in SEEN:return SEEN[t['id']]
     a=BY.get(t['a']);return VW.get((a['artist'],a['title'],t['title'])) if a else None
@@ -28,7 +28,7 @@ for t in R['tracks']:
 TR={t['id']:t for t in R['tracks']}
 def heard(i,at):t=TR[i];SEEN[i]=at;LAST[t['a']]=max(LAST.get(t['a'],0),at)
 def track(t):
-    a=BY.get(t['a'],{});return dict(ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t),'viewCount':VN.get((a.get('artist'),a.get('title'),t['title']),1)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac")])])
+    a=BY.get(t['a'],{});return dict(ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t),'viewCount':VN.get((a.get('artist'),a.get('title'),t['title']),1)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),bitrate=1000,Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac",size=os.path.getsize(SONG))])])
 def meta(t):
     if t=='8':return [person(i) for i in ANAME]
     if t=='9':return [dict(ratingKey=str(a['id']),title=a['title'],parentTitle=a['artist'],parentRatingKey=AID[a['artist']],year=a['year'] or 0,addedAt=a['added'],Genre=[dict(tag=g) for g in a.get('genres',[])],**({'lastViewedAt':LAST[a['id']]} if a['id'] in LAST else {}),**({'thumb':f"/library/metadata/{a['id']}/thumb/1"} if str(a['id']) in ART else {})) for a in R['albums']]
@@ -72,7 +72,7 @@ class H(BaseHTTPRequestHandler):
             i=q['i'][0][-6:] if 'i' in q else u.path.split('/')[2];n=ANAME[i];p=PEOPLE.get(n,{});at=f"http://{s.headers['Host']}/audiodb/{i}/"
             if 'i' not in q:return s.out(open(picture(n,u.path.split('/')[3]),'rb').read(),'image/png')
             return s.out(json.dumps({'artists':[dict(strGenre=p.get('kind'),strCountry=p.get('frm'),strArtistLogo=picture(n,'l.png') and at+'l.png',strArtistFanart=picture(n,'b0.jpg') and at+'b0.jpg')] if p else None}).encode(),'application/json')
-        if u.path not in ('/identity','/plays','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        if u.path not in ('/identity','/plays','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
         # A stand-in for plex.tv, with this server and the second one.
         if u.path=='/plextv/api/v2/user':return s.out(json.dumps({'email':'sam@example.com'}).encode(),'application/json')
         if u.path=='/plextv/api/v2/resources':
@@ -81,7 +81,7 @@ class H(BaseHTTPRequestHandler):
         # For the checks: what was reported as played, plays from another device, and a server that's too busy.
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/do':
-            for k in('busy','nodb','dark'):
+            for k in('busy','nodb','dark','slow','noparts','nosmall'):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
@@ -96,7 +96,16 @@ class H(BaseHTTPRequestHandler):
         if m:=re.match(r'/library/metadata/(9\d{5})$',u.path):return j({'Metadata':[person(m[1])]}) if m[1] in ANAME else s.out(b'','text/plain',404)
         # Every tenth song is one Sonos can't play as it is.
         if m:=re.match(r'/library/metadata/(\d+)$',u.path):return j({'Metadata':[dict(track(TR[int(m[1])]),Media=[dict(audioCodec='flac',Part=[dict(Stream=[dict(streamType=2,samplingRate=96000 if int(m[1])%10==0 else 44100,channels=2)])])])]})
-        if u.path.endswith('/start.mp3'):return s.out(b'x'*4096,'audio/mpeg')
+        if u.path.endswith('/start.mp3'):
+            # Sent as it's made, so its length isn't known. It needs a song.mp3 beside the song.
+            PARTS.append(['small',q['path'][0].split('/')[-1],float(q.get('offset',['0'])[0])])
+            f=os.path.join(os.path.dirname(SONG),'song.mp3')
+            if HOW.get('nosmall') or not os.path.exists(f):return s.out(b'','text/plain',500)
+            b=open(f,'rb').read()[int(float(q.get('offset',['0'])[0])*40000):]
+            s.send_response(200);s.send_header('Content-Type','audio/mpeg');s.send_header('Transfer-Encoding','chunked');s.end_headers()
+            for i in range(0,len(b),65536):c=b[i:i+65536];s.wfile.write(f'{len(c):x}\r\n'.encode()+c+b'\r\n')
+            return s.wfile.write(b'0\r\n\r\n')
+        if u.path=='/parts':return s.out(json.dumps(PARTS).encode(),'application/json')
         if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]+[{'key':str(20+i),'type':'artist','title':f'More {i+1}'} for i in range(int(os.environ.get('MORE','0')))]})
         if re.match(r'/(playlists|library/collections)/',u.path) and random.random()<float(os.environ.get('FLAKY','0')):return self.send_error(503)
         if u.path=='/playlists':return j({'Metadata':[dict(ratingKey=str(k),title=n,leafCount=len(l),addedAt=1600000000+int(k)*7919%90000000) for k,(n,l) in PL.items()]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
@@ -123,6 +132,13 @@ class H(BaseHTTPRequestHandler):
             return s.out(open(f"{S if int(q['width'][0])<=320 else L}/{PIC.get(int(i),i)}.jpg",'rb').read(),'image/jpeg')
         if u.path.startswith('/library/parts/'):
             b=open(SONG,'rb').read();m=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range',''))
+            PARTS.append(['part',u.path.split('/')[3],s.headers.get('Range')])
+            if HOW.get('noparts'):return s.out(b'','text/plain',404)
+            # Slow enough to watch a download.
+            if HOW.get('slow') and not m:
+                s.send_response(200);s.send_header('Content-Type','audio/flac');s.send_header('Content-Length',str(len(b)));s.end_headers()
+                for i in range(0,len(b),len(b)//20+1):s.wfile.write(b[i:i+len(b)//20+1]);s.wfile.flush();time.sleep(.12)
+                return
             if not m:return s.out(b,'audio/flac',extra={'Accept-Ranges':'bytes'})
             a=int(m[1]);z=min(int(m[2] or len(b)-1),len(b)-1);return s.out(b[a:z+1],'audio/flac',206,{'Accept-Ranges':'bytes','Content-Range':f'bytes {a}-{z}/{len(b)}'})
         s.out(b'','text/plain',404)

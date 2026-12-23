@@ -67,8 +67,8 @@ fn key(server: &str, section: &str) -> String { format!("{server}-{section}") }
 fn folder(key: &str) -> String { format!("libraries/{}", key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>()) }
 
 /// Home's covers from the top, one from each row in turn, and then more of the newest.
-fn pile(l: &Library, heard: &HashMap<String, home::Heard>) -> Vec<Card> {
-    let h = home::home(l, heard, None);
+fn pile(l: &Library, heard: &HashMap<String, home::Heard>, aired: &HashMap<String, home::Aired>) -> Vec<Card> {
+    let h = home::home(l, heard, aired, None);
     let mut first: Vec<(usize, &str)> = h.again.iter().enumerate().map(|(i, a)| (2 * i, a.album.as_str()))
         .chain(h.new.iter().enumerate().filter_map(|(i, n)| Some((2 * i + 1, n.albums.first()?.as_str())))).collect();
     first.sort();
@@ -198,7 +198,7 @@ impl App {
         let mut all = new?;
         for a in old? { if !all.iter().any(|b| b.rating_key == a.rating_key) { all.push(a) } }
         let l = Library { albums: arrange(vec![], all, vec![]).0, ..Library::default() };
-        let p = pile(&l, &read(&dir.join("heard.json")).unwrap_or_default());
+        let p = pile(&l, &read(&dir.join("heard.json")).unwrap_or_default(), &read(&dir.join("aired.json")).unwrap_or_default());
         self.keep(k, &file, &serde_json::to_vec(&p).map_err(|e| e.to_string())?)?;
         Ok(p)
     }
@@ -244,7 +244,7 @@ impl App {
         self.stop_preparing();
         self.found.lock().unwrap().clear();
         self.speakers.forget();
-        for n in ["library.json", "palettes.json", "heard.json", "plays.json", "folders.json", "listing.json", "pile.json"] { let _ = fs::remove_file(self.dir.join(n)); }
+        for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "folders.json", "listing.json", "pile.json"] { let _ = fs::remove_file(self.dir.join(n)); }
         for n in ["covers", "artists", "libraries"] { let _ = fs::remove_dir_all(self.dir.join(n)); }
         *f = Folders::default();
         *self.now.write().unwrap() = Arc::new(Engine::new(&self.dir, self.client.clone(), self.speakers.clone()));

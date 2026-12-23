@@ -7,7 +7,7 @@ import SwiftUI
 @Observable final class Player {
     private(set) var song: Queued? { didSet { if song?.id != oldValue?.id { told = false } } }
     private(set) var playing = false
-    private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue) } }
+    private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue); if song != nil, abs(seconds - noted) >= 10 { note() } } }
     /// Which way the last change went, so digits roll the right way.
     private(set) var forward = true
     /// Milliseconds from asking for a song to hearing it.
@@ -26,9 +26,12 @@ import SwiftUI
     @ObservationIgnored var over: ([Queued]) -> Void = { _ in }
     /// Something changed that has to be remembered, in case the app is closed while a room plays.
     @ObservationIgnored var kept: () -> Void = {}
-    @ObservationIgnored var heard: (Track) -> Void = { _ in }
+    @ObservationIgnored var heard: (Queued, Double) -> Void = { _, _ in }
+    /// Where the song has got to, for picking it up again later.
+    @ObservationIgnored var noting: (Queued, Double) -> Void = { _, _ in }
+    @ObservationIgnored private var noted = 0.0
     /// Enough of a song has been heard for Plex to count it as played.
-    @ObservationIgnored var counted: (Track) -> Void = { _ in }
+    @ObservationIgnored var counted: (Queued) -> Void = { _ in }
     @ObservationIgnored private(set) var told = false
     /// The room it plays in, or nil for this device.
     private(set) var room: Room?
@@ -40,6 +43,14 @@ import SwiftUI
     @ObservationIgnored var parted: (Room) -> Void = { _ in }
     /// The Sonos app took the first room out, and another carries on: which one was it, and which is it now?
     @ObservationIgnored var heir: (Room, String) -> Room? = { _, _ in nil }
+    /// Another way to get a song than its own file on the server, from a given second. `from` is where its clock starts, for one that can only be played through.
+    /// `plain` asks for one that isn't made smaller, because that didn't work.
+    @ObservationIgnored var source: (_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, from: Double?)? = { _, _, _ in nil }
+    /// Where the song's own clock starts, when it can only be played through. To jump in it, it's asked for again.
+    @ObservationIgnored private var base: Double?
+    @ObservationIgnored private var nextBase: Double?
+    /// Songs that couldn't be made smaller.
+    @ObservationIgnored private var plain: Set<String> = []
     /// This device's own volume. A room has its own.
     @ObservationIgnored var volume: Float { didSet { now.volume = volume; after.volume = volume; settings.set(volume, forKey: "volume") } }
     @ObservationIgnored private let engine: Engine
@@ -73,6 +84,8 @@ import SwiftUI
     @ObservationIgnored private var given: [Int]?
     /// The room was sent a song and hasn't been seen playing it.
     @ObservationIgnored private var fresh = false
+    /// When the room last answered.
+    @ObservationIgnored private var word = ContinuousClock.now
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var awake: (any NSObjectProtocol)?
 
@@ -85,21 +98,33 @@ import SwiftUI
         commands()
     }
 
-    func play(_ s: Queued, forward: Bool = true) {
+    func play(_ s: Queued, forward: Bool = true, from: Double = 0) {
+        if let song, song.track.album != s.track.album { note() }
+        noted = from
         asked = .now
         self.forward = forward
         if room != nil {
             song = s
             playing = true
-            send(s, at: 0)
+            send(s, at: from)
+            publish()
+            return changed()
+        }
+        if from > 0 {
+            song = s
+            seconds = from
+            playing = true
+            load(s, at: from)
             publish()
             return changed()
         }
         leave()
         if nextID == s.track.id {
             swap(&now, &after)
-        } else if let item = item(s.track) {
+            base = nextBase
+        } else if let (item, from) = item(s.track) {
             now.replaceCurrentItem(with: item)
+            base = from
         }
         after.replaceCurrentItem(with: nil)
         nextID = nil
@@ -115,6 +140,7 @@ import SwiftUI
     func toggle() {
         guard song != nil else { return }
         playing.toggle()
+        if !playing { note() }
         if room != nil {
             settle()
             if !playing { order("room_pause") } else if cold { send(song!, at: seconds) } else {
@@ -161,6 +187,7 @@ import SwiftUI
     }
 
     private func jump(_ to: Double) {
+        if base != nil, let s = song { return load(s, at: to) }
         jumping += 1
         now.seek(to: CMTime(seconds: to, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             DispatchQueue.main.async { self?.jumping -= 1 }
@@ -179,11 +206,12 @@ import SwiftUI
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
 
-    private func item(_ t: Track) -> AVPlayerItem? {
+    private func item(_ t: Track, at: Double = 0) -> (AVPlayerItem, Double?)? {
+        if let s = source(t, at, plain.contains(t.id)) { return s }
         nonisolated struct Stream: Decodable, Sendable { let url: URL, token: String }
         guard let s: Stream = try? engine.now("stream", ["part": t.part]) else { return nil }
         // The token goes in a header, never in the address.
-        return AVPlayerItem(asset: AVURLAsset(url: s.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["X-Plex-Token": s.token]]))
+        return (AVPlayerItem(asset: AVURLAsset(url: s.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["X-Plex-Token": s.token]])), nil)
     }
 
     private func leave() {
@@ -197,15 +225,41 @@ import SwiftUI
 
     private func follow() {
         ticker = now.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 2), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { if let self, self.playing, self.jumping == 0 { self.seconds = max(0, t.seconds) } }
+            MainActor.assumeIsolated { if let self, self.playing, self.jumping == 0 { self.seconds = max(0, t.seconds + (self.base ?? 0)) } }
         }
         ending = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: now.currentItem, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.skip(1) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // The server stopped sending it partway.
+                if self.base != nil, self.left > 8 { self.unmake() } else { self.skip(1) }
+            }
         }
         watch = [now.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] p, _ in
             let started = p.timeControlStatus == .playing
             DispatchQueue.main.async { if started { self?.began() } }
         }]
+        guard base != nil, let item = now.currentItem else { return }
+        watch.append(item.observe(\.status, options: [.initial, .new]) { [weak self] i, _ in
+            let failed = i.status == .failed
+            DispatchQueue.main.async { if failed, let self, self.now.currentItem === i { self.unmake() } }
+        })
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            guard let self, now.currentItem === item, playing, item.currentTime().seconds < 0.1 else { return }
+            unmake()
+        }
+    }
+
+    /// The server couldn't make this song smaller, so its own file plays instead.
+    private func unmake() {
+        guard let s = song, plain.insert(s.track.id).inserted else { return skip(1) }
+        load(s, at: seconds)
+    }
+
+    /// Whether the next song is already loaded nearly to its end, so it plays without a connection.
+    func holds(_ t: Track) -> Bool {
+        guard nextID == t.id, let i = after.currentItem, let r = i.loadedTimeRanges.first?.timeRangeValue else { return false }
+        return r.end.seconds > Double(t.ms) / 1000 * 0.9
     }
 
     private func began() {
@@ -214,15 +268,22 @@ import SwiftUI
         startTimes.append(Double(d.components.seconds) * 1e3 + Double(d.components.attoseconds) / 1e15)
         self.asked = nil
         guard let s = song else { return }
-        heard(s.track)
+        heard(s, seconds)
         prepare()
+    }
+
+    /// A song that's all but over is left at its start.
+    private func note() {
+        guard let s = song else { return }
+        noted = seconds
+        noting(s, Double(s.track.ms) / 1000 - seconds < 10 ? 0 : seconds)
     }
 
     /// A song counts once nine tenths of it has gone by, the same as in Plex's own apps. A jump on its own doesn't count.
     private func tally(_ by: Double) {
         guard !told, playing, by > 0, by < 5, let s = song, s.track.ms > 0, seconds >= Double(s.track.ms) / 1000 * 0.9 else { return }
         told = true
-        counted(s.track)
+        counted(s)
     }
 
     /// Loads the start of whatever comes next. Called again when the queue changes.
@@ -231,7 +292,9 @@ import SwiftUI
         if room != nil { return fill() }
         let t = upcoming()
         guard t?.id != nextID else { return }
-        after.replaceCurrentItem(with: t.flatMap(item))
+        let i = t.flatMap { item($0) }
+        after.replaceCurrentItem(with: i?.0)
+        nextBase = i?.1
         nextID = t?.id
     }
 
@@ -265,7 +328,7 @@ import SwiftUI
             if !over { settle() }
         } else {
             // A jump that hasn't landed yet still counts.
-            if room == nil, song != nil, now.currentItem != nil, jumping == 0 { seconds = max(0, now.currentTime().seconds) }
+            if room == nil, song != nil, now.currentItem != nil, jumping == 0 { seconds = max(0, now.currentTime().seconds + (base ?? 0)) }
             old = room.map(Place.room) ?? .here
             if !over { settle() }
         }
@@ -315,8 +378,10 @@ import SwiftUI
 
     private func load(_ s: Queued, at: Double) {
         leave()
-        now.replaceCurrentItem(with: item(s.track))
-        jump(at)
+        let i = item(s.track, at: at)
+        now.replaceCurrentItem(with: i?.0)
+        base = i?.1
+        if base == nil { jump(at) }
         follow()
         if playing { now.playImmediately(atRate: 1) }
         prepare()
@@ -546,8 +611,8 @@ import SwiftUI
         let d = ContinuousClock.now - mark.when, due = l.reduce(0) { $0 + Double($1.track.ms) / 1000 } - mark.at + at
         guard Double(d.components.seconds) >= due - 5 else { return false }
         for (i, s) in l.enumerated() where i > 0 || !told {
-            if i > 0 { heard(s.track) }
-            counted(s.track)
+            if i > 0 { heard(s, 0) }
+            counted(s)
         }
         return true
     }
@@ -559,7 +624,18 @@ import SwiftUI
         finished(l, then: 0)
     }
 
+    /// Waits for the room's own word on what it's doing, for when the app was asleep.
+    func catchUp() async {
+        guard room != nil, !cold else { return }
+        let asked = ContinuousClock.now
+        while word < asked, .now - asked < .seconds(6) { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    /// Waits until the room has been told everything.
+    func done() async { await orders?.value }
+
     private func heard(_ s: RoomState, after gap: Duration) {
+        word = .now
         var moved = false
         if let old = room, let id = s.lead, let new = heir(old, id) {
             let was = mark
@@ -592,7 +668,7 @@ import SwiftUI
             }
             playing = s.state != "paused"
             publish()
-            heard(q.track)
+            heard(q, 0)
             return prepare()
         }
         switch s.state {
@@ -627,12 +703,16 @@ import SwiftUI
         kept()
         guard let s = song else { return }
         let c = MPNowPlayingInfoCenter.default()
+        #if !os(macOS)
+        // A phone only offers these controls for its own sound.
+        if room != nil, old == nil { return c.nowPlayingInfo = nil }
+        #endif
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: s.track.title, MPMediaItemPropertyArtist: s.track.artist ?? s.album.artist,
             MPMediaItemPropertyAlbumTitle: s.album.title, MPMediaItemPropertyPlaybackDuration: Double(s.track.ms) / 1000,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: seconds, MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
         ]
-        if let i = art.ready(s.album, ArtStore.small) { info[MPMediaItemPropertyArtwork] = Device.picture(i) }
+        if let i = art.ready(s.album, ArtStore.large) ?? art.ready(s.album, ArtStore.small) { info[MPMediaItemPropertyArtwork] = Device.picture(i) }
         c.nowPlayingInfo = info
         c.playbackState = playing ? .playing : .paused
     }

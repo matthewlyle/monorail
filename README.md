@@ -4,7 +4,7 @@ A music player for your own Plex library. Mac first.
 
 - `engine/`: the shared Rust engine.
 - `mac/`: the Mac app. `mac/build.sh run` builds and opens it.
-- `docs/`: what the app does (`app.md`) and how its colours work (`colour.md`).
+- `docs/`: what the app does (`app.md`), how its colours work (`colour.md`), and the plan for iPhone (`iphone.md`).
 - `mockups/`: the approved mockup, and one for filters.
 - `tools/fake_plex.py`: a stand-in Plex server for tests.
 - `tools/check_shared.sh`: checks that the files the Mac and iPhone apps share still compile for iPhone.

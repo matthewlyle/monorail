@@ -111,11 +111,13 @@ let settings: UserDefaults = {
         shelfmark = account?.library.map { Shelfmark(server: $0.id, section: $0.section) }
         rename()
         player.changed = { [weak self] in self?.follow() }
-        player.next = { [weak self] in self?.advance(0) }
+        player.next = { [weak self] in self?.advance() }
         player.previous = { [weak self] in self?.previous() }
-        player.upcoming = { [weak self] in self.flatMap { ($0.queue.first ?? $0.after.first)?.track } }
-        player.heard = { [weak self, engine] t in self?.justPlayed.insert(t.album); Task { let _: Done? = try? await engine.call("heard", ["album": t.album, "track": t.id]) } }
-        player.counted = { [engine] t in Task { let _: Done? = try? await engine.call("played", ["track": t.id, "ms": t.ms]) } }
+        player.upcoming = { [weak self] in self.flatMap { s in (s.queue.first { s.canPlay($0.track) } ?? s.after.first { s.canPlay($0.track) })?.track } }
+        let note = { [engine] (q: Queued, at: Double) in _ = Task { let _: Done? = try? await engine.call("heard", ["album": q.track.album, "track": q.track.id, "from": at, "radio": q.stray]) } }
+        player.heard = { [weak self] q, at in self?.justPlayed.insert(q.track.album); note(q, at) }
+        player.noting = note
+        player.counted = { [engine] q in Task { let _: Done? = try? await engine.call("played", ["album": q.track.album, "track": q.track.id, "ms": q.track.ms, "radio": q.stray]) } }
         player.ahead = { [weak self] in self.map { Array(($0.queue + $0.after).prefix(200)) } ?? [] }
         player.reached = { [weak self] id in self?.reached(id) }
         player.over = { [weak self] l in
@@ -151,6 +153,8 @@ let settings: UserDefaults = {
     @ObservationIgnored private var left: Left?
     @ObservationIgnored private var file: URL!
     @ObservationIgnored private var picking = false
+    /// A room was left playing and hasn't been found yet.
+    var finding: Bool { left != nil || picking }
 
     private func keep() {
         guard let r = player.room, let s = player.song else {
@@ -347,6 +351,14 @@ let settings: UserDefaults = {
     func signedIn() {}
     /// The library is new or different.
     func filled() {}
+    /// The server is at another address, or wants another key.
+    func relocated() {}
+    /// Without a connection, only some songs can.
+    func canPlay(_ t: Track) -> Bool { true }
+    /// The only albums something similar may come from, or nil for all of them.
+    var within: [String]? { nil }
+    /// The only songs a radio may pick, or nil for all of them.
+    var withinSongs: [String]? { nil }
     func recoloured() {}
     /// The list of songs is different. `arriving` are new in it, and `turning` means they take the place of others.
     func queueChanged(arriving: Set<Int> = [], turning: Bool = false) {}
@@ -393,6 +405,7 @@ let settings: UserDefaults = {
         guard s.url != old.url || s.token != old.token || s.others != old.others else { return }
         account?.library = s
         remember()
+        relocated()
         if s.url != old.url { player.moved() }
     }
 
@@ -506,14 +519,14 @@ let settings: UserDefaults = {
     }
 
     /// Plays a song, then the rest of what it's in. Songs you added yourself stay, after those.
-    func begin(_ l: [Record], at i: Int) {
+    func begin(_ l: [Record], at i: Int, from second: Double = 0) {
         if let r = l.first, r.kind == .playlist { heardPlaylists[r.id] = Int(Date.now.timeIntervalSince1970) }
-        let all = l.flatMap(waiting), at = min(i, max(0, all.count - 1))
-        guard all.indices.contains(at) else { return }
+        let all = l.flatMap(waiting), from = min(i, max(0, all.count - 1))
+        guard let at = all.indices.dropFirst(from).first(where: { canPlay(all[$0].track) }) else { return }
         silence()
         leave(for: all[at])
         queue = Array(all[(at + 1)...]) + queue.filter(\.mine)
-        withAnimation(.snappy46) { player.play(all[at]) }
+        withAnimation(.snappy46) { player.play(all[at], from: at == i ? second : 0) }
     }
 
     func start(_ g: Go) { start(records(g)) }
@@ -581,6 +594,7 @@ let settings: UserDefaults = {
         let l = line
         guard l.indices.contains(i) else { return }
         if l[i] == player.song { return toggle() }
+        guard canPlay(l[i].track) else { return }
         let back = i < played.count
         guard let s = back ? rewind(i) : advance(i - played.count - (player.song == nil ? 0 : 1)) else { return }
         withAnimation(.snappy46) { player.play(s, forward: !back) }
@@ -603,23 +617,24 @@ let settings: UserDefaults = {
 
     /// What Previous plays: the song before on the same record, or else the last one played.
     private func previous() -> Queued? {
-        if let s = player.song, !s.mine, !s.stray, s.index > 0, played.last?.record != s.record, let q = waiting(s.record).last(where: { $0.index < s.index }) {
+        if let s = player.song, !s.mine, !s.stray, s.index > 0, played.last?.record != s.record, let q = waiting(s.record).last(where: { $0.index < s.index && canPlay($0.track) }) {
             queue.insert(s, at: 0)
             return q
         }
-        return rewind(played.count - 1)
+        return rewind(played.lastIndex { canPlay($0.track) } ?? -1)
     }
 
-    private func advance(_ i: Int) -> Queued? {
+    /// What Next plays, or the one at `i` after what's playing.
+    private func advance(_ i: Int? = nil) -> Queued? {
         // Skipping again before the server has answered still gets something, from what's saved.
-        if radio != nil, tuned, queue.isEmpty, after.count <= i {
+        if radio != nil, tuned, queue.isEmpty, after.count <= i ?? 0 {
             after += air(try? engine.now("radio", request(ask: false)))
         } else if radio == nil, similar, queue.isEmpty, after.isEmpty, let s = lastAlbum {
             looking?.cancel()
-            follow(with: (try? engine.now("similar", ["album": s, "not": taken, "ask": false])) ?? nil)
+            follow(with: (try? engine.now("similar", wish(s, ask: false))) ?? nil)
         }
         let l = queue + after
-        guard l.indices.contains(i) else { leave(); return nil }
+        guard let i = i ?? l.firstIndex(where: { canPlay($0.track) }), l.indices.contains(i) else { leave(); return nil }
         leaving(l[i].id)
         leave()
         if i < queue.count { queue.removeFirst(i + 1) } else if radio != nil {
@@ -638,6 +653,26 @@ let settings: UserDefaults = {
 
     private var taken: [String] { Array(Set((played + queue + (player.song.map { [$0] } ?? [])).map(\.album.id)).union(passed)) }
 
+    private func wish(_ s: String, ask: Bool) -> [String: any Sendable] {
+        var w: [String: any Sendable] = ["album": s, "not": taken, "ask": ask && within == nil]
+        if let within { w["only"] = within }
+        return w
+    }
+
+    /// What follows can't be played any more, so something else does.
+    func rethink() {
+        guard after.contains(where: { !canPlay($0.track) }) || after.isEmpty else { return player.prepare() }
+        if radio != nil {
+            // The songs that still play stay, and others join them.
+            after.removeAll { !canPlay($0.track) }
+            tuning = false
+            return changed()
+        }
+        seed = nil
+        lookAhead()
+        player.prepare()
+    }
+
     /// Finds what follows as soon as the end of the queue changes, long before it's needed.
     func lookAhead() {
         if radio != nil { return tune() }
@@ -647,7 +682,7 @@ let settings: UserDefaults = {
         looking?.cancel()
         guard let s else { after = []; return }
         looking = Task {
-            let id: String? = try? await engine.call("similar", ["album": s, "not": taken, "ask": true]) as String?
+            let id: String? = try? await engine.call("similar", wish(s, ask: true)) as String?
             guard !Task.isCancelled else { return }
             let turn = turning
             if turn {
@@ -679,8 +714,17 @@ let settings: UserDefaults = {
 
     /// Starts with one of the artist's songs.
     func startRadio(_ artist: String) {
-        guard let s: [String] = (try? engine.now("radio_start", ["artist": artist])) ?? nil, let q = air([s]).first else { return }
+        var d: [String: any Sendable] = ["artist": artist]
+        if let withinSongs { d["only"] = withinSongs }
+        guard let s: [String] = (try? engine.now("radio_start", d)) ?? nil, let q = air([s]).first else { return }
         start(Radio(name: artist, artist: artist), with: q)
+    }
+
+    /// Starts with these songs, and picks its own after them.
+    func startRadio(_ artist: String, with l: [Track]) {
+        let l = air(l.map { [$0.album, $0.id] })
+        guard let q = l.first else { return }
+        start(Radio(name: artist, artist: artist), with: q, then: Array(l.dropFirst()))
     }
 
     /// Starts with the song. If it's the one playing, it carries on.
@@ -689,10 +733,10 @@ let settings: UserDefaults = {
         start(Radio(name: t.title, artist: q.album.artist, track: t.id), with: q)
     }
 
-    private func start(_ r: Radio, with q: Queued) {
+    private func start(_ r: Radio, with q: Queued, then rest: [Queued] = []) {
         looking?.cancel()
         silence()
-        (radio, aired, queue, after) = (r, [q.track.id], queue.filter(\.mine), [])
+        (radio, aired, queue, after) = (r, Set(([q] + rest).map(\.track.id)), queue.filter(\.mine), rest)
         turning = false
         if player.song?.track.id == q.track.id {
             if !player.playing { withAnimation(.snappy46) { player.toggle() } }
@@ -714,7 +758,7 @@ let settings: UserDefaults = {
         (l ?? []).compactMap { x in
             guard x.count == 2, let a = lists.byID[x[0]] else { return nil }
             let r = Lists.record(a), all = songs(r)
-            guard let i = all.firstIndex(where: { $0.id == x[1] }) else { return nil }
+            guard let i = all.firstIndex(where: { $0.id == x[1] }), canPlay(all[i]) else { return nil }
             queued += 1
             aired.insert(x[1])
             return Queued(id: queued, record: r, track: all[i], index: i, album: a, stray: true)
@@ -723,7 +767,8 @@ let settings: UserDefaults = {
 
     private func request(ask: Bool, fresh: Bool = false) -> [String: any Sendable] {
         let before = Array(((player.song.map { [$0] } ?? []) + queue + (fresh ? [] : after)).suffix(4))
-        var d: [String: any Sendable] = ["artist": radio?.artist ?? "", "not": Array(aired), "last": before.map(\.album.artist), "count": 25, "ask": ask]
+        var d: [String: any Sendable] = ["artist": radio?.artist ?? "", "not": Array(aired), "last": before.map(\.album.artist), "count": 25, "ask": ask && withinSongs == nil]
+        if let withinSongs { d["only"] = withinSongs }
         if let t = radio?.track { d["track"] = t; d["from"] = before.last?.track.id }
         return d
     }
@@ -788,6 +833,7 @@ let settings: UserDefaults = {
     /// With nothing playing, Play starts the queue, or goes back to the last song.
     func toggle() {
         if player.song != nil { return withAnimation(.snappy46) { player.toggle() } }
-        jump(queue.isEmpty && after.isEmpty ? played.count - 1 : played.count)
+        let l = line
+        jump(l.indices.dropFirst(played.count).first { canPlay(l[$0].track) } ?? played.count - 1)
     }
 }

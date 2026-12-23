@@ -12,6 +12,8 @@ struct Record: Hashable {
     enum Kind { case album, playlist }
     let kind: Kind, id: String, title: String, line: String, artist: String?, albums: [String]
     var start = 0
+    /// The second to start that song at.
+    var from = 0.0
 
     static func == (a: Record, b: Record) -> Bool { a.kind == b.kind && a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id); h.combine(kind) }
@@ -23,7 +25,10 @@ struct Entry {
     let go: Go, title: String, sub: String, covers: [Album], look: Look
     /// Shown large while scrolling quickly.
     var mark = ""
-    var note = ""
+    /// The song it was left at.
+    var paused: String?
+    var note: String { paused.map { "Paused at \($0)" } ?? "" }
+    var from: Double { if case .record(let r) = go { r.from } else { 0 } }
     var photo: String? = nil
 }
 

@@ -133,6 +133,7 @@ pub struct Tag {
 pub struct Media {
     #[serde(rename = "audioCodec")]
     pub codec: String,
+    pub bitrate: Option<u32>,
     #[serde(rename = "Part")]
     pub parts: Vec<Part>,
 }
@@ -141,6 +142,7 @@ pub struct Media {
 #[serde(default)]
 pub struct Part {
     pub key: String,
+    pub size: Option<u64>,
 }
 
 /// A song that was heard, waiting for its server to know.

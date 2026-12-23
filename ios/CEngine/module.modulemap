@@ -1,0 +1,4 @@
+module CEngine {
+    header "../../mac/Sources/CEngine/include/engine.h"
+    export *
+}
