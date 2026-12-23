@@ -69,6 +69,7 @@ import SwiftUI
         let l = LockScreen()
         lock = l
         RemotePress.act = { await l.press($0) }
+        Phrases.updateAppShortcutParameters()
     }
 
     // MARK: Connection
@@ -85,6 +86,14 @@ import SwiftUI
         }
     }
 
+    /// Siri can open the app and ask for music before the connection has been looked at.
+    func settle() {
+        guard paths.currentPath.status == .unsatisfied, reach != .none else { return }
+        settling?.cancel()
+        reach = .none
+        shifted()
+    }
+
     private func shifted() {
         if offline { rethink() } else {
             // The next song may have to be another size.
@@ -98,9 +107,15 @@ import SwiftUI
     private func pretend() {
         guard ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"] != nil else { return }
         Task { [weak self] in
-            var last = ""
+            var last = "", asked = ""
             while let self {
                 try? await Task.sleep(for: .milliseconds(200))
+                // Siri can't be spoken to in the simulator, so checks leave the words here.
+                let words = (try? String(contentsOf: URL.temporaryDirectory.appending(path: "ask"), encoding: .utf8)) ?? ""
+                if words != asked {
+                    asked = words
+                    await Siri.check(words)
+                }
                 let said = (try? String(contentsOf: URL.temporaryDirectory.appending(path: "net"), encoding: .utf8)) ?? ""
                 guard said != last, let n = ["none": Net.none, "mobile": .mobile, "wifi": .wifi][said] else { continue }
                 last = said
@@ -259,7 +274,11 @@ import SwiftUI
 
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
     override func showSignIn(_ page: URL) { window?.rootViewController?.present(SFSafariViewController(url: page), animated: true) }
-    override func filled() { screens?.retab(); screens?.fill() }
+    override func filled() {
+        screens?.retab()
+        screens?.fill()
+        Phrases.updateAppShortcutParameters()
+    }
 
     /// The tabs beside search. Apple's bar fits four, and turns a fifth into a list of its own.
     var bar: [Tab] { Array(tabs.prefix(Self.most)) }

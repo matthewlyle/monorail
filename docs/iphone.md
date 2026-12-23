@@ -11,7 +11,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 | In the first version | Straight after | Later |
 |---|---|---|
 | The four tabs, Room, the queue, similar records, artist pages, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
-| Downloads you pick. **Decided.** | | Widgets, Siri and Shortcuts, Spotlight, CarPlay |
+| Downloads you pick. **Decided.** | | Widgets (mocked up), Spotlight, CarPlay |
 | Lock Screen, Dynamic Island, AirPods and AirPlay | | |
 | Reduce Motion, VoiceOver and larger text | | |
 
@@ -179,6 +179,22 @@ What the engine needs added or changed:
 ## Picking up again
 
 The large album on Home shows a pause sign, the time you stopped at and the song. Playing it carries on from that second. The time is saved when you pause, every ten seconds, and when something else starts. In a song's last ten seconds it counts as finished.
+
+## Siri
+
+**Built 22 December 2026.** It all works without opening tinytunes, and from fully closed.
+
+- "Play Mogwai in tinytunes", "Play Mogwai radio in tinytunes", "Play Hard Life in tinytunes" and "Play my Late Night playlist in tinytunes" work without setting anything up. iOS learns the 150 artists and albums played most recently, and the first 150 playlists, each time the app starts.
+- "Play tinytunes" carries on with what's paused, or with the first album on Home, at the song it was left at.
+- For anything else, Siri hands over the words and tinytunes' own search finds the match. It understands "by", "the album", "the song", "playlist" and "radio", and "play next" or "add to queue".
+- Without a connection it plays what's downloaded. For anything else, Siri says it isn't downloaded.
+- tinytunes doesn't shuffle, so asking Siri to shuffle plays in order.
+- The same phrases show up in the Shortcuts app by themselves. Nothing more is built for Shortcuts.
+- Siri can't be spoken to in the simulator. There, the words were given straight to the app, and Play and Mogwai's radio were tapped in the Shortcuts app. Speaking to it has to be tried on the iPhone.
+
+## Widgets
+
+Mocked up in `mockups/iphone/widgets.html`, in two looks, with one for the Lock Screen. Not built.
 
 ## Accessibility
 
