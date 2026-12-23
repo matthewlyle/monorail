@@ -331,17 +331,17 @@ import SwiftUI
         let d = model.downloads, stop = item(tile ? "Stop Downloading" : "Stop Downloading Radio", "xmark") { d.remove(radio: a) }
         return switch d.state(radio: a) {
         case .none: model.offline ? [] : [item("Download Radio", "arrow.down") { model.download(radio: a) }]
-        case .done: (tile && !model.offline ? [item("Get New Songs", "arrow.clockwise") { model.download(radio: a, again: true) }] : []) + [item(tile ? "Remove Download" : "Remove Downloaded Radio", "trash") { d.remove(radio: a) }]
+        case .done: (tile && !model.offline ? [item("Get New Songs", "arrow.clockwise") { model.download(radio: a, shown: true) }] : []) + [item(tile ? "Remove Download" : "Remove Downloaded Radio", "trash") { d.remove(radio: a) }]
         case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
         case .going, .waiting: [stop]
         }
     }
 
-    /// Its tile on Home shows how far it is. From anywhere else, a few words say it has begun.
-    private func download(radio a: String, again: Bool = false) {
+    /// Its tile on Home and its artist's page show how far it is. From anywhere else, a few words say it has begun.
+    func download(radio a: String, shown: Bool = false) {
         Touch.tap()
         let waits = net == .mobile && !downloads.roams
-        if !again { screens?.say(waits ? "\(a) radio will download on Wi-Fi" : "Downloading \(a) radio") }
+        if !shown || waits { screens?.say(waits ? "\(a) radio will download on Wi-Fi" : "Downloading \(a) radio") }
         Task { if await !downloads.keep(radio: a) { screens?.say("Couldn't download \(a) radio") } }
     }
 

@@ -305,3 +305,106 @@ extension UIView {
         CATransaction.commit()
     }
 }
+
+/// The end of the Radio button. It downloads the radio, with a ring that fills as songs arrive, and turns solid once they're all here.
+final class RadioKeepButton: UIButton {
+    static let wide: CGFloat = 48
+    private static let side: CGFloat = 26
+    private let disc = UIView(), icon = UIImageView(), ring = CAShapeLayer(), arc = CAShapeLayer(), line = UIView()
+    private var artist: String?, seen: Downloads.State?, name = ""
+    /// There's nothing it can do: it isn't downloaded, and there's no connection.
+    private(set) var idle = false
+    var changed: () -> Void = {}
+
+    init() {
+        super.init(frame: .zero)
+        let b = CGRect(x: 0, y: 0, width: Self.side, height: Self.side)
+        for v in [line, disc] { v.isUserInteractionEnabled = false; addSubview(v) }
+        line.backgroundColor = UIColor(white: 1, alpha: 0.22)
+        disc.bounds = b
+        disc.layer.cornerRadius = Self.side / 2
+        for (l, c) in [(ring, 0.25), (arc, 1.0)] {
+            l.frame = b
+            l.path = UIBezierPath(arcCenter: CGPoint(x: b.midX, y: b.midY), radius: Self.side / 2 - 1.5, startAngle: -.pi / 2, endAngle: .pi * 1.5, clockwise: true).cgPath
+            l.fillColor = nil
+            l.lineWidth = 2.5
+            l.lineCap = .round
+            l.strokeColor = UIColor(white: 1, alpha: c).cgColor
+            l.opacity = 0
+            disc.layer.addSublayer(l)
+        }
+        arc.strokeEnd = 0
+        icon.frame = b
+        icon.contentMode = .center
+        disc.addSubview(icon)
+        showsLargeContentViewer = true
+        largeContentImage = UIImage(systemName: "arrow.down")
+        menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] f in f(self?.artist.map { Model.keeping(radio: $0, tile: true) } ?? []) }])
+        addAction(UIAction { [weak self] _ in
+            guard let a = self?.artist, model.downloads.state(radio: a) == .none else { return }
+            model.download(radio: a, shown: true)
+        }, for: .touchUpInside)
+        configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.disc.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.86, y: 0.86) : .identity } }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ a: String) {
+        if artist != a { (artist, seen) = (a, nil) }
+        update()
+    }
+
+    override func updateProperties() { super.updateProperties(); update() }
+
+    private func update() {
+        guard let a = artist else { return }
+        let d = model.downloads, s = d.state(radio: a), begins = d.isPicking(radio: a), first = seen == nil, was = seen
+        let p = d.progress(radio: a), busy = begins || s != .none && s != .done
+        seen = s
+        let image = switch s {
+        case .waiting: d.needsWiFi ? "wifi" : "wifi.slash"
+        case .stuck: "arrow.clockwise"
+        case .full: "exclamationmark"
+        default: "arrow.down"
+        }
+        if image != name {
+            name = image
+            icon.image = UIImage(systemName: image, withConfiguration: UIImage.SymbolConfiguration(pointSize: image.hasPrefix("wifi") ? 11 : 14, weight: .semibold))
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(first)
+        for l in [ring, arc] { l.opacity = busy ? 1 : 0 }
+        arc.strokeEnd = begins || s == .none ? 0 : p
+        CATransaction.commit()
+        let full = s == .done && !begins
+        disc.backgroundColor = full ? .white : .clear
+        icon.tintColor = full ? .black : .white
+        showsMenuAsPrimaryAction = s != .none
+        isContextMenuInteractionEnabled = s != .none
+        isEnabled = !(begins && s == .none)
+        accessibilityLabel = switch s {
+        case .none: begins ? "Downloading radio" : "Download radio"
+        case .done: "Radio downloaded"
+        case .going: "Downloading radio"
+        case .waiting: d.needsWiFi ? "Radio, waiting for Wi-Fi" : "Radio, waiting"
+        case .stuck: "Some of the radio's songs couldn't be downloaded"
+        case .full: "Radio, no space left"
+        }
+        accessibilityValue = if case .going(let n, let all) = s { "\(n) of \(all) songs" } else { nil }
+        largeContentTitle = accessibilityLabel
+        let none = s == .none && !begins && model.offline
+        if none != idle { idle = none; changed() }
+        guard !first, was != s else { return }
+        if s == .stuck || s == .full { Touch.no() }
+        if s == .done, was != Downloads.State.none {
+            if !model.calm { disc.layer.spring("transform.scale", 0.7, 1, time: 0.55, bounce: 0.45) }
+            Touch.done()
+            announce("Downloaded \(a) radio")
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        line.frame = CGRect(x: 0, y: bounds.midY - 11, width: 1, height: 22)
+        disc.center = CGPoint(x: bounds.midX - 1.5, y: bounds.midY)
+    }
+}

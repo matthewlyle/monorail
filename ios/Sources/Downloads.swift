@@ -35,6 +35,8 @@ import UIKit
     private(set) var running: Set<String> = []
     private var failed: Set<String> = []
     private var full = false
+    /// It ran out of space, but a radio's old songs are making room.
+    @ObservationIgnored private var tight = false
     /// Albums with a song here, and with all of them.
     private(set) var some: Set<String> = []
     private(set) var whole: Set<String> = []
@@ -50,7 +52,8 @@ import UIKit
     @ObservationIgnored private var radios: [String: Picks] = [:]
     /// The songs a radio had before, while new ones arrive.
     @ObservationIgnored private var old: [Want: [Track]] = [:]
-    @ObservationIgnored private var picking: Set<String> = []
+    /// Radios whose songs are being chosen.
+    private var picking: Set<String> = []
     @ObservationIgnored private var shelf: Shelfmark?
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var tries: [String: Int] = [:]
@@ -89,6 +92,7 @@ import UIKit
         return state(w)
     }
     func state(radio a: String) -> State { state(Want(radio: a)) }
+    func isPicking(radio a: String) -> Bool { picking.contains(a) }
 
     private func state(_ w: Want) -> State {
         guard wants.contains(w), let l = songs[w], !l.isEmpty else { return .none }
@@ -186,12 +190,14 @@ import UIKit
     }
     func remove(_ t: Track) { drop([Want(t)]) }
 
-    /// Stopping new songs on their way goes back to the old ones.
+    /// Stopping new songs on their way goes back to the old ones. New ones that took an old one's place stay.
     func remove(radio a: String) {
         let w = Want(radio: a)
-        guard let was = radios[a]?.old else { return drop([w]) }
         let l = songs[w] ?? []
-        radios[a] = Picks(songs: was)
+        guard let was = radios[a]?.old else { return drop([w]) }
+        let new = l.filter { t in has(t) && !was.contains { $0[1] == t.id } }.prefix(max(0, l.count - was.count))
+        guard !was.isEmpty || !new.isEmpty else { return drop([w]) }
+        radios[a] = Picks(songs: was + new.map { [$0.album, $0.id] })
         release(l)
     }
 
@@ -219,21 +225,35 @@ import UIKit
         changed()
     }
 
-    /// A radio's old songs go once the new ones are all here, or when they're in the way.
-    private func tidy(all: Bool = false) -> Bool {
-        let l = wants.filter { radios[$0.id]?.old != nil && $0.radio == true && (all || state($0) == .done) }
-        guard !l.isEmpty else { return false }
+    /// A radio's old songs go once the new ones are all here.
+    private func tidy() {
+        let l = wants.filter { radios[$0.id]?.old != nil && $0.radio == true && state($0) == .done }
+        guard !l.isEmpty else { return }
         for w in l { radios[w.id]?.old = nil }
         save()
         resolve()
         let needed = needed
         for id in Array(files.keys) where !needed.contains(id) { delete(id) }
-        return true
+    }
+
+    /// With no space left, a new song takes the place of one of a radio's old ones.
+    private func swap() -> Bool {
+        for w in wants where w.radio == true {
+            while let x = radios[w.id]?.old?.popLast() {
+                resolve()
+                guard files[x[1]] != nil, !needed.contains(x[1]) else { continue }
+                delete(x[1])
+                guard files[x[1]] == nil else { continue }
+                save()
+                return true
+            }
+        }
+        return false
     }
 
     /// Tries again with whatever couldn't be fetched.
     func retry() {
-        (failed, tries, full) = ([], [:], false)
+        (failed, tries, full, tight) = ([], [:], false, false)
         feed()
     }
 
@@ -301,7 +321,7 @@ import UIKit
             let needed = needed
             for id in Array(files.keys) where !needed.contains(id) { delete(id) }
         }
-        _ = tidy()
+        tidy()
         count()
         retry()
         if picked != was { changed() }
@@ -437,7 +457,8 @@ import UIKit
             if let folder, let old = files[id], old.name != e.tag.name { try? FileManager.default.removeItem(at: folder.appending(path: old.name)) }
             files[id] = File(name: e.tag.name, bytes: n)
             let was = (some, whole)
-            _ = tidy()
+            tidy()
+            if tight { tight = swap() }
             count()
             if was != (some, whole) { changed() }
             if let t = wants.first(where: { $0.song == id }).flatMap({ songs[$0]?.first }), !isCovered(t), UIApplication.shared.applicationState == .active {
@@ -447,7 +468,8 @@ import UIKit
         case .stopped: break
         case .full where mine:
             log.error("no space for a song")
-            if !tidy(all: true) { full = true }
+            tight = swap()
+            full = !tight
         case .failed(let code) where mine:
             log.error("a song didn't arrive: \(code)")
             tries[id, default: 0] += 1
