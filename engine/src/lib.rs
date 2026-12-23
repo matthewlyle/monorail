@@ -142,7 +142,6 @@ enum Request {
     Pin { #[serde(default)] platform: Option<String> },
     PinToken { id: u64, code: String },
     /// Finds the server again. The reply has its credential, for the app to keep in the Keychain.
-    FindServer { account: String },
     UseServer { server: Server },
     /// Moves to the best address from here. The reply is the server, to keep.
     Locate { account: String },

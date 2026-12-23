@@ -76,12 +76,23 @@ The same player, made for on the go: your whole library, downloads for when ther
 - "Downloads and data" has Offline, the switches for smaller songs and for downloading on mobile data, and how much is downloaded, with "Remove all".
 - The library row opens the list, which slides in from the right while the sheet changes height with it. The back button or a swipe to the right goes back. With Reduce Motion the pages fade.
 - The list has every server with music and its libraries, and opens showing the one in use. Choosing another gets it ready while the old one stays, then the music stops and the sheet makes way for the new Home. Back on the first page, the row says which one is on its way.
-- Signing out asks once, then goes back to the first screen.
+- Signing out asks once, then goes back to the welcome.
 - Signing out removes every download. Changing library keeps them.
 - Each library has a small stack of its own covers beside it, and the one in use has a tick. While a library is fetched for the first time its row grows, and covers drop onto the stack as they arrive.
 - Then the stack lifts out of Settings, the sheet drops away, and the covers are dealt into Home. A touch finishes it early. With Reduce Motion the page only fades.
 - Home's title is the library's name.
 - Downloads belong to one library, because servers reuse the same album numbers.
+
+**The welcome and your first library.** **Built 23 December 2026,** with the pages, words and speaker in `app.md`. What's different here:
+
+- Plex's page slides up over the speaker inside tinytunes, and closes by itself once you've signed in. Closing it, or swiping it down, goes back to the welcome.
+- The covers rest around the speaker, clear of the words and of where "Choose another" goes, and each thump nudges them. A tap thumps the speaker and skips the wait.
+- They land on Home's own places by the same deal as changing library. Any cover of Home's that hadn't come out yet comes straight from the cone.
+- The first list is the one in Settings, without a tick or a row that grows.
+- Until a library is open, Siri finds nothing, and the widgets and Spotlight stay empty, as when you're signed out.
+- With the largest text the speaker shrinks first, then the page scrolls.
+
+Checked in the simulator with pretend servers. The beat in your hand, VoiceOver and Plex's real page still need trying on a phone.
 
 ## Movements
 

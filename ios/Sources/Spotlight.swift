@@ -29,7 +29,7 @@ final class Spotlight: NSObject, CSSearchableIndexDelegate {
     }
 
     private func tell() async {
-        let library = model.stage == .signedOut ? "" : model.shelfmark.map { "\($0.server)-\($0.section)" } ?? ""
+        let library = model.stage == .ready ? model.shelfmark.map { "\($0.server)-\($0.section)" } ?? "" : ""
         if library != told.library {
             do { try await Self.forget(nil) } catch { return log.error("spotlight: \(error.localizedDescription)") }
             told = Told(library: library)

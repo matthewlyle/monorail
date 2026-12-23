@@ -438,11 +438,48 @@ private struct LibraryPage: View {
     }
 }
 
+/// The first time, on a page of its own.
+struct ChooseLibrary: View {
+    @State private var here = false
+
+    var body: some View {
+        let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Choose a library").font(.system(size: Type.points(32), weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader).modifier(Rise(here, 0))
+                Text("You can change it later in Settings.").font(.system(size: Type.points(17), design: .rounded)).foregroundStyle(muted).padding(.top, 6).padding(.bottom, 8).modifier(Rise(here, 0))
+                ForEach(Array(l.servers.enumerated()), id: \.element.id) { i, s in VStack(spacing: 0) { ServerGroup(server: s, first: true) }.modifier(Rise(here, i + 1)) }
+                if let r = model.refusal { Text(r).font(strong).padding(.horizontal, 14).padding(.top, 18).modifier(Rise(here, l.servers.count + 1)) }
+            }
+            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 30).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden).foregroundStyle(.white)
+        .onAppear { here = true; if let r = model.refusal { announce(r) } }
+        .task { await model.piles.show(all, ask: true) }
+    }
+
+    /// Comes up from just below, a little after the one before.
+    private struct Rise: ViewModifier {
+        let here: Bool, i: Int
+        init(_ here: Bool, _ i: Int) { (self.here, self.i) = (here, i) }
+        func body(content: Content) -> some View {
+            content.opacity(here ? 1 : 0).offset(y: here || model.calm ? 0 : 8)
+                .animation(model.calm ? .easeOut(duration: 0.25) : .timingCurve(0.2, 0.9, 0.3, 1, duration: 0.45 * slow).delay((0.08 + 0.07 * Double(i)) * slow), value: here)
+        }
+    }
+}
+
 private struct ServerGroup: View {
     let server: Listing.Server
+    /// The first time, the covers go somewhere else, and there's nothing in use yet.
+    var first = false
 
     var body: some View {
         GroupName(name: server.name, note: !server.reached ? "Can't be reached" : server.owned ? nil : "Shared with you")
+        if !first || !server.libraries.isEmpty { rows }
+    }
+
+    private var rows: some View {
         VStack(spacing: 0) {
             ForEach(Array(server.libraries.enumerated()), id: \.element.section) { i, l in
                 if i > 0 { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 14) }
@@ -458,11 +495,11 @@ private struct ServerGroup: View {
     }
 
     private func row(_ l: Listing.Library, first: Bool, last: Bool) -> some View {
-        let mark = Shelfmark(server: server.id, section: l.section), piles = model.piles, big = piles.growing == mark, coming = model.heading == mark, gone = piles.flying.contains(mark)
+        let mark = Shelfmark(server: server.id, section: l.section), piles = model.piles, big = !first && piles.growing == mark, coming = model.heading == mark, gone = piles.flying.contains(mark)
         let on = model.heading == nil && model.shelfmark == mark && !gone, count = Lists.count(l.albums, "album")
         return Button { Touch.step(); model.change(to: mark) } label: {
             HStack(spacing: big ? 28 : 14) {
-                Pile(cards: gone || on ? [] : piles.cards[mark] ?? [], on: on, side: big ? 116 : 46)
+                Pile(cards: gone || on ? [] : first ? Array((piles.cards[mark] ?? []).suffix(Piles.resting)) : piles.cards[mark] ?? [], on: on, side: big ? 116 : 46, drops: first)
                     .background(Place(mark: mark))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l.title).font(strong).lineLimit(Type.isLarge || big ? 2 : 1).multilineTextAlignment(.leading)
@@ -492,6 +529,8 @@ private struct Arriving: View {
 /// A library's covers, thrown on top of each other. The one in use has a tick instead: its covers are out on the page.
 private struct Pile: View {
     let cards: [Piles.Card], on: Bool, side: CGFloat
+    /// They fall into place one after the other.
+    var drops = false
 
     var body: some View {
         ZStack {
@@ -503,7 +542,7 @@ private struct Pile: View {
                 Image(decorative: c.image, scale: 2).resizable().scaledToFill().frame(width: side, height: side).clipShape(.rect(cornerRadius: side * 0.045))
                     .shadow(color: .black.opacity(down < 4 ? 0.5 : 0), radius: 3, y: 1)
                     .rotationEffect(.degrees(Piles.angle(c.lean)))
-                    .transition(model.calm || side < 60 ? .opacity : .asymmetric(insertion: .modifier(active: Falling(on: true, lean: c.lean), identity: Falling(on: false, lean: c.lean)), removal: .identity))
+                    .transition(drops && !model.calm ? .modifier(active: Falling(on: true, lean: c.lean, far: 26), identity: Falling(on: false, lean: c.lean)).animation(.spring(duration: 0.5 * slow, bounce: 0.35).delay(0.05 * Double(i) * slow)) : model.calm || side < 60 ? .opacity : .asymmetric(insertion: .modifier(active: Falling(on: true, lean: c.lean), identity: Falling(on: false, lean: c.lean)), removal: .identity))
             }
         }
         .frame(width: side, height: side)
@@ -515,8 +554,9 @@ private struct Pile: View {
 
 private struct Falling: ViewModifier {
     let on: Bool, lean: Int
+    var far = 120.0
     func body(content: Content) -> some View {
-        content.scaleEffect(on ? 1.35 : 1).rotationEffect(.degrees(on ? Piles.angle(lean) * 2 : 0)).offset(x: on ? Piles.angle(lean + 3) * 3 : 0, y: on ? -120 : 0).opacity(on ? 0 : 1)
+        content.scaleEffect(on ? 1.35 : 1).rotationEffect(.degrees(on ? Piles.angle(lean) * 2 : 0)).offset(x: on ? Piles.angle(lean + 3) * far / 40 : 0, y: on ? -far : 0).opacity(on ? 0 : 1)
     }
 }
 

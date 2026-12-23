@@ -1,7 +1,6 @@
 import CoreSpotlight
 import Intents
 import OSLog
-import SafariServices
 import SwiftUI
 
 /// Timings and error codes only. Never addresses, keys or titles.
@@ -65,19 +64,5 @@ let model = Model()
     private func follow(_ l: Set<UIOpenURLContext>) {
         guard let u = l.first?.url, u.scheme == "tinytunes", u.host() == "album" else { return }
         Task { await model.open(album: u.lastPathComponent) }
-    }
-}
-
-struct SignIn: View {
-    let model: Model
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Text("tinytunes").font(.system(size: Type.points(44), weight: .bold, design: .rounded))
-            Text(model.trouble ?? "Your albums, from your Plex server.").font(.system(size: Type.points(17))).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button { model.signIn() } label: { Text("Sign in with Plex").font(.system(size: Type.points(17), weight: .semibold)).padding(.horizontal, 36).frame(minHeight: 28 + Type.tall(22, 17)).contentShape(.capsule) }
-                .buttonStyle(.plain).foregroundStyle(.black).background(.white, in: .capsule).padding(.top, 18)
-        }
-        .fontDesign(.rounded).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(.black)
     }
 }

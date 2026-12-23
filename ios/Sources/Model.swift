@@ -2,7 +2,6 @@ import AVFoundation
 import MediaPlayer
 import Network
 import Observation
-import SafariServices
 import SwiftUI
 
 /// The iPhone app: its tabs, Room and what a phone does to sound, on top of the shared `Music`.
@@ -216,17 +215,19 @@ import SwiftUI
     override func staged() {
         guard let window else { return }
         if stage == .ready {
-            guard screens == nil else { return }
-            window.rootViewController?.dismiss(animated: false)
-            let t = Tabs(model: self)
+            // The first library is about to be dealt out of the welcome.
+            guard window.rootViewController == nil else { return }
+            let t = screens ?? Tabs(model: self)
             screens = t
             window.rootViewController = t
             if panel == nil { panel = SpeakerPanel(in: window) }
-        } else if !(window.rootViewController is UIHostingController<SignIn>) {
+        } else if welcoming == nil {
             screens = nil
-            replace(UIHostingController(rootView: SignIn(model: self)))
+            replace(WelcomeController())
         }
     }
+    private var welcoming: WelcomeController? { window?.rootViewController as? WelcomeController }
+    override func poured() async { await welcoming?.poured() }
 
     /// A few covers from every library, for Settings.
     @ObservationIgnored private(set) lazy var piles = Piles(engine: engine)
@@ -234,7 +235,10 @@ import SwiftUI
     override func renamed() { screens?.renamed() }
 
     override func leaving(for s: Shelfmark) {
-        guard !calm, UIApplication.shared.applicationState == .active, let window, let sheet = screens?.presentedViewController as? SettingsSheet, !sheet.isBeingDismissed else { return }
+        welcoming?.stop()
+        guard !calm, UIApplication.shared.applicationState == .active, let window else { return }
+        if let w = welcoming { return deal = Deal(window, w, s, piles) }
+        guard let sheet = screens?.presentedViewController as? SettingsSheet, !sheet.isBeingDismissed else { return }
         deal = Deal(window, sheet, s, piles, title: screens?.page?.title(in: window))
     }
     override func settled() async { await deal?.finished(); deal = nil }
@@ -248,6 +252,7 @@ import SwiftUI
         guard stage == .ready else { return }
         let t = Tabs(model: self)
         screens = t
+        if panel == nil, let window { panel = SpeakerPanel(in: window) }
         guard let deal, let window else { return replace(t) }
         room = nil
         window.rootViewController?.dismiss(animated: false)
@@ -272,7 +277,7 @@ import SwiftUI
     func resized() {
         TitleFlight.resize()
         guard window != nil else { return }
-        guard stage == .ready, let was = screens else { return replace(UIHostingController(rootView: SignIn(model: self))) }
+        guard stage == .ready, let was = screens else { welcoming?.resized(); return }
         let t = Tabs(model: self), r = room?.record
         screens = t
         let w = was.words
@@ -287,7 +292,7 @@ import SwiftUI
     }
 
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
-    override func showSignIn(_ page: URL) { window?.rootViewController?.present(SFSafariViewController(url: page), animated: true) }
+    override func showSignIn(_ page: URL) { welcoming?.show(page) }
     override func filled() { screens?.retab(); screens?.fill(); widgets.changed(); spotlight.changed() }
 
     /// The tabs beside search. Apple's bar fits four, and turns a fifth into a list of its own.

@@ -20,6 +20,9 @@ struct Folders {
 struct Listing {
     who: String,
     servers: Vec<Place>,
+    /// Other people's servers that didn't answer and never have. They may have music.
+    #[serde(default)]
+    silent: Vec<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -139,6 +142,7 @@ impl App {
         // Signing out waits for this, or this finds out about it.
         let _still = self.folders.lock().unwrap();
         if self.outs.load(Ordering::Relaxed) != outs { return Err("stopped".into()) }
+        let mut silent = vec![];
         let mut servers: Vec<Place> = all.into_iter().zip(answers).filter_map(|(r, a)| {
             let reached = a.is_some();
             let libraries = match a {
@@ -149,11 +153,12 @@ impl App {
                 }
                 None => old.servers.iter().find(|p| p.id == r.client_identifier).map(|p| p.libraries.clone()).unwrap_or_default(),
             };
+            if !reached && !r.owned && libraries.is_empty() { silent.push(r.name.clone()) }
             // Someone else's server that never answered may have no music at all, so only your own is worth mentioning.
             (!libraries.is_empty() || !reached && r.owned).then_some(Place { id: r.client_identifier, name: r.name, owned: r.owned, reached, libraries })
         }).collect();
         servers.sort_by_key(|p| (!p.owned, p.name.to_lowercase()));
-        let l = Listing { who: who.unwrap_or(old.who), servers };
+        let l = Listing { who: who.unwrap_or(old.who), servers, silent };
         save(&self.dir.join("listing.json"), &l)?;
         Ok(l)
     }
@@ -253,11 +258,6 @@ impl App {
     fn handle(&self, r: Request) -> Result<Value> {
         let v = |x: serde_json::Result<Value>| x.map_err(|e| e.to_string());
         match r {
-            Request::FindServer { account } => {
-                let s = self.client.find_server(&account)?;
-                self.adopt(&s)?;
-                v(serde_json::to_value(s))
-            }
             Request::UseServer { server } => { self.adopt(&server)?; Ok(Value::Null) }
             Request::Libraries { account, ask } => v(serde_json::to_value(if ask { self.look(&account)? } else { self.seen() })),
             Request::PrepareLibrary { account, server, section } => v(serde_json::to_value(self.prepare(&account, &server, &section)?)),
