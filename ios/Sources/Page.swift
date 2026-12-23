@@ -21,7 +21,6 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         }
     }
     let deep: Bool
-    /// Has a Play button for everything on it.
     let name: String
     /// What it says at the top.
     var heading: String { didSet { if heading != oldValue, isViewLoaded { (list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell)?.retitle(heading) } } }
@@ -313,6 +312,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         case .record(let r): model.open(r, from: self)
         case .collection(.picked): (tabBarController as? Tabs)?.pushSongs(from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
+        case .artist(let a) where s.keeps: model.play(radio: a)
         case .artist(let a):
             let cell = c.cellForItem(at: p) as? TileCell
             (tabBarController as? Tabs)?.push(artist: a, from: s.entries[p.item].look == .face ? nil : cell?.source, photo: cell?.photo)
@@ -334,6 +334,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
                 let l = model.picked
                 return Model.menu { if let t = l.first { model.play(t, among: l) } } add: { next in model.add(l.flatMap(model.waiting), next: next, from: self?.source(p)) }
+            }
+        }
+        if s.keeps, case .artist(let a) = go {
+            return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { _ in
+                UIMenu(children: [UIAction(title: "Play", image: UIImage(systemName: "play.fill")) { _ in model.play(radio: a) }] + Model.keeping(radio: a, tile: true))
             }
         }
         var record: Record?, artist: String?

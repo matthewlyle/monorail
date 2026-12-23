@@ -1,7 +1,7 @@
 import Observation
 import UIKit
 
-/// Albums, playlists and single songs kept on this phone, with their songs' own files. Each library has its own folder, because servers reuse the same numbers.
+/// Albums, playlists, artist radios and single songs kept on this phone, with their songs' own files. Each library has its own folder, because servers reuse the same numbers.
 /// iOS does the fetching, so it carries on while the app is closed.
 @Observable final class Downloads {
     /// Something you chose to keep.
@@ -9,9 +9,14 @@ import UIKit
         let playlist: Bool, id: String
         /// Just this song of the album.
         var song: String?
+        /// An artist's radio. Its id is their name.
+        var radio: Bool?
         init(_ r: Record) { (playlist, id) = (r.kind == .playlist, r.id) }
         init(_ t: Track) { (playlist, id, song) = (false, t.album, t.id) }
+        init(radio a: String) { (playlist, id, radio) = (false, a, true) }
     }
+    /// A radio's songs, as album and song. The old ones stay until all the new ones are here.
+    private struct Picks: Codable { var songs: [[String]]; var old: [[String]]? = nil }
     enum State: Equatable {
         case none, going(done: Int, of: Int), done
         /// There's no connection it may use.
@@ -42,6 +47,10 @@ import UIKit
 
     @ObservationIgnored private weak var owner: Model?
     @ObservationIgnored private var songs: [Want: [Track]] = [:]
+    @ObservationIgnored private var radios: [String: Picks] = [:]
+    /// The songs a radio had before, while new ones arrive.
+    @ObservationIgnored private var old: [Want: [Track]] = [:]
+    @ObservationIgnored private var picking: Set<String> = []
     @ObservationIgnored private var shelf: Shelfmark?
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var tries: [String: Int] = [:]
@@ -77,6 +86,11 @@ import UIKit
         let w = Want(r)
         // Picking every song of an album comes to the same thing.
         if !wants.contains(w), r.kind == .album, let n = owner?.lists.byID[r.id]?.tracks, n > 0, wants.count(where: { $0.song.map(kept.contains) == true && $0.id == r.id }) >= n { return .done }
+        return state(w)
+    }
+    func state(radio a: String) -> State { state(Want(radio: a)) }
+
+    private func state(_ w: Want) -> State {
         guard wants.contains(w), let l = songs[w], !l.isEmpty else { return .none }
         let missing = l.filter { files[$0.id] == nil }
         if missing.isEmpty { return .done }
@@ -86,8 +100,10 @@ import UIKit
     }
 
     /// From 0 to 1.
-    func progress(_ r: Record) -> Double {
-        guard let l = songs[Want(r)], !l.isEmpty else { return 0 }
+    func progress(_ r: Record) -> Double { progress(Want(r)) }
+    func progress(radio a: String) -> Double { progress(Want(radio: a)) }
+    private func progress(_ w: Want) -> Double {
+        guard let l = songs[w], !l.isEmpty else { return 0 }
         return l.reduce(0) { $0 + (files[$1.id] != nil ? 1 : parts[$1.id] ?? 0) } / Double(l.count)
     }
 
@@ -97,12 +113,21 @@ import UIKit
         guard wants.contains(Want(t)) else { return .none }
         return full ? .full : failed.contains(t.id) ? .stuck : idle ? .waiting : .coming
     }
-    /// It comes with an album or playlist you chose.
-    func isCovered(_ t: Track) -> Bool { wants.contains { $0.song == nil && songs[$0]?.contains { $0.id == t.id } == true } }
+    /// It comes with an album or playlist you chose, or with a radio when you didn't pick it yourself.
+    func isCovered(_ t: Track) -> Bool {
+        let mine = wants.contains(Want(t))
+        return wants.contains { $0.song == nil && !(mine && $0.radio == true) && songs[$0]?.contains { $0.id == t.id } == true }
+    }
     /// Songs you picked one at a time, newest first. One that also comes with an album or playlist is left to that.
     var picked: [Track] {
-        let covered = Set(wants.lazy.filter { $0.song == nil }.flatMap { self.songs[$0] ?? [] }.map(\.id))
+        let covered = Set(wants.lazy.filter { $0.song == nil && $0.radio == nil }.flatMap { self.songs[$0] ?? [] }.map(\.id))
         return wants.reversed().filter { $0.song != nil }.flatMap { songs[$0] ?? [] }.filter { !covered.contains($0.id) }
+    }
+    func songs(radio a: String) -> [Track] { songs[Want(radio: a)] ?? [] }
+    /// The ones that are here, with the old ones while new songs arrive.
+    func ready(radio a: String) -> [Track] {
+        let w = Want(radio: a), new = songs[w] ?? []
+        return (new + (old[w] ?? []).filter { !new.contains($0) }).filter(has)
     }
     /// Songs on their way, the ones you picked included before they've begun.
     var arriving: Set<String> {
@@ -119,12 +144,31 @@ import UIKit
     func keep(_ r: Record) { add(Want(r)) }
     func keep(_ t: Track) { add(Want(t)) }
 
+    /// Picks a radio's songs and keeps them. For one that's here already, it picks others.
+    func keep(radio a: String) async -> Bool {
+        guard let owner, picking.insert(a).inserted else { return true }
+        defer { picking.remove(a) }
+        if shelf != owner.shelfmark { open() }
+        let w = Want(radio: a), at = shelf, was = radios[a]?.songs ?? [], l = await owner.pick(radio: a, not: was.map { $0[1] })
+        guard !l.isEmpty, shelf == at else { return false }
+        let again = wants.contains(w)
+        guard again == !was.isEmpty else { return false }
+        radios[a] = Picks(songs: l, old: again ? was : nil)
+        if again { arrange(w) } else { add(w) }
+        return true
+    }
+
     private func add(_ w: Want) {
         guard !wants.contains(w), let owner else { return }
         if shelf != owner.shelfmark { open() }
         guard let folder else { return }
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { full = true }
         wants.append(w)
+        arrange(w)
+    }
+
+    private func arrange(_ w: Want) {
+        guard let owner else { return }
         save()
         resolve()
         count()
@@ -142,9 +186,24 @@ import UIKit
     }
     func remove(_ t: Track) { drop([Want(t)]) }
 
+    /// Stopping new songs on their way goes back to the old ones.
+    func remove(radio a: String) {
+        let w = Want(radio: a)
+        guard let was = radios[a]?.old else { return drop([w]) }
+        let l = songs[w] ?? []
+        radios[a] = Picks(songs: was)
+        release(l)
+    }
+
     private func drop(_ gone: [Want]) {
-        let l = gone.flatMap { songs[$0] ?? [] }
+        let l = gone.flatMap { (songs[$0] ?? []) + (old[$0] ?? []) }
         wants.removeAll(where: gone.contains)
+        for w in gone where w.radio == true { radios[w.id] = nil }
+        release(l)
+    }
+
+    /// Lets go of these songs, unless something else needs them.
+    private func release(_ l: [Track]) {
         save()
         resolve()
         let needed = needed
@@ -160,6 +219,18 @@ import UIKit
         changed()
     }
 
+    /// A radio's old songs go once the new ones are all here, or when they're in the way.
+    private func tidy(all: Bool = false) -> Bool {
+        let l = wants.filter { radios[$0.id]?.old != nil && $0.radio == true && (all || state($0) == .done) }
+        guard !l.isEmpty else { return false }
+        for w in l { radios[w.id]?.old = nil }
+        save()
+        resolve()
+        let needed = needed
+        for id in Array(files.keys) where !needed.contains(id) { delete(id) }
+        return true
+    }
+
     /// Tries again with whatever couldn't be fetched.
     func retry() {
         (failed, tries, full) = ([], [:], false)
@@ -171,6 +242,7 @@ import UIKit
         session.getAllTasks { l in l.forEach { $0.cancel() } }
         try? FileManager.default.removeItem(at: base)
         (wants, files, songs, tasks, parts, running, failed, tries, full) = ([], [:], [:], [:], [:], [], [], [:], false)
+        (radios, old) = ([:], [:])
         count()
         changed()
     }
@@ -193,8 +265,10 @@ import UIKit
     func open() {
         shelf = owner?.shelfmark
         (wants, files, songs, tasks, parts, running, failed, tries, full, ready) = ([], [:], [:], [:], [:], [], [], [:], false, false)
+        (radios, old) = ([:], [:])
         guard let folder, let shelf else { return count() }
         wants = (try? Data(contentsOf: folder.appending(path: "wants.json"))).flatMap { try? JSONDecoder().decode([Want].self, from: $0) } ?? []
+        radios = (try? Data(contentsOf: folder.appending(path: "radios.json"))).flatMap { try? JSONDecoder().decode([String: Picks].self, from: $0) } ?? [:]
         for u in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? [] {
             guard let id = u.lastPathComponent.firstIndex(of: "_").map({ String(u.lastPathComponent[..<$0]) }) else { continue }
             files[id] = File(name: u.lastPathComponent, bytes: (try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
@@ -227,6 +301,7 @@ import UIKit
             let needed = needed
             for id in Array(files.keys) where !needed.contains(id) { delete(id) }
         }
+        _ = tidy()
         count()
         retry()
         if picked != was { changed() }
@@ -234,20 +309,32 @@ import UIKit
 
     private func resolve() {
         guard let owner else { return }
-        songs = [:]
+        (songs, old) = ([:], [:])
         var read: [String: [Track]] = [:]
+        func album(_ id: String) -> [Track] {
+            if let l = read[id] { return l }
+            let l = owner.lists.byID[id].map { owner.songs(Lists.record($0)) } ?? []
+            read[id] = l
+            return l
+        }
+        func tracks(_ l: [[String]]) -> [Track] { l.compactMap { x in album(x[0]).first { $0.id == x[1] } } }
         for w in wants {
             if w.playlist { songs[w] = owner.lists.library.playlists.first { $0.id == w.id }.map { owner.songs(owner.lists.record($0)) } ?? []; continue }
-            let l = read[w.id] ?? owner.lists.byID[w.id].map { owner.songs(Lists.record($0)) } ?? []
-            read[w.id] = l
+            if w.radio == true {
+                songs[w] = tracks(radios[w.id]?.songs ?? [])
+                old[w] = radios[w.id]?.old.map(tracks)
+                continue
+            }
+            let l = album(w.id)
             songs[w] = w.song.map { id in l.filter { $0.id == id } } ?? l
         }
     }
 
-    private var needed: Set<String> { Set(songs.values.joined().map(\.id)) }
+    private var needed: Set<String> { Set((Array(songs.values) + Array(old.values)).joined().map(\.id)) }
 
     private func save() {
         guard let folder else { return }
+        try? JSONEncoder().encode(radios).write(to: folder.appending(path: "radios.json"), options: .atomic)
         try? JSONEncoder().encode(wants).write(to: folder.appending(path: "wants.json"), options: .atomic)
     }
 
@@ -350,6 +437,7 @@ import UIKit
             if let folder, let old = files[id], old.name != e.tag.name { try? FileManager.default.removeItem(at: folder.appending(path: old.name)) }
             files[id] = File(name: e.tag.name, bytes: n)
             let was = (some, whole)
+            _ = tidy()
             count()
             if was != (some, whole) { changed() }
             if let t = wants.first(where: { $0.song == id }).flatMap({ songs[$0]?.first }), !isCovered(t), UIApplication.shared.applicationState == .active {
@@ -359,7 +447,7 @@ import UIKit
         case .stopped: break
         case .full where mine:
             log.error("no space for a song")
-            full = true
+            if !tidy(all: true) { full = true }
         case .failed(let code) where mine:
             log.error("a song didn't arrive: \(code)")
             tries[id, default: 0] += 1

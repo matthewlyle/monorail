@@ -720,16 +720,23 @@ let settings: UserDefaults = {
         start(Radio(name: artist, artist: artist), with: q)
     }
 
+    /// Starts with these songs, and picks its own after them.
+    func startRadio(_ artist: String, with l: [Track]) {
+        let l = air(l.map { [$0.album, $0.id] })
+        guard let q = l.first else { return }
+        start(Radio(name: artist, artist: artist), with: q, then: Array(l.dropFirst()))
+    }
+
     /// Starts with the song. If it's the one playing, it carries on.
     func startRadio(_ t: Track) {
         guard let q = air([[t.album, t.id]]).first else { return }
         start(Radio(name: t.title, artist: q.album.artist, track: t.id), with: q)
     }
 
-    private func start(_ r: Radio, with q: Queued) {
+    private func start(_ r: Radio, with q: Queued, then rest: [Queued] = []) {
         looking?.cancel()
         silence()
-        (radio, aired, queue, after) = (r, [q.track.id], queue.filter(\.mine), [])
+        (radio, aired, queue, after) = (r, Set(([q] + rest).map(\.track.id)), queue.filter(\.mine), rest)
         turning = false
         if player.song?.track.id == q.track.id {
             if !player.playing { withAnimation(.snappy46) { player.toggle() } }

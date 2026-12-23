@@ -74,15 +74,20 @@ final class TileCell: UICollectionViewCell {
     /// How much of a download is still to come, and what to say about it.
     private func arriving(_ g: Go) -> (Double, String?) {
         let d = model.downloads
+        if case .artist(let a) = g { return left(d.state(radio: a), d.progress(radio: a)) }
         guard case .record(let r) = g else {
             let l = model.picked, here = l.count { d.mark($0) == .here }
             return (0, here == l.count ? nil : "\(here) of \(Lists.count(l.count, "song"))")
         }
-        let left = max(0.001, 1 - d.progress(r))
-        return switch d.state(r) {
+        return left(d.state(r), d.progress(r))
+    }
+
+    private func left(_ s: Downloads.State, _ p: Double) -> (Double, String?) {
+        let left = max(0.001, 1 - p)
+        return switch s {
         case .none, .done: (0, nil)
         case .going(let n, let all): (left, "\(n) of \(all)")
-        case .waiting: (left, d.needsWiFi ? "Waiting for Wi-Fi" : "Waiting")
+        case .waiting: (left, model.downloads.needsWiFi ? "Waiting for Wi-Fi" : "Waiting")
         case .stuck: (left, "Couldn't finish")
         case .full: (left, "No space left")
         }
@@ -94,6 +99,8 @@ final class TileCell: UICollectionViewCell {
         if !k || entry?.go != e.go { missing = 0 }
         keeps = k
         entry = e
+        sub.adjustsFontSizeToFitWidth = k
+        sub.minimumScaleFactor = 0.7
         veil.isHidden = !k
         setNeedsUpdateProperties()
         land()
@@ -163,8 +170,11 @@ final class TileCell: UICollectionViewCell {
         }
         let small = w < 90
         title.isHidden = small
-        sub.isHidden = small || e.look == .face
+        sub.isHidden = small || e.look == .face && !keeps
         title.textAlignment = e.look == .face ? .center : .natural
+        sub.textAlignment = title.textAlignment
+        veil.layer.cornerRadius = e.look == .face ? w / 2 : coverCorner
+        veil.layer.cornerCurve = e.look == .face ? .circular : .continuous
         if e.look == .face { covers[0].layer.cornerRadius = w / 2 }
         let th = Type.isLarge ? min(Type.tall(36, 14), title.sizeThatFits(CGSize(width: w, height: 400)).height) : Type.tall(18, 14)
         title.frame = CGRect(x: 0, y: w + 7, width: w, height: th)

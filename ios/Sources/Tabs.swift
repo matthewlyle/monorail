@@ -74,6 +74,35 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         if !model.calm { notice.layer.spring("transform.scale", 1.25, 1, time: 0.6, bounce: 0.3) }
     }
 
+    private weak var saying: UIView?
+
+    /// A few words that drop in at the top and leave by themselves.
+    func say(_ t: String) {
+        announce(t)
+        saying?.removeFromSuperview()
+        let l = label(.round(15, .semibold, upTo: 23), lines: 2), v = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+        l.text = t
+        let most = view.bounds.width - 40 - 36, size = l.sizeThatFits(CGSize(width: most, height: 200)), w = min(most, ceil(size.width)) + 36, h = ceil(size.height) + 20
+        v.bounds.size = CGSize(width: w, height: h)
+        v.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top + max(26, 4 + h / 2))
+        v.cornerConfiguration = .corners(radius: .fixed(min(h / 2, 24)))
+        v.isUserInteractionEnabled = false
+        v.isAccessibilityElement = false
+        l.textAlignment = .center
+        l.frame = v.bounds.insetBy(dx: 18, dy: 0)
+        v.contentView.addSubview(l)
+        view.addSubview(v)
+        saying = v
+        let away = model.calm ? CGAffineTransform.identity : CGAffineTransform(translationX: 0, y: -30).scaledBy(x: 0.8, y: 0.8)
+        UIView.performWithoutAnimation { v.alpha = 0; v.transform = away }
+        spring(0.45, 0.25) { v.alpha = 1; v.transform = .identity }
+        Task { [weak v] in
+            try? await Task.sleep(for: .seconds(2.4))
+            guard let v else { return }
+            UIView.animate(withDuration: 0.25) { v.alpha = 0; v.transform = away } completion: { _ in v.removeFromSuperview() }
+        }
+    }
+
     /// Something was downloaded or removed. A filter may care, and without a connection every page does.
     func kept() {
         for case let n as UINavigationController in tabs.compactMap(\.viewController) { for case let p as SongsPage in n.viewControllers { p.settle() } }

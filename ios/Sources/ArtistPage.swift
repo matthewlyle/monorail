@@ -288,6 +288,7 @@ final class ArtistPage: Page {
         v.onBio = { [weak self] in self?.toggle() }
         v.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         v.onRadio = { [weak self] in if let self { model.startRadio(artist) } }
+        v.onHold = { [artist] in [UIAction(title: "Start Radio", image: UIImage(systemName: Model.waves)) { _ in model.startRadio(artist) }, UIMenu(options: .displayInline, children: Model.keeping(radio: artist))] }
         dress()
         return v
     }
@@ -351,6 +352,8 @@ private final class LeadView: UICollectionReusableView {
     private var heights = (short: CGFloat(0), all: CGFloat(0)), top: CGFloat = 0
     var canPlay: Bool { get { play.isEnabled } set { play.isEnabled = newValue; radio.isEnabled = newValue } }
     var onBio: () -> Void = {}, onPlay: () -> Void = {}, onRadio: () -> Void = {}
+    /// What holding Radio offers.
+    var onHold: () -> [UIMenuElement] = { [] }
     var open = false {
         didSet {
             short.alpha = open ? 0 : 1
@@ -383,6 +386,7 @@ private final class LeadView: UICollectionReusableView {
             b.configuration = c
         }
         radio.addAction(UIAction { [weak self] _ in self?.onRadio() }, for: .touchUpInside)
+        radio.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] f in f(self?.onHold() ?? []) }])
         play.addAction(UIAction { [weak self] _ in self?.onPlay() }, for: .touchUpInside)
         for v in [facts, box, play, radio] { addSubview(v) }
     }
