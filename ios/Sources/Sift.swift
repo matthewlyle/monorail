@@ -1,45 +1,39 @@
 import UIKit
 
-/// How a page's albums are ordered and what's left out, with the round buttons that change it.
+/// How a page's albums are ordered and filtered, with the round buttons that change it.
 final class Sift {
     let filter: Filter
     var changed: () -> Void = {}
-    private let source: (Sort, Bool) -> [Entry], sorts: [Sort], kept: String?, least: Int
+    private let source: (Sort) -> [Entry], sorts: [Sort], kept: String?, least: Int
     private(set) var sort: Sort
-    private(set) var hides = false
     private var whole = 0
     private let filterButton = MenuButton.round("line.3.horizontal.decrease", "Filter"), sortButton = MenuButton.round("arrow.up.arrow.down", "Sort")
 
     /// `kept` is the name the order is remembered under for next time. Filters always start off.
-    init(_ sorts: [Sort] = [], first: Sort = .artist, kept: String? = nil, least: Int = 12, _ source: @escaping (Sort, Bool) -> [Entry]) {
+    init(_ sorts: [Sort] = [], first: Sort = .artist, kept: String? = nil, least: Int = 12, _ source: @escaping (Sort) -> [Entry]) {
         (self.sorts, self.kept, self.least, self.source) = (sorts, kept, least, source)
         filter = Filter(least: least)
         sort = kept.flatMap(settings.string).flatMap(Sort.init) ?? first
-        hides = kept == Self.albums && settings.bool(forKey: "hidesSingles")
         filter.isPlayed = { model.isPlayed($0) }
         filter.isDownloaded = { model.downloads.whole.contains($0.id) }
         filter.changed = { [weak self] in self?.changed() }
         for b in [filterButton, sortButton] { b.showsMenuAsPrimaryAction = true }
     }
 
-    /// The albums' own, the only list that can leave out singles.
-    private static let albums = "sort"
-    private var hasSingles: Bool { sorts.contains(.title) }
-
     static func of(_ t: Tab) -> Sift? {
         let three = [Sort.artist, .added, .played]
         return switch t {
         case .home: nil
-        case .albums: Sift(Sort.allCases, kept: albums) { model.lists.albums($0, hidesSingles: $1) }
-        case .artists: Sift(three, kept: "artistsSort", least: .max) { s, _ in model.lists.artists(s) }
-        case .playlists: Sift(three, first: .played, kept: "playlistsSort", least: .max) { s, _ in model.lists.playlists(s, heard: model.heardPlaylists) }
-        case .collections: Sift(three, kept: "collectionsSort", least: .max) { s, _ in model.lists.collections(s) }
+        case .albums: Sift(Sort.allCases, kept: "sort") { model.lists.albums($0) }
+        case .artists: Sift(three, kept: "artistsSort", least: .max) { model.lists.artists($0) }
+        case .playlists: Sift(three, first: .played, kept: "playlistsSort", least: .max) { model.lists.playlists($0, heard: model.heardPlaylists) }
+        case .collections: Sift(three, kept: "collectionsSort", least: .max) { model.lists.collections($0) }
         }
     }
 
     /// What the page shows now.
     func entries() -> [Entry] {
-        let all = model.here(source(sort, hides))
+        let all = model.here(source(sort))
         whole = max(whole, all.count)
         filter.all = all.compactMap(\.covers.first)
         filter.count()
@@ -48,23 +42,17 @@ final class Sift {
     }
 
     /// A page you can see at a glance doesn't need them.
-    var buttons: [UIButton] { (filter.isWorthIt || hides && whole >= least ? [filterButton] : []) + (!sorts.isEmpty && whole >= min(least, 4) ? [sortButton] : []) }
+    var buttons: [UIButton] { (filter.isWorthIt ? [filterButton] : []) + (!sorts.isEmpty && whole >= min(least, 4) ? [sortButton] : []) }
 
     /// Something may be left out.
-    var isNarrow: Bool { filter.isOn || hides }
+    var isNarrow: Bool { filter.isOn }
 
-    func clear() {
-        let hid = hides
-        if hid { hides = false; keep() }
-        if filter.isOn { filter.clear() } else if hid { changed() }
-    }
+    func clear() { filter.clear() }
 
-    private func pick(_ s: Sort) { sort = s; keep(); changed() }
-    private func hide() { hides.toggle(); keep(); changed() }
-    private func keep() {
-        guard let kept else { return }
-        settings.set(sort.rawValue, forKey: kept)
-        if hasSingles { settings.set(hides, forKey: "hidesSingles") }
+    private func pick(_ s: Sort) {
+        sort = s
+        if let kept { settings.set(s.rawValue, forKey: kept) }
+        changed()
     }
 
     // MARK: Menus
@@ -77,12 +65,10 @@ final class Sift {
         sortButton.put(sortMenu())
     }
 
-    private func name(_ s: Sort) -> String { s == .artist && !hasSingles ? "Name" : s.rawValue }
+    private func name(_ s: Sort) -> String { s == .artist && !sorts.contains(.title) ? "Name" : s.rawValue }
 
     private func sortMenu() -> UIMenu {
-        let l = sorts.map { s in UIAction(title: name(s), state: s == sort ? .on : .off) { [weak self] _ in self?.pick(s) } }
-        let h = UIAction(title: "Hide singles and EPs", state: hides ? .on : .off) { [weak self] _ in self?.hide() }
-        return UIMenu(identifier: .init("sort"), children: [UIMenu(identifier: .init("orders"), options: .displayInline, children: l)] + (hasSingles ? [h] : []))
+        UIMenu(identifier: .init("sort"), children: sorts.map { s in UIAction(title: name(s), state: s == sort ? .on : .off) { [weak self] _ in self?.pick(s) } })
     }
 
     private func filterMenu() -> UIMenu {

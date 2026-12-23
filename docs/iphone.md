@@ -94,7 +94,8 @@ The rule stays: things turn into other things. The springs in `app.md` carry ove
 | The cover shrinking into the corner as the songs come up | Us, tied to your scrolling |
 | The queue growing from its button, and the cover flying to the playing song | Us |
 | The download button filling, with a tick when it's done | Us |
-| Covers finding new places when you sort, filter or pinch | Us, as on the Mac |
+| Each cover blending into the one that takes its place when you sort. The old one stays solid until it's hidden, so the page never darkens | Us, as on the Mac |
+| Covers finding new places when you filter or pinch | Us, as on the Mac |
 | Colour leaving the covers that can't play when the connection goes, and coming back | Us |
 | Page titles when you change tab | The letters both names share travel, and the count rolls, as on the Mac |
 

@@ -55,6 +55,20 @@ final class TileCell: UICollectionViewCell {
         m.spring("bounds.size.width", 144, all.width, time: 0.45, after: after)
         wash.layer.fade(from: 0, to: 1, 0.2, after: after - 0.08)
     }
+    /// Copies of the picture and of the words, to blend into what comes next.
+    func ghosts() -> (cover: UIView?, words: UIView?) {
+        let all = contentView.bounds, line = min(box.frame.maxY, all.height)
+        func copy(_ r: CGRect) -> UIView? {
+            let v = r.height > 0 ? contentView.resizableSnapshotView(from: r, afterScreenUpdates: false, withCapInsets: .zero) : nil
+            v?.frame = r
+            return v
+        }
+        return (copy(CGRect(x: 0, y: 0, width: all.width, height: line)), copy(CGRect(x: 0, y: line, width: all.width, height: all.height - line)))
+    }
+    func blendIn() {
+        box.layer.fade(from: 0, to: 1, 0.26)
+        for l in [title, sub] { l.layer.fade(from: 0, to: 1, 0.2, after: 0.08) }
+    }
     func land() { covers.first?.isHidden = false; wash.layer.mask = nil }
     var front: UIView { covers[0] }
     /// The artist's photo, once it's here.

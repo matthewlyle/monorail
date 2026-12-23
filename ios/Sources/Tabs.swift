@@ -181,7 +181,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         model.filledTabs.filter { !model.bar.contains($0) }.map { t in
             let l = switch t {
             case .home: [Entry]()
-            case .albums: model.lists.albums(.played, hidesSingles: false)
+            case .albums: model.lists.albums(.played)
             case .artists: model.lists.artists(.played)
             case .playlists: model.lists.playlists(.played, heard: model.heardPlaylists)
             case .collections: model.lists.collections(.played)
@@ -194,7 +194,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     func freshen() { fillHome(); kept() }
 
     func push(_ name: String, _ e: [Entry], from: UIView?) {
-        let p = Page(name, deep: true, sift: Sift { _, _ in e })
+        let p = Page(name, deep: true, sift: Sift { _ in e })
         p.fill()
         push(p, from: from)
     }

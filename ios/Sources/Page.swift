@@ -164,13 +164,14 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         UIView.transition(with: view, duration: 0.3 * slow, options: [.transitionCrossDissolve, .allowUserInteraction], animations: f)
     }
 
-    /// After sorting or filtering, covers move to their new places. New ones grow in, and the rest fade away.
+    /// After sorting, each cover blends into the one that takes its place. After filtering, covers move to their new places, new ones grow in, and the rest fade away.
     /// The buttons stay as they are, because one of them has its menu open.
     private func resift() {
         guard isViewLoaded, let sift, let s = shelves.firstIndex(where: { $0.shape == .grid }) else { return }
         let l = sift.entries(), was = shelves[s].size, wasNone = shelves[s].isNone, y = list.contentOffset.y
         func below() -> CGFloat? { shelves.indices.contains(s + 1) ? list.layoutAttributesForSupplementaryElement(ofKind: "name", at: IndexPath(item: 0, section: s + 1))?.frame.minY : nil }
         func tiles() -> [TileCell] { list.indexPathsForVisibleItems.filter { $0.section == s }.sorted().compactMap { list.cellForItem(at: $0) as? TileCell } }
+        if l.count == was, !wasNone { return blend(into: l, s, tiles()) }
         var old: [Go: (at: CGRect, ghost: UIView?)] = [:]
         let low = below()
         for c in tiles() {
@@ -225,6 +226,28 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             spring(0.44) { for v in under { v.transform = .identity } }
         }
         if end != y { spring(0.44) { self.list.contentOffset.y = end } }
+    }
+
+    /// The old cover stays solid until the new one hides it, so the page never darkens.
+    private func blend(into l: [Entry], _ s: Int, _ cells: [TileCell]) {
+        let changed = cells.filter { c in list.indexPath(for: c).map { l[$0.item].go != c.entry?.go } ?? false }
+        for c in changed {
+            let (cover, words) = c.ghosts()
+            for g in [cover, words].compactMap(\.self) {
+                g.frame.origin.x += c.frame.minX
+                g.frame.origin.y += c.frame.minY
+                g.isUserInteractionEnabled = false
+                list.insertSubview(g, at: 0)
+                UIView.animate(withDuration: (g === cover ? 0.12 : 0.14) * slow, delay: g === cover ? 0.24 * slow : 0) { g.alpha = 0 } completion: { _ in g.removeFromSuperview() }
+            }
+        }
+        shelves[s].entries = l
+        UIView.performWithoutAnimation {
+            list.reconfigureItems(at: l.indices.map { IndexPath(item: $0, section: s) })
+            list.layoutIfNeeded()
+        }
+        for c in changed { c.blendIn() }
+        resifted()
     }
 
     /// Sorting or filtering has just changed what's here.

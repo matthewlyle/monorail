@@ -20,7 +20,7 @@ final class ArtistPage: Page {
 
     init(_ name: String, photo: UIImage? = nil) {
         artist = name
-        super.init(name, deep: true, sift: Sift(Sort.allCases.filter { $0 != .artist }, first: .year, least: 4) { model.lists.albums($0, hidesSingles: $1, by: name) })
+        super.init(name, deep: true, sift: Sift(Sort.allCases.filter { $0 != .artist }, first: .year, least: 4) { model.lists.albums($0, by: name) })
         if let photo { hold(photo) }
     }
     required init?(coder: NSCoder) { fatalError() }
