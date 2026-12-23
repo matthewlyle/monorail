@@ -160,6 +160,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 | This | Turns into this |
 |---|---|
 | A cover in a grid | Room's cover |
+| A playlist's four covers | Room's cover, and back into all four |
 | The small cover in the bar | Room's cover |
 | A search result's cover | Room's cover |
 | The queue button | The black queue |
@@ -169,6 +170,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 | Play icon | Pause icon |
 | The old song's times | The new song's times |
 | The sort button | The sort menu |
+| A cover, when you sort | The one that takes its place. It stays solid until the new one hides it, so the page never darkens |
 | The filter button | The filter menu |
 | The Sonos button | The list of speakers |
 | The full bar | One round button |
@@ -203,7 +205,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 ## Titles, hover and press
 
-- **Page titles:** changing tab makes the letters travel. Letters both names share move to their new place, the rest blur in or out, and the number counts to its new value. Opening a collection, or a list from Home, does the same, and the back and filter buttons spring in with it. Going back plays it in reverse. A name too long for the page fades instead. **Decided** ("Letters travel", `../mockups/titles`).
+- **Page titles:** changing tab makes the letters travel. Letters both names share move to their new place, the rest blur in or out, and the number counts to its new value. Opening a collection, or a list from Home, is quieter, because names there can be long: the back button and the title fade in together with a small slide. **Decided** ("Letters travel", `../mockups/titles`).
 - Opened collections and artists, and titles you've scrolled away, fade instead. So does everything with Reduce Motion on.
 - **Press:** a cover shrinks slightly while held, and comes back if you slide off it. Buttons dip.
 - **Hover:** buttons brighten a little under the pointer. Covers don't react to hover.

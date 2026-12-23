@@ -10,11 +10,6 @@ struct Heading {
     /// Which list it is, because each has an order of its own.
     var list: Tab?
 
-    /// The back button and the gap after it.
-    var indent: CGFloat { back == nil ? 0 : 50 }
-    /// A name too long for the page gets smaller there, so its letters can't travel. It fades instead.
-    func fits(_ width: CGFloat) -> Bool { TitleFlight.width(title) < width * 0.9 - indent - (sorts ? 194 : 44) - 90 }
-
     /// The top of one of the lists, on its tab or opened from Home.
     static func list(_ t: Tab, back: (() -> Void)? = nil) -> Heading { Heading(title: t.name, back: back, sorts: true, list: t) }
 }
@@ -94,8 +89,7 @@ class Page: NSScrollView {
     var inset: CGFloat { 84 }
     /// Room for covers in another size.
     func resize(_ least: CGFloat) {}
-    /// The words and buttons at the top make way for the page before.
-    func leaveHead() {}
+    func fadeHead() { NSAnimationContext.runAnimationGroup { $0.duration = 0.12 * slow; head.animator().alphaValue = 0 } }
     /// True when up, from the first row, did something else.
     func moveUp() -> Bool { false }
 
@@ -105,11 +99,11 @@ class Page: NSScrollView {
         if model.titleFlying { model.view?.pages.scrolled(self) }
     }
 
-    /// The title and where it is now. None when it's scrolled away, or too long to fly.
+    /// The title and where it is now. None when it's scrolled away, or on a page opened from a tab.
     var title: TitleFlight.Shown? { nil }
-    fileprivate func title(_ text: String, _ count: Int?, indent: CGFloat = 0) -> TitleFlight.Shown? {
+    fileprivate func title(_ text: String, _ count: Int?) -> TitleFlight.Shown? {
         let y = contentView.bounds.minY
-        return y > 60 ? nil : .init(text: text, x: (bounds.width * 0.05).rounded() + indent, y: -y, count: count)
+        return y > 60 ? nil : .init(text: text, x: (bounds.width * 0.05).rounded(), y: -y, count: count)
     }
     override func layout() {
         super.layout()
@@ -132,7 +126,7 @@ class Page: NSScrollView {
             let to = t.minX - x < 40 ? t.minX - 60 : t.maxX - x > bounds.width - 40 ? t.maxX - bounds.width + 60 : x
             rail.contentView.setBoundsOrigin(NSPoint(x: max(0, min(to, s.frame.width - bounds.width)), y: 0))
         }
-        return place(s, i)
+        return picture(s, i)
     }
 
     /// Scrolls to a tile that's about to do something.
@@ -144,6 +138,7 @@ class Page: NSScrollView {
     }
 
     func place(_ s: Shelf, _ i: Int) -> CGRect { convert(s.cover(i), from: s) }
+    func picture(_ s: Shelf, _ i: Int) -> CGRect { convert(s.picture(i), from: s) }
 
     /// An artist's round photo on this page.
     func face(_ name: String) -> CGImage? {
@@ -208,7 +203,7 @@ final class GridPage: Page {
     private let letter = CALayer(), mark = words(64, .bold, .white)
     private var last = (y: CGFloat(0), at: CFTimeInterval(0)), hide: DispatchWorkItem?
     override var shelves: [Shelf] { [shelf] }
-    override var title: TitleFlight.Shown? { heading.fits(bounds.width) ? title(heading.title, filter?.isOn == true ? filter?.left : heading.count, indent: heading.indent) : nil }
+    override var title: TitleFlight.Shown? { heading.back == nil ? title(heading.title, filter?.isOn == true ? filter?.left : heading.count) : nil }
 
     init(model: Model, heading: Heading, list: Tab? = nil, filters: Bool = false) {
         self.heading = heading
@@ -241,7 +236,7 @@ final class GridPage: Page {
     }
 
     private func top(gone: Bool = false) { head.rootView = AnyView(HeadingView(heading: heading, filter: filter, gone: gone).environment(model)) }
-    override func leaveHead() { top(gone: true) }
+    override func fadeHead() { top(gone: true) }
 
     /// Shows what the filters let through.
     private func sift(moving: Bool) {
@@ -528,7 +523,6 @@ final class Pages: NSView {
         if let face, !model.calm { (p as? ArtistPage)?.comes(from: face) }
         show()
         p.layoutSubtreeIfNeeded()
-        if p is GridPage, !model.calm, !model.isOpen { flight.go(from: old.title, to: p.title) } else { flight.end() }
         if let stack, !model.calm {
             from!.0.away = from!.1
             let s = p.shelves[0]
@@ -543,7 +537,7 @@ final class Pages: NSView {
     /// Back to the page before, or all the way to the tab.
     func back(all: Bool = false) {
         guard let last = over[tab]?.popLast() else { return }
-        let p = last.page, was = p.title
+        let p = last.page
         var from = last.from
         if all, let l = over[tab], !l.isEmpty {
             from = nil
@@ -556,16 +550,10 @@ final class Pages: NSView {
         let under = current
         under.isHidden = false
         under.appear(true, time: 0.14)
-        // After the page before has scrolled to where it has to be.
-        func travel() {
-            guard p is GridPage, !model.calm, !model.isOpen else { return flight.end() }
-            flight.go(from: was, to: under.title)
-        }
         if let (s, i) = from, s.entries.indices.contains(i), !model.calm {
             let to = under.reveal(s, i), mine = p.shelves[0]
             addSubview(p)
-            p.leaveHead()
-            travel()
+            p.fadeHead()
             mine.fan(mine.convert(to, from: p), front: s.entries[i].covers.first, out: false) {
                 p.removeFromSuperview()
                 s.away = nil
@@ -573,8 +561,7 @@ final class Pages: NSView {
         } else {
             from?.0.away = nil
             under.home()
-            if p is GridPage { p.leaveHead() }
-            travel()
+            if p is GridPage, !model.calm { p.fadeHead() }
             p.appear(false, time: 0.13) { p.removeFromSuperview() }
         }
     }
@@ -591,8 +578,8 @@ private struct HeadingView: View {
     @State private var came = false
 
     var body: some View {
-        // A page opened from another brings its buttons in. A tab's are just there.
-        let here = heading.back == nil || model.calm || came && !gone, fits = heading.fits(model.size.width)
+        // On a page opened from another, the back button and the title come in as one. A tab's are just there.
+        let here = heading.back == nil || model.calm || came && !gone
         let margin = (model.size.width * 0.05).rounded(), filter = filter.flatMap { $0.isWorthIt ? $0 : nil }
         ZStack(alignment: .topTrailing) {
             if heading.sorts && model.sorting || filter?.isOpen(model) == true {
@@ -611,7 +598,6 @@ private struct HeadingView: View {
                         Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 36, height: 36).background(Color(white: 0.11), in: .circle)
                     }
                     .buttonStyle(Dip(round: .white)).accessibilityLabel("Back")
-                    .scaleEffect(here ? 1 : 0.4).offset(x: here ? 0 : -22).opacity(here ? 1 : 0)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(heading.title).font(.system(size: TitleFlight.size, weight: .bold, design: .rounded)).tracking(TitleFlight.tracking).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).frame(height: 48)
@@ -619,24 +605,25 @@ private struct HeadingView: View {
                 }
                 // Without the offset it sits between two pixels, and each page rounds it its own way.
                 .frame(height: 48).offset(y: 0.2)
-                .opacity(model.titleFlying && fits ? 0 : 1).animation(nil, value: model.titleFlying)
-                .offset(x: here || fits ? 0 : 14).blur(radius: here || fits ? 0 : 8).opacity(here || fits ? 1 : 0)
+                .opacity(model.titleFlying && heading.back == nil ? 0 : 1).animation(nil, value: model.titleFlying)
                 .layoutPriority(1)
                 if let filter { Chosen(filter: filter).frame(height: 48) } else { Spacer(minLength: 0) }
             }
+            .offset(x: here ? 0 : 16).opacity(here ? 1 : 0)
             .padding(.trailing, (filter == nil ? 0 : 44) + (heading.sorts ? 150 : 0))
             .frame(height: 48).padding(.horizontal, margin).padding(.top, 68)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             HStack(alignment: .top, spacing: 8) {
-                if let filter { FilterButton(filter: filter).scaleEffect(here ? 1 : 0.6, anchor: .topTrailing).opacity(here ? 1 : 0).zIndex(filter.isOpen(model) ? 1 : 0) }
+                if let filter { FilterButton(filter: filter).zIndex(filter.isOpen(model) ? 1 : 0) }
                 if let t = heading.list, t != .albums {
                     SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? "Name" : $0.rawValue }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
                 } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, hides: model.hidesSingles, show: { model.sorting = $0 }, pick: { model.sort = $0 }, hide: { model.hidesSingles.toggle() }).zIndex(model.sorting ? 1 : 0) }
             }
-            .padding(.top, 74).padding(.trailing, margin)
+            .padding(.top, 74).padding(.trailing, margin).opacity(here ? 1 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).foregroundStyle(.white).focusEffectDisabled()
-        .animation(gone ? .easeOut(duration: 0.16 * slow) : .spring(duration: 0.4 * slow, bounce: 0.25), value: here)
+        // The title before it is nearly gone by the time this one shows.
+        .animation(gone ? .easeOut(duration: 0.12 * slow) : .smooth(duration: 0.34 * slow).delay(0.06 * slow), value: here)
         .onAppear { came = true }
     }
 }

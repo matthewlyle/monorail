@@ -26,6 +26,9 @@ final class StageView: NSView {
 
     private let dim = CALayer(), room = CALayer(), box = CALayer(), shade = CALayer(), clip = CALayer()
     private var covers: [CoverBox] = []
+    /// A playlist's four covers, over the one they turn into.
+    private let square = CALayer()
+    private var four: [CoverBox] = []
 
     init(model: Model) {
         self.model = model
@@ -52,6 +55,9 @@ final class StageView: NSView {
         shade.opacity = 0
         clip.masksToBounds = true
         for l in [shade, clip] { box.addSublayer(l) }
+        square.zPosition = 1
+        square.isHidden = true
+        clip.addSublayer(square)
         for l in [dim, room, box] { back.layer!.addSublayer(l) }
         front.sizingOptions = []
         front.takes = { [weak self] p in
@@ -117,8 +123,24 @@ final class StageView: NSView {
         CATransaction.commit()
     }
 
-    /// The tile's cover grows into Room. In a playlist, the playing song's cover can be a different one, and fades in on the way.
-    func open(_ first: Album, to a: Album, from r: CGRect, plate p: CGRect, radius k: CGFloat) {
+    /// Puts a playlist's four covers over the big one, and fades them out on the way in or in on the way back.
+    private func blend(_ albums: [Album], out: Bool) {
+        guard !albums.isEmpty else { return }
+        quietly {
+            let was = square.isHidden ? 0 : square.presentation()?.opacity ?? square.opacity, half = RoomPlace(bounds.size).side / 2
+            square.frame = CGRect(x: 0, y: 0, width: half * 2, height: half * 2)
+            while four.count < 4 { four.append(CoverBox()); square.addSublayer(four.last!.layer) }
+            for (i, c) in four.enumerated() {
+                c.frame = CGRect(x: CGFloat(i % 2) * half, y: CGFloat(i / 2) * half, width: half, height: half)
+                c.show(albums[i], model)
+            }
+            square.isHidden = false
+            square.fade(from: out ? 1 : was, to: out ? 0 : 1, 0.2)
+        }
+    }
+
+    /// The tile's picture grows into Room. In a playlist, the playing song's cover can be a different one, and fades in on the way.
+    func open(_ first: Album, four: [Album] = [], to a: Album, from r: CGRect, plate p: CGRect, radius k: CGFloat) {
         (source, plate, radius) = (r, p, k)
         pages.isHidden = false
         motion = Motion()
@@ -134,6 +156,7 @@ final class StageView: NSView {
             box.isHidden = false
         }
         if a != first { fadeIn(a) }
+        if !model.calm { blend(four, out: true) }
         if model.calm {
             settle(1)
             fade(from: 0, to: 1) { self.pages.isHidden = true }
@@ -141,12 +164,12 @@ final class StageView: NSView {
         CATransaction.flush()
     }
 
-    func close(to r: CGRect, plate p: CGRect, radius k: CGFloat, as first: Album, was a: Album, done: @escaping () -> Void) {
+    func close(to r: CGRect, plate p: CGRect, radius k: CGFloat, as first: Album, four: [Album] = [], was a: Album, done: @escaping () -> Void) {
         pages.isHidden = false
         guard !model.calm else { return vanish(done: done) }
         // Closing before it has fully opened keeps the same path, so it can't jump.
         if motion.value(CACurrentMediaTime()).at > 0.98 || motion.to == 0 { (source, plate, radius) = (r, p, k) }
-        if a != first { fadeIn(first) }
+        if four.isEmpty { if a != first { fadeIn(first) } } else { blend(four, out: false) }
         go(to: 0) { self.end(done) }
         CATransaction.flush()
     }
@@ -206,6 +229,8 @@ final class StageView: NSView {
     private func clear() {
         covers.forEach { $0.layer.removeFromSuperlayer() }
         covers = []
+        square.removeAllAnimations()
+        square.isHidden = true
     }
 
     @discardableResult private func add(_ a: Album) -> CoverBox {

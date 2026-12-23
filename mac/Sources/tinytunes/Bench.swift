@@ -708,6 +708,34 @@ final class Bench: NSObject {
             if only == "switcher" { return await part27() }
             if only == "film" { return await part28() }
             if only == "artists" { return await part30() }
+            @_optimize(none) @MainActor func part34() async {
+                func film(_ name: String, _ f: () -> Void) async { let t = Reel.start(w.windowNumber, "\(mark)/\(name)", 0.9); await wait(60); f(); await t.value; await wait(500) }
+                await until(5) { !m.isEmptyLibrary }
+                m.go(to: .albums); m.sort = .artist; await wait(1500)
+                for s in [Sort.year, .added, .title] { m.sort = s; await wait(1500) }
+                m.sort = .artist; await wait(1500)
+                await film("albums-cold") { m.sort = .played }; m.sort = .artist; await wait(1200)
+                await film("albums-title") { m.sort = .title }; await film("albums-artist") { m.sort = .artist }
+                m.go(to: .collections); await wait(1500); m.order(.collections, by: .added); await wait(1200); m.order(.collections, by: .artist); await wait(1200)
+                await film("collections-added") { m.order(.collections, by: .added) }; await film("collections-name") { m.order(.collections, by: .artist) }
+                m.go(to: .albums); await wait(900); v.pages.current.scroll(to: 300); await wait(400); await film("albums-scrolled") { m.sort = .title }
+                answers = []; await b.part("sorting") { for i in 0..<6 { timed { m.sort = i % 2 == 0 ? .artist : .title }; await wait(700) } }; said("sort"); let s = v.pages.current.shelves[0]
+                for k in [Sort.artist, .title, .year, .artist, .title] { m.sort = k; await ms(70) }; await wait(900); check("quick changes settle \(s.stray == 0 ? "" : s.why)", s.stray == 0)
+                NSApp.terminate(nil)
+            }
+            if only == "sortfilm" { return await part34() }
+            @_optimize(none) @MainActor func part35() async {
+                func film(_ name: String, _ f: () -> Void) async { let t = Reel.start(w.windowNumber, "\(mark)/\(name)", 0.7); await wait(60); f(); await t.value; await wait(400) }
+                m.go(to: .playlists); await wait(1200)
+                let p = v.pages.current, s = p.shelves[0], i = s.entries.indices.first { !s.entries[$0].four.isEmpty }!
+                check("a playlist's whole picture flies", p.picture(s, i).width == s.rect(i).width && p.place(s, i).width == s.rect(i).width / 2)
+                await film("open") { m.go(s, i) }; check("it opens", m.isOpen && s.away == i); await film("back") { m.close() }; check("and all four covers are back", !m.isOpen && s.stray == 0)
+                for gap in [0, 60, 130, 220, 320] { m.go(s, i); await wait(gap); m.close(); await wait(700); check("back after \(gap) ms leaves nothing missing", !m.isOpen && s.away == nil && s.stray == 0) }
+                m.go(s, i); await wait(700); w.setContentSize(NSSize(width: 1300, height: 860)); await wait(400); await film("back-resized") { m.close() }; check("and after the window changed size", s.stray == 0)
+                m.toggle(); if let e = s.entries.indices.first(where: { s.entries[$0].four.isEmpty }) { m.go(s, e); await wait(600); m.close(); await wait(600); check("one with a single cover still works", s.stray == 0) }
+                NSApp.terminate(nil)
+            }
+            if only == "mosaic" { return await part35() }
             if only == "artistfilm" { return await part31() }
             if only == "turn" || only == "rslow" { return await part11() }
             @_optimize(none) @MainActor func part12() async {
@@ -777,16 +805,17 @@ final class Bench: NSObject {
             if only == "titlecheck" { return await part17() }
             @_optimize(none) @MainActor func part33() async {
                 let f = v.pages.flight; m.go(to: .collections); await ms(900)
-                let s = v.pages.current.shelves[0], long = s.entries.indices.max { TitleFlight.width(s.entries[$0].title) < TitleFlight.width(s.entries[$1].title) }!
-                @MainActor func settled(_ n: String) async { await ms(900); check(n, !f.flying && !m.titleFlying && f.layer.sublayers == nil && s.stray == 0) }
-                await still("0"); m.go(s, 3); check("opening a collection sends the letters off", f.flying && v.pages.current.title?.text == s.entries[3].title); for i in 1...7 { await ms(i == 1 ? 30 : 50); await still("open-\(i)") }; await settled("and they hand over"); await still("open-8")
-                m.back(); check("going back sends them home", f.flying && !v.pages.isDeep); for i in 1...7 { await ms(i == 1 ? 30 : 50); await still("back-\(i)") }; await settled("and they hand over again"); await still("back-8")
+                let s = v.pages.current.shelves[0], long = s.entries.indices.max { s.entries[$0].title.count < s.entries[$1].title.count }!
+                @MainActor func settled(_ n: String) async { await ms(900); check(n, !f.flying && !m.titleFlying && s.stray == 0) }
+                for (n, i) in [("open", 3), ("long", long)] {
+                    m.go(s, i); check("\(n): the letters stay out of it", !f.flying && v.pages.isDeep); for k in 1...6 { await ms(k == 1 ? 20 : 40); await still("\(n)-\(k)") }; await settled("\(n): it settles")
+                    m.back(); check("\(n): and closes", !f.flying && !v.pages.isDeep); for k in 1...4 { await ms(k == 1 ? 20 : 40); await still("\(n)-back-\(k)") }; await settled("\(n): and settles again")
+                }
                 m.go(s, 3); await ms(90); m.back(); await ms(60); m.go(s, 2); await ms(120); m.back(); await settled("quick opening and closing")
                 m.go(s, 3); await ms(900); v.pages.current.scroll(to: 400); await ms(100); m.back(); await settled("back from far down")
-                w.setContentSize(NSSize(width: 720, height: 560)); await wait(700); m.go(s, long); await ms(90); await still("long-1"); await settled("the longest name (\(s.entries[long].title))"); await still("long-2"); m.back(); await ms(90); await still("long-back"); await settled("and back"); w.setContentSize(NSSize(width: 1100, height: 740)); await wait(600)
-                m.go(to: .home); await wait(900); v.pages.push(.albums, m.lists.albums(m.sort, hidesSingles: false), back: { m.back() }); check("a list opened from Home does too", f.flying); await ms(120); await still("home-list"); await ms(900); check("and settles", !f.flying); m.back(); await ms(900); check("and closes", !f.flying && !v.pages.isDeep)
-                m.go(to: .collections); await wait(900); answers = []
-                for n in ["first", "again"] { for i in 0..<5 { TitleFlight.ready(s.entries[i].title) }; await wait(300); await b.part("\(n): open") { for i in 0..<5 { timed { m.go(s, i) }; await wait(700); m.back(); await wait(700) } }; said("open") }
+                m.go(to: .home); await ms(100); m.go(to: .collections); await ms(100); m.go(s, 1); await settled("opening one while a tab's letters travel"); m.back(); await ms(900)
+                m.go(to: .home); await wait(900); v.pages.push(.albums, m.lists.albums(m.sort, hidesSingles: false), back: { m.back() }); await ms(90); await still("home-list"); await ms(900); m.back(); await ms(900); check("a list from Home opens and closes", !f.flying && !v.pages.isDeep)
+                m.go(to: .collections); await wait(900); answers = []; await b.part("open and close") { for i in 0..<5 { timed { m.go(s, i) }; await wait(700); m.back(); await wait(700) } }; said("open")
                 return NSApp.terminate(nil)
             }
             if only == "deeptitle" { return await part33() }

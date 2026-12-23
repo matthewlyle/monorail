@@ -441,7 +441,7 @@ final class ArtistPage: Page {
         arrange()
     }
 
-    override func leaveHead() {
+    override func fadeHead() {
         NSAnimationContext.runAnimationGroup {
             $0.duration = 0.14 * slow
             for v in [head!, foot!, above, back!, stage] as [NSView] { v.animator().alphaValue = 0 }

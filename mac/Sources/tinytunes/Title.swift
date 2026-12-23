@@ -200,14 +200,6 @@ final class TitleFlight {
 
     // MARK: Letters
 
-    private static var widths: [String: CGFloat] = [:]
-    static func width(_ word: String) -> CGFloat {
-        if let w = widths[word] { return w }
-        let w = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: big, .tracking: tracking, .ligature: 0])), nil, nil, nil)
-        widths[word] = w
-        return w
-    }
-
     /// The longest run of letters both words have, in order, so none of them cross. From a place in the new word to one in the old.
     static func shared(_ a: [Character], _ b: [Character]) -> [Int: Int] {
         var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1), out: [Int: Int] = [:], i = 0, j = 0
@@ -240,9 +232,6 @@ final class TitleFlight {
         kept[word] = (glyphs, wide)
         return (glyphs, wide)
     }
-
-    /// Draws a title's letters before they're needed.
-    static func ready(_ word: String) { _ = set(word) }
 
     private static func counting(_ a: Int, _ b: Int, after wide: CGFloat) -> [CGImage] {
         let steps = 18
