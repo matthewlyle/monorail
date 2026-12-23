@@ -278,7 +278,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         tail.isHidden = heading == nil
         if let h = heading { tail.frame = CGRect(x: Self.edge, y: h, width: wide, height: Self.tail) }
         let radio = model.radio, x: CGFloat = radio == nil ? Self.gap : Self.gap + 33
-        then.text = radio.map { "\($0.name) radio" } ?? "Then something similar"
+        then.text = radio.map { "\($0.name) radio" } ?? "Similar"
         same.accessibilityLabel = then.text
         again.accessibilityLabel = radio == nil ? "Find something else similar" : "Pick other songs"
         waves.isHidden = radio == nil
