@@ -53,7 +53,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **An artist's page.** The Mac's, laid out for a phone. Matt asked for it on 22 December 2026. Tap the artist's name in Room, or one of their covers on Home.
 
-- All of their photo shows, across the whole screen, and melts into soft copies of itself above and below. **Decided** 22 December 2026. It ends at the logo, so the words sit on black. A photo comes before a wide picture. With neither, it's the colours of their newest album.
+- All of their photo shows, across the whole screen, and melts into soft copies of itself above and below. **Decided** 22 December 2026. It ends at the logo, so the words sit on black. A photo comes before a wide picture. With neither, or when the picture can't be fetched, the top is shorter, in the colours of their newest album, with the name just under the back button. **Decided** 22 December 2026.
 - Under the logo: where they're from, their genre, how many albums you have, two lines of bio and Play. Tap the bio to read all of it.
 - Then the songs you've played most, their albums, newest first, and similar artists you have.
 - The logo, facts, words and buttons start from the left, unlike the Mac's, which are in the middle. **Decided** on 22 December 2026, after seeing both in `mockups/iphone/artists.html`, under Centred.

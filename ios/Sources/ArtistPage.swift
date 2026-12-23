@@ -12,6 +12,8 @@ final class ArtistPage: Page {
     private let high = Fade([UIColor(white: 0, alpha: 0.45), UIColor(white: 0, alpha: 0)], [0, 1]), shade = Fade([.black, .black, UIColor(white: 0, alpha: 0)], [0, 0.8, 1])
     private let mark = UIView(), logo = UIImageView(), lettering = label(.round(48, .bold), lines: 2), back = UIButton(type: .system)
     private weak var words: LeadView?
+    /// There's no picture to wait for, so the top is short.
+    private var bare = false
     private var laid = CGSize.zero, laidTop: CGFloat = 0, hero: CGFloat = 0, markSize = CGSize.zero, from: CGFloat = 0, bio = (short: CGFloat(0), all: CGFloat(0))
     /// The picture's shape, once there is one, and where all of it is at the top of the page.
     private var aspect: CGFloat?, span = CGRect.zero, melted = CGRect.zero
@@ -102,8 +104,10 @@ final class ArtistPage: Page {
         if let f = a.logo, let i = ArtStore.clear(f) { logo.image = UIImage(cgImage: i) }
         lettering.isHidden = logo.image != nil
         fill()
+        bare = aspect == nil && a.photo == nil && a.art == nil && a.back == nil
+        let shrinks = bare && laid != .zero && !model.calm
         laid = .zero
-        arrange()
+        if shrinks { spring(0.42) { self.arrange() } } else { arrange() }
         // How tall the top is depends on the picture, so the words wait a moment for one that isn't here.
         if aspect != nil { reveal() } else { for v in [mark, words] { v?.alpha = 0 } }
         Task { [weak self] in
@@ -114,7 +118,13 @@ final class ArtistPage: Page {
             let i = await Self.picture(a)
             late.cancel()
             guard let self else { return }
-            guard let i else { return reveal() }
+            guard let i else {
+                if aspect == nil, !bare {
+                    bare = true
+                    if model.calm { arrange() } else { spring(0.42) { self.arrange() } }
+                }
+                return reveal()
+            }
             pic.image = UIImage(cgImage: i)
             if aspect == nil {
                 hold(pic.image!)
@@ -202,7 +212,7 @@ final class ArtistPage: Page {
             let h = s.width / a, y = h < s.width ? min(max(0, laidTop - 6), s.width - h).rounded() : 0
             span = CGRect(x: 0, y: h > s.width ? (s.width - h) * 0.22 : y, width: s.width, height: h)
             hero = (min(s.width, y + h) + (y > 4 ? 34 : 0)).rounded()
-        } else { hero = min(s.width, s.height * 0.46).rounded() }
+        } else { hero = bare ? laidTop + 208 : min(s.width, s.height * 0.46).rounded() }
         if let i = logo.image {
             // Every logo gets the same area, so a wide one and a tall one look the same size.
             let a = i.size.width / i.size.height, w = min((22_000 * a).squareRoot(), room * 0.9, 116 * a)
@@ -222,7 +232,7 @@ final class ArtistPage: Page {
         mark.bounds = CGRect(origin: .zero, size: markSize)
         logo.frame = mark.bounds
         // The logo sits across the picture's bottom edge, and everything under it is on black.
-        from = max(laidTop + 56, hero - markSize.height * 0.6).rounded()
+        from = bare ? laidTop + 56 : max(laidTop + 56, hero - markSize.height * 0.6).rounded()
         bio = LeadView.heights(facts?.bio ?? "", room)
         scene.bounds = CGRect(x: 0, y: 0, width: s.width, height: hero)
         low.frame = scene.bounds
