@@ -135,6 +135,9 @@ Both apps tell the Plex server what you've played, so Pick up again matches on e
 - Today neither app does this. The engine keeps it in a file on that device (`heard.json`).
 - Plays without a connection are kept and sent later, with the time they happened if Plex accepts one.
 - The Mac app needs a small change, which belongs to the Mac session.
+- What's playing shows on the server's dashboard as "iPhone", the same as from the Mac. Stopping it there pauses the phone. Closing tinytunes takes it off. Closing doesn't use the Mac's `player.quit()`, which also lets go of a paused speaker, because the Lock Screen's buttons still need that one.
+- Paused and out of sight, iOS puts tinytunes to sleep, so the server takes it off the dashboard in its own time.
+- Songs played without a connection count once each when it's back, at the time they were played. Checked with the stand-in server switched off.
 
 ## What's shared
 

@@ -28,7 +28,11 @@ let model = Model()
 
     func application(_ a: UIApplication, handlerFor i: INIntent) -> Any? { i is INPlayMediaIntent ? Request() : nil }
 
-    func applicationWillTerminate(_ a: UIApplication) { model.widgets.stop() }
+    /// A speaker carries on, and its Lock Screen buttons still work. Only the server's dashboard has to know.
+    func applicationWillTerminate(_ a: UIApplication) {
+        model.widgets.stop()
+        _ = try? model.engine.now("playing", ["quitting": true]) as Bool
+    }
 
     private func open(_ s: UIWindowScene) {
         if !(s.delegate is Door) { s.delegate = door }
