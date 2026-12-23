@@ -18,7 +18,7 @@ VW={};VN={(v['artist'],v['album'],v['title']):v['n'] for v in R['views']}
 for v in R['views']:VW[(v['artist'],v['album'],v['title'])]=v['at']
 BY={}
 for a in R['albums']:BY[a['id']]=a
-PLAYS=[];PARTS=[];HOW={};SEEN={}
+PLAYS=[];SHOWS=[];ON={};PARTS=[];HOW={};SEEN={}
 def seen(t):
     if t['id'] in SEEN:return SEEN[t['id']]
     a=BY.get(t['a']);return VW.get((a['artist'],a['title'],t['title'])) if a else None
@@ -72,16 +72,17 @@ class H(BaseHTTPRequestHandler):
             i=q['i'][0][-6:] if 'i' in q else u.path.split('/')[2];n=ANAME[i];p=PEOPLE.get(n,{});at=f"http://{s.headers['Host']}/audiodb/{i}/"
             if 'i' not in q:return s.out(open(picture(n,u.path.split('/')[3]),'rb').read(),'image/png')
             return s.out(json.dumps({'artists':[dict(strGenre=p.get('kind'),strCountry=p.get('frm'),strArtistLogo=picture(n,'l.png') and at+'l.png',strArtistFanart=picture(n,'b0.jpg') and at+'b0.jpg')] if p else None}).encode(),'application/json')
-        if u.path not in ('/identity','/plays','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        if u.path not in ('/identity','/plays','/shows','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
         # A stand-in for plex.tv, with this server and the second one.
         if u.path=='/plextv/api/v2/user':return s.out(json.dumps({'email':'sam@example.com'}).encode(),'application/json')
         if u.path=='/plextv/api/v2/resources':
             r=lambda i,n,own,url:dict(name=n,clientIdentifier=i,provides='server',owned=own,accessToken='test',connections=[dict(uri=url,local=True,relay=False)])
             return s.out(json.dumps([r('fake','Home server',True,'http://'+s.headers['Host'])]+([r('cabin','Cabin',False,'http://127.0.0.1:1' if HOW.get('dark') else os.environ['OTHER'])] if 'OTHER' in os.environ else [])).encode(),'application/json')
-        # For the checks: what was reported as played, plays from another device, and a server that's too busy.
+        # For the checks: what's on the dashboard, everything that was on it, what was reported as played, plays from another device, and a server that's too busy.
         if u.path=='/plays':return j({'plays':PLAYS})
+        if u.path=='/shows':return j({'shows':SHOWS,'on':list(ON.values())})
         if u.path=='/do':
-            for k in('busy','nodb','dark','slow','noparts','nosmall'):
+            for k in('busy','nodb','dark','slow','noparts','nosmall','end'):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
@@ -89,6 +90,16 @@ class H(BaseHTTPRequestHandler):
             if HOW.get('busy'):return s.out(b'','text/plain',503)
             i=int(q['ratingKey'][0])
             if i not in TR:return s.out(b'','text/plain',404)
+            if 'offline' not in q:
+                # A song on the dashboard. Past nine tenths, the server counts it by itself, once.
+                c=s.headers.get('X-Plex-Client-Identifier');at,d,st=int(q['time'][0]),int(q['duration'][0]),q['state'][0]
+                if st not in('playing','paused','stopped') or d and at>d:return s.out(b'','text/plain',400)
+                was=ON.get(c);was=was if was and was['play']==s.headers.get('X-Plex-Playback-Id') else None;now=dict(track=str(i),play=s.headers.get('X-Plex-Playback-Id'),state=st,at=at,device=s.headers.get('X-Plex-Device'),counted=bool(was and was['counted']))
+                if d and at>=d*.9 and not now['counted']:now['counted']=True;t=int(time.time());PLAYS.append({'track':str(i),'at':t,'when':t,'ok':d==TR[i]['d'] and q['key']==[f'/library/metadata/{i}']});heard(i,t)
+                SHOWS.append(now)
+                if st=='stopped' or HOW.get('end'):ON.pop(c,None)
+                else:ON[c]=now
+                return j({'terminationCode':2006,'terminationText':'Stopped'} if HOW.get('end') and st!='stopped' else {})
             ok=q['key']==[f'/library/metadata/{i}'] and q['offline']==['1'] and q['state']==['stopped'] and q['time']==q['duration']==[str(TR[i]['d'])]
             PLAYS.append({'track':str(i),'at':int(q['updatedAt'][0]),'when':int(time.time()),'ok':ok});heard(i,int(q['updatedAt'][0]));return j({'playbackState':'complete'})
         if u.path=='/identity':return j({'machineIdentifier':os.environ.get('AS','fake')})

@@ -5,6 +5,7 @@ pub mod colour;
 mod genre;
 pub mod home;
 mod libraries;
+mod live;
 pub mod plex;
 mod radio;
 mod search;
@@ -18,7 +19,7 @@ pub use libraries::App;
 use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 /// The size a grid cover is stored at. Colours are always worked out from this copy.
 const SMALL: u32 = 320;
@@ -122,6 +123,7 @@ pub struct Engine {
     /// Plays the server hasn't been told about, oldest first.
     plays: Mutex<Vec<Play>>,
     reporting: Mutex<()>,
+    live: Arc<live::Live>,
     /// Held while artists are being looked up, so it only happens once at a time.
     learning: Mutex<()>,
     /// Set when the library has just been fetched, so opening it doesn't fetch it again.
@@ -162,7 +164,11 @@ enum Request {
     /// With `radio`, a radio chose it, so its record isn't one to pick up again.
     Heard { album: String, track: String, #[serde(default)] from: f64, #[serde(default)] radio: bool },
     /// Enough of a song was heard to count. The server is told now, or as soon as it can be reached.
-    Played { album: String, track: String, ms: u64, #[serde(default)] radio: bool },
+    /// `play` is the number `Playing` has for it, unless it was over before the app knew.
+    Played { album: String, track: String, ms: u64, #[serde(default)] radio: bool, #[serde(default)] play: Option<i64> },
+    /// What's playing, for the server's dashboard. The app says so whenever that changes, and every ten seconds or so.
+    /// It answers at once, unless the app is `quitting`. The answer is whether the server has ended it, and then the app should pause.
+    Playing { #[serde(default)] song: Option<live::Song>, #[serde(default)] quitting: bool },
     Sync,
     Search { text: String, limit: usize },
     /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
@@ -270,6 +276,7 @@ impl Engine {
         Engine {
             dir: dir.into(),
             index: RwLock::new(search::Index::new(&library)),
+            live: Arc::new(live::Live::new(client.clone())),
             client,
             speakers,
             server: RwLock::new(None),
@@ -309,10 +316,14 @@ impl Engine {
                 Err(e) if e == "status 400" || e == "status 404" => {}
                 Err(_) => return,
             }
-            let mut l = self.plays.lock().unwrap();
-            if let Some(i) = l.iter().position(|x| *x == p) { l.remove(i); }
-            let _ = save(&self.dir.join("plays.json"), &*l);
+            self.sent(&p);
         }
+    }
+
+    fn sent(&self, p: &Play) {
+        let mut l = self.plays.lock().unwrap();
+        if let Some(i) = l.iter().position(|x| x == p) { l.remove(i); }
+        let _ = save(&self.dir.join("plays.json"), &*l);
     }
 
     fn sync(&self) -> Result<()> {
@@ -546,18 +557,30 @@ impl Engine {
                 save(&self.dir.join("heard.json"), &*h)?;
                 Ok(Value::Null)
             }
-            Request::Played { album, track, ms, radio } => {
+            Request::Played { album, track, ms, radio, play } => {
                 let at = now();
                 if radio { self.air(&album, at)? }
+                let s = self.server()?;
+                let p = Play { server: s.id.clone(), track, ms, at };
                 {
-                    let mut l = self.plays.lock().unwrap();
-                    l.push(Play { server: self.server()?.id, track, ms, at });
-                    let extra = l.len().saturating_sub(2000);
-                    l.drain(..extra);
-                    save(&self.dir.join("plays.json"), &*l)?;
+                    // Kept until the server has it, one way or the other, so it can't be sent twice.
+                    let _one = self.reporting.lock().unwrap();
+                    {
+                        let mut l = self.plays.lock().unwrap();
+                        l.push(p.clone());
+                        let extra = l.len().saturating_sub(2000);
+                        l.drain(..extra);
+                        save(&self.dir.join("plays.json"), &*l)?;
+                    }
+                    if play.is_some_and(|n| self.live.count(s, n, p.track.clone(), ms)) { self.sent(&p) }
                 }
                 self.report();
                 Ok(Value::Null)
+            }
+            Request::Playing { song, quitting } => {
+                let over = self.live.set(self.server().ok(), song);
+                if quitting { self.live.finish(Duration::from_secs(1)) }
+                Ok(json!(over))
             }
             Request::Search { text, limit } => v(serde_json::to_value(self.index.read().unwrap().find(&text, limit))),
             Request::Similar { album, not, ask, only } => {

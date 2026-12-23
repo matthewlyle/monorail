@@ -1000,6 +1000,32 @@ final class Bench: NSObject {
                 await still("home"); return NSApp.terminate(nil)
             }
             if only == "plays" { return await part23() }
+            @_optimize(none) @MainActor func part36() async {
+                nonisolated struct Show: Decodable, Sendable { let track: String, state: String, at: Int, device: String? }
+                nonisolated struct Seen: Decodable, Sendable { struct In: Decodable, Sendable { struct Play: Decodable, Sendable { let track: String }; let shows: [Show]?, on: [Show]?, plays: [Play]? }; let MediaContainer: In }
+                let base = ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]!, p = m.player
+                @discardableResult func ask(_ path: String) async -> Seen.In? { try? JSONDecoder().decode(Seen.self, from: await URLSession.shared.data(for: URLRequest(url: URL(string: base + path)!, cachePolicy: .reloadIgnoringLocalCacheData)).0).MediaContainer }
+                func on() async -> Show? { await ask("/shows")?.on?.first }
+                @MainActor func sees(_ time: Double = 3, _ f: (Show?) -> Bool) async -> Bool { let end = CACurrentMediaTime() + time; while CACurrentMediaTime() < end { if f(await on()) { return true }; await wait(50) }; return false }
+                func count(_ t: Track) async -> Int { await ask("/plays")?.plays?.filter { $0.track == t.id }.count ?? -1 }
+                _ = await ask("/do?busy=0&end=0")
+                let a = m.lists.library.albums.first { a in let t = m.songs(Lists.record(a)); return t.count > 5 && t.allSatisfy { (100_000...180_000).contains($0.ms) } }!
+                m.start([Lists.record(a)]); let one = p.song!.track, had = await count(one)
+                check("playing shows up", await sees { $0?.track == one.id && $0?.state == "playing" && $0?.device == "Mac" })
+                m.toggle(); check("so does pausing", await sees { $0?.state == "paused" })
+                m.toggle(); check("and playing again", await sees { $0?.state == "playing" })
+                p.seek(60); check("and a jump", await sees { ($0?.at ?? 0) >= 60_000 })
+                let sent = await ask("/shows")?.shows?.count ?? 0; for i in 0..<20 { p.seek(Double(61 + i)); await ms(50) }; let extra = (await ask("/shows")?.shows?.count ?? 0) - sent; check("dragging sends \(extra) in a second", extra <= 2)
+                await wait(11_500); check("it stays up to date", (await on()).map { abs(Double($0.at) / 1000 - p.seconds) < 11 && $0.at > 81_000 } == true)
+                p.seek(Double(one.ms) / 1000 * 0.95); await wait(1500); check("a finished song counts once", await count(one) == had + 1)
+                m.skip(1); let two = p.song!.track; check("the next one takes its place", await sees { $0?.track == two.id && $0?.state == "playing" })
+                let l = (await ask("/shows")?.shows ?? []).suffix(2); check("after the last one stopped", l.map(\.state) == ["stopped", "playing"] && l.first?.track == one.id); check("and it still counts once", await count(one) == had + 1)
+                for _ in 0..<3 { m.skip(1); await ms(30) }; let last = p.song!.track; check("skipping quickly ends on the right one", await sees { $0?.track == last.id })
+                await ask("/do?end=1"); m.toggle(); m.toggle(); p.seek(30); check("stopped from the dashboard, the music pauses", await until(13) { !p.playing }); await ask("/do?end=0"); await wait(1500); check("and it's gone from there", await on() == nil)
+                m.toggle(); check("until it's played again", await sees { $0?.track == last.id && $0?.state == "playing" })
+                rest("end"); NSApp.terminate(nil)
+            }
+            if only == "live" { return await part36() }
             @_optimize(none) @MainActor func part21() async {
                 var g = SystemRandomNumberGenerator()
                 for gap in [0, 0, 0, 0, 5, 5, 25, 60, 120, 240] {

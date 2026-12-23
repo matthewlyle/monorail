@@ -328,11 +328,14 @@ Measured on Matt's Mac on 21 December 2026, against a stand-in server on the sam
 ## Telling Plex what you've played
 
 - A song counts once you're nine tenths of the way through it, the same as in Plex's own apps. Jumping there while paused doesn't count.
-- It adds to play counts and history in Plex, with the time it happened. It doesn't show you as playing something right now.
-- A play is saved first (`plays.json`), then sent. If the server can't be reached, it waits and goes with the next one, or the next time the library is read. Plays go in the order they happened.
+- It adds to play counts and history in Plex, with the time it happened.
+- What's playing shows on the server's dashboard while it plays, as it does from Plexamp: the song, how far along it is, and whether it's paused. The app says so whenever that changes, and every ten seconds. Music in a room shows too, for as long as the app is open.
+- Stopping it from the dashboard pauses the music here, within about ten seconds. Paused for ten minutes, it comes off the dashboard until you play again.
+- The server counts a song on its dashboard by itself once it's past nine tenths. So the time it's told stays just short of that until the app counts the song, and a play is never counted twice.
+- A play is saved first (`plays.json`), then sent as part of what's on the dashboard. If the server can't be reached, it waits and goes with the next one, or the next time the library is read. Plays go in the order they happened.
 - The library is read when the app opens, and when you come back to it after ten minutes or more. So an album played on another device leads Pick up again here.
 - What's still only on this Mac is the exact song you stopped in (`heard.json`). Another device picks up at the last song you finished most of.
-- Checked with the stand-in server only (`plays`). Not yet seen in the real server's history.
+- Checked with the stand-in server (`plays`, `live`). Matt has seen it work on the real server's dashboard.
 
 ## What the Mac and iPhone apps share
 
