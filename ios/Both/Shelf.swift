@@ -4,13 +4,10 @@ import Foundation
 /// What the widgets show. The app writes it, with its pictures beside it, and the widgets only read it.
 nonisolated struct Shelf: Codable, Equatable {
     struct Item: Codable, Equatable {
-        /// The album's number.
         let id: String, title: String, artist: String
-        /// The song that's on, or the one it was left at.
         let song: String?
         /// Red, green and blue, from 0 to 1.
         let ink: [Double], dim: [Double]
-        /// The names of its pictures.
         let cover: String?, wash: String
     }
     var items: [Item] = []
@@ -58,7 +55,6 @@ struct ShelfSwitch: SetValueIntent, AudioPlaybackIntent {
     }
 }
 
-/// Anywhere else on a Home Screen widget.
 struct ShelfOpen: AppIntent {
     static let title: LocalizedStringResource = "Open an album"
     static let isDiscoverable = false

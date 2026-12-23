@@ -24,7 +24,6 @@ enum WashPicture {
 
     private static func draw(_ g: [SIMD3<Float>]) -> CGImage {
         let n = 160
-        // Weights for a smooth curve through the grid, the same across and down.
         let w: [[(Int, Float)]] = (0..<n).map { i in
             let x = Float(i) / Float(n - 1) * 5, k = min(4, Int(x)), t = x - Float(k), t2 = t * t, t3 = t2 * t
             return [(max(0, k - 1), (1 - 3 * t + 3 * t2 - t3) / 6), (k, (4 - 6 * t2 + 3 * t3) / 6), (k + 1, (1 + 3 * t + 3 * t2 - 3 * t3) / 6), (min(5, k + 2), t3 / 6)]
@@ -53,7 +52,6 @@ enum WashPicture {
     }
 }
 
-/// Small pictures of a cover, from sharp to very soft.
 enum Blurred {
     /// Rows of words, each soft and then softer. Drawn at half size, because blur hides the rest, and blurred on every core at once.
     static func words(_ rows: [CALayer]) -> [[CGImage]] {
@@ -89,7 +87,6 @@ enum Blurred {
         }
         return out.images
     }
-    /// Room for the blur above and below the words.
     static let pad = 8
 
     /// What carries on at both sides of a wide picture: three small soft copies side by side, the outer two mirrored, so the colours match where they meet.

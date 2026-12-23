@@ -1,13 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Which library plays, and signing out.
 final class SettingsWindow: NSWindow {
     private(set) static var open: SettingsWindow?
     private(set) var model: Model!
-    /// Where each library's pile is, from the top left of the window.
     var places: [Shelfmark: CGRect] = [:]
-    /// The main window, while covers fly there.
     var parentFrame: CGRect?
 
     static func show(_ model: Model, quiet: Bool, choosing: Bool = false) {
@@ -47,11 +44,9 @@ final class SettingsWindow: NSWindow {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak w] in w?.over = nil }
     }
 
-    /// The main window, while this one is finding its size.
     private var over: CGRect?
     private(set) var keys = Keys()
 
-    /// The arrows and Tab go through the list, and Return chooses.
     override func sendEvent(_ e: NSEvent) {
         guard e.type == .keyDown, e.modifierFlags.isDisjoint(with: [.command, .control, .option]) else {
             if e.type == .leftMouseDown { keys.at = nil }
@@ -104,7 +99,6 @@ final class SettingsWindow: NSWindow {
         if over != nil { middle = frame.midY }
     }
 
-    /// It opens over the middle of the main window.
     override func setFrame(_ r: NSRect, display: Bool) {
         var r = r
         if let m = over {
@@ -124,21 +118,15 @@ final class SettingsWindow: NSWindow {
     }
 }
 
-/// What the keyboard is on.
 @Observable final class Keys {
     enum Spot: Hashable { case open, library(Shelfmark), tab(Tab), cancel, out }
-    /// Nothing, until a key is pressed.
     var at: Spot?
     var asking = false
-    /// Whether it shows every library.
     var choosing = false
-    /// The welcome is trying again.
     var looking = false
-    /// How tall the page showing wants to be.
     var tall: CGFloat = 270
     @ObservationIgnored var turned: () -> Void = {}
 
-    /// Goes to the libraries, or back. The keyboard only shows where it is if it was used.
     func turn(_ to: Bool) {
         guard to != choosing else { return }
         asking = false
@@ -146,7 +134,6 @@ final class SettingsWindow: NSWindow {
         turned()
     }
 
-    /// Down goes past the tabs, which are side by side.
     func move(_ by: Int, _ model: Model, down: Bool = false) {
         var tabs = model.filledTabs.dropFirst().map(Spot.tab)
         if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
@@ -206,7 +193,6 @@ private struct SettingsPage: View {
     }
 }
 
-/// What Settings opens on: the library in use, the tabs and the account.
 private struct Choices: View {
     @Environment(Model.self) private var model
     @Environment(Keys.self) private var keys
@@ -234,7 +220,6 @@ private struct Choices: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !keys.choosing { tall = $0 } }
     }
 
-    /// The library in use, or the one being fetched.
     private var current: some View {
         let mark = model.heading ?? model.shelfmark, s = model.listing.servers.first { $0.id == mark?.server }, l = s?.libraries.first { $0.section == mark?.section }
         let count = l.map { $0.albums == 1 ? "1 album" : "\($0.albums.formatted()) albums" } ?? ""
@@ -259,7 +244,6 @@ private struct Choices: View {
     }
 }
 
-/// Every server and its libraries.
 private struct Libraries: View {
     @Environment(Model.self) private var model
     @Environment(Keys.self) private var keys
@@ -287,7 +271,6 @@ private struct Libraries: View {
         // Rows go under the window's title, not through it.
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.02)], startPoint: .top, endPoint: .bottom) }
         .onChange(of: keys.at) { _, at in if case .library(let m) = at { withAnimation(model.calm ? nil : .snappy(duration: 0.2)) { reader.scrollTo(m) } } }
-        // The library in use may be far down the list.
         .onChange(of: tall) { if model.heading == nil, let m = model.shelfmark { reader.scrollTo(m) } }
         .onAppear { if let m = model.heading ?? model.shelfmark { reader.scrollTo(m) } }
         .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(.snappy(duration: 0.4)) { reader.scrollTo(m) } } }
@@ -305,7 +288,6 @@ private struct BackButton: View {
     }
 }
 
-/// Where the keyboard is.
 private struct Ring<S: InsettableShape>: View {
     let on: Bool, shape: S
     init(on: Bool, in shape: S) { (self.on, self.shape) = (on, shape) }
@@ -414,7 +396,6 @@ private struct Arriving: View {
     }
 }
 
-/// A library's covers, thrown on top of each other. The one in use has a tick instead: its covers are out on the page.
 private struct Pile: View {
     @Environment(Model.self) private var model
     @State private var over = false

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,13 +98,11 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
     var tracks by mutableStateOf<List<Track>>(emptyList()); private set
     /** The album whose cover and colours fill Room. In a playlist it changes with the song. */
     var face by mutableStateOf<Album?>(null); private set
-    /** The song Play starts with. */
     var pick by mutableIntStateOf(0); private set
     /** Where the song starts, when it was left partway. */
     val from get() = if (pick == record.start) record.from else 0.0
     val here get() = music.song?.record == record
     val tone get() = music.colours(face)
-    /** How many songs you just added. */
     var added by mutableStateOf<Int?>(null); private set
     val queue = Queue(this, deck.motion)
 
@@ -117,7 +116,6 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
     var leaving = false; private set
 
     val list = LazyListState()
-    /** The words and songs, fading into another album's. */
     val words = Animatable(1f)
     var front by mutableStateOf<Album?>(null); private set
     var coming by mutableStateOf<Album?>(null); private set
@@ -141,11 +139,8 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
         val t = tracks.getOrNull(max(0, i)) ?: return
         if (!record.isLiked) return music.begin(record, i, from)
         val at = music.songs(record).indexOfFirst { it.id == t.id }
-        // One you've stopped liking plays from its album, and Room goes along.
         if (at >= 0) music.begin(record, at, from) else { music.play(t); showPlaying() }
     }
-
-    // Coming and going
 
     /** Liked Songs' own picture is over the first song's cover while Room grows out of it, or shrinks back. */
     var dressed by mutableStateOf(false); private set
@@ -156,7 +151,6 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
         deck.away = spot
         deck.motion.launch {
             open.animateTo(1f, spring(0.42f))
-            // The light of the ones beside it, before you swipe to them.
             for (by in listOf(1, -1)) beside(by)?.albums?.firstOrNull()?.let(music.byID::get)?.let { music.art.halo(it, music.colours(it).key) }
         }
     }
@@ -174,7 +168,6 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
             dressed = record.isLiked && s != null && s != Spots.BAR && !calm
             withFrameNanos { }
             val at = Spots.of(s) ?: run { withFrameNanos { }; Spots.of(s) }
-            // The page is a little smaller behind Room, and it grows back as this closes.
             val k = if (calm) 1f else 1 - 0.07f * open.value; val w = LocalSize.width / 2f; val h = LocalSize.height / 2f
             origin = at?.let { Rect(Offset(w + (it.left - w) / k, h + (it.top - h) / k), it.size) }
             val quick = spring<Float>(if (calm) 0.16f else 0.38f, still = 0.001f)
@@ -189,8 +182,6 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
     fun unlean() { deck.motion.launch { lean.animateTo(0f, spring(0.3f)) } }
     fun pull(x: Float, y: Float) { deck.motion.launch(start = CoroutineStart.UNDISPATCHED) { pullX.snapTo(x); pullY.snapTo(max(0f, y)) } }
     fun unpull() { deck.motion.launch { launch { pullX.animateTo(0f, spring(0.4f, 0.1f)) }; pullY.animateTo(0f, spring(0.4f, 0.1f)) } }
-
-    // Changing albums
 
     fun beside(by: Int) = page?.beside(record, by)
     var comingTo: Record? = null; private set
@@ -246,7 +237,6 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
         deck.motion.launch { words.snapTo(0f); words.animateTo(1f, tween(220)) }
     }
 
-    /** The player moved to another song. */
     fun follow(was: Record?) {
         val s = music.song ?: return; val d = if (music.player.forward) 1 else -1
         if (s.record == record) { pick = place(s); if (s.album.id != face?.id) { face = s.album; change(s.album, d) } } else if (was == record) go(s.record, d)
@@ -261,11 +251,9 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
 
 /** Where things are in Room, in pixels. */
 class Plan(val w: Float, val h: Float, val top: Float, val title: Float, val line: Float, val large: Boolean, val row: Float, val foot: Float, val dp: Float) {
-    /** Small enough that five or so songs show under it. */
     val big = (w * if (large) 0.5f else 0.68f).roundToInt().toFloat()
     val head = top + big + 16 * dp + title + 12 * dp + line
     private val small = title * 0.62f + line * 0.75f
-    /** The first song ends up 18 under the small cover. */
     val travel = head - top - if (large) max(78 * dp, small + 18 * dp) else 78 * dp
 
     class At(val cover: Rect, val name: Offset, val nameScale: Float, val who: Offset, val whoScale: Float)
@@ -295,9 +283,9 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
     val density = LocalDensity.current; val window = LocalWindowInfo.current.containerSize; Room.LocalSize = window
     val dp = density.density; val large = Type.isLarge; val measure = rememberTextMeasurer(); val w = window.width.toFloat(); val h = window.height.toFloat()
     val c = r.tone; val head = round(28, 700); val low = (foot - 24.dp).coerceAtLeast(0.dp)
-    val row = if (large) 14.dp + Type.tall(21, 17) * 2 else Type.tall(46, 17); val high = Controls.high(); val line = Type.tall(24, 18)
+    val row = if (!r.record.isAlbum) 18.dp + Type.tall(22, 17) + Type.tall(20, 15) else if (large) 14.dp + Type.tall(21, 17) * 2 else Type.tall(46, 17); val high = Controls.high(); val line = Type.tall(24, 18)
     val two = remember(r.record, density, w) { measure.measure(r.record.title, head, maxLines = 2, constraints = Constraints(maxWidth = (w - 40 * dp).toInt()), density = density) }
-    val g = remember(two, density, window, top) { with(density) { Plan(w, h, max(top.toPx(), 20 * dp) + 10 * dp, two.size.height.toFloat(), line.toPx(), large, row.toPx(), (high + low).toPx(), dp) } }
+    val g = remember(two, density, window, top, row) { with(density) { Plan(w, h, max(top.toPx(), 20 * dp) + 10 * dp, two.size.height.toFloat(), line.toPx(), large, row.toPx(), (high + low).toPx(), dp) } }
     r.travel = g.travel
     fun y() = if (r.list.firstVisibleItemIndex > 0) max(g.travel, g.head) else r.list.firstVisibleItemScrollOffset.toFloat()
     fun now() = (y() / g.travel).coerceIn(0f, 1f)
@@ -311,7 +299,6 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
     val rest by animateFloatAsState(if (r.here && !music.player.playing) 1f else 0f, spring(0.5f, 0.1f), label = "rest")
     val spread = remember { Animatable(0f) }; val keepAt = remember { arrayOf(Offset.Zero) }
 
-    // What everything but the cover does while it opens.
     fun near() = if (r.origin == null || calm) 1f else ((r.open.value - 0.3f) / 0.55f).coerceIn(0f, 1f)
     fun words() = near() * r.words.value
     val rest0 = Modifier.graphicsLayer { alpha = words() }
@@ -344,7 +331,6 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
             }
         }
         .graphicsLayer {
-            // Dragged down, or leaning towards where Back would go.
             val y = r.pullY.value; val b = r.lean.value; val k = (1 - 0.16f * min(1f, y / (400 * dp))) * (1 - 0.12f * b)
             scaleX = k; scaleY = k; translationX = r.pullX.value * 0.35f + (if (r.leanLeft) 1 else -1) * b * 14 * dp; translationY = y * 0.7f + (r.leanY - 0.5f) * b * 40 * dp
             alpha = r.plain.value * if (calm || r.origin == null) r.open.value.coerceIn(0f, 1f) else 1f
@@ -361,7 +347,6 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
             transformOrigin = TransformOrigin(0f, 0f); val s = mix(k, 1f, p); scaleX = s; scaleY = s; translationX = mix(o.left - a.left * k, 0f, p); translationY = mix(o.top - a.top * k, 0f, p)
         }) {
         Washes(r, spread, keepAt)
-        // The songs fade away just under the cover and words, and above the controls.
         val state = r.list; val usual = ScrollableDefaults.flingBehavior(); val decay = rememberSplineBasedDecay<Float>()
         val snap = remember(usual, g) { Snap({ y() }, { g.travel }, usual, decay) }
         val apart = music.downloads.state(r.record).state == Keep.None; val hides = if (r.queue.isOpen) Modifier.clearAndSetSemantics { } else Modifier
@@ -375,7 +360,6 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
             item { Spacer(Modifier.height(with(density) { g.head.toDp() })) }
             itemsIndexed(r.tracks, { i, t -> "$i ${t.id}" }, { _, _ -> 0 }) { i, t -> Song(r, t, i, c, row, apart, large) { deck.add(listOf((if (r.record.isLiked && !music.isLiked(t)) music.byID[t.album]?.record() ?: r.record else r.record) to t), it, coverRect(r, place(), rest)) } }
         }
-        // The cover, with its own light behind it.
         Box(Modifier.graphicsLayer { alpha = if (r.queue.flying && r.here) 0f else 1f }) {
             for (n in 0..1) (if (n == 0) r.front else r.coming)?.let { a ->
                 Box(Modifier.graphicsLayer {
@@ -385,10 +369,9 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
                 }) { Slab(a, with(density) { g.big.toDp() }, { rest }, { 6 * dp / max(0.05f, place().cover.width / g.big) }, { if (n == 0) spread.value else 0f }, { r.open.value }, r.dressed && !r.settled) }
             }
         }
-        // The words.
         val year = if (r.record.isAlbum) r.face?.year?.takeIf { it > 0 } else null; val who = (r.record.artist ?: if (r.record.isLiked) count(music.liked?.count ?: 0, "song") else r.record.line) + (year?.let { ", $it" } ?: "")
         val keep = @Composable {
-            KeepButton(r.record, c, { ease((now() - 0.55f) / 0.45f) }, Modifier.layout { m, _ ->
+            if (music.mayDownload || music.downloads.state(r.record).state != Keep.None) KeepButton(r.record, c, { ease((now() - 0.55f) / 0.45f) }, Modifier.layout { m, _ ->
                 val p = place(); val go = ease((now() - 0.55f) / 0.45f); val x = m.measure(Constraints()); keepAt[0] = Offset(w - 20 * dp - x.width / 2, mix(p.who.y + 5 * dp + g.line / 2, g.top + 30 * dp, go))
                 layout(0, 0) { x.placeWithLayer((keepAt[0].x - x.width / 2).roundToInt(), (keepAt[0].y - x.height / 2).roundToInt()) { alpha = words() } }
             }) { if (!calm) motion.launch { spread.snapTo(0f); spread.animateTo(1f, tween(1100, easing = CubicBezierEasing(0.2f, 0.6f, 0.3f, 1f))); spread.snapTo(0f) } }
@@ -405,7 +388,6 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
             layout(0, 0) { x.placeWithLayer(0, 0) { transformOrigin = TransformOrigin(0f, 0f); translationX = p.who.x; translationY = p.who.y - 8 * dp * p.whoScale; scaleX = p.whoScale; scaleY = p.whoScale; alpha = words() } }
         }.press(enabled = r.record.artist != null, hint = "Open the artist") { r.record.artist?.let(deck::openArtist) }.padding(vertical = 8.dp)) { Words(who, round(18), c.dim, Modifier.height(line)) }
         androidx.compose.runtime.key(r.record) { Box(hides) { keep() } }
-        // The handle. Tapping it closes Room too.
         Box(rest0.then(hides).offset { IntOffset(((w - 200 * dp) / 2).toInt(), (g.top - 40 * dp).toInt()) }.size(200.dp, 38.dp).press("Close", 1f) { r.leave() }, Alignment.BottomCenter) { Box(Modifier.padding(bottom = 10.dp).size(36.dp, 5.dp).background(c.ink.copy(alpha = 0.35f), CircleShape)) }
 
         val under = @Composable { Box(foot0) { QueueView(r, r.queue, top, low) { coverRect(r, place(), rest) } } }
@@ -415,10 +397,8 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
     }
 }
 
-/** Where the cover is on screen. */
 private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 0.94f, rest); val s = p.cover.width * k; return Rect(p.cover.center - Offset(s / 2, s / 2), Size(s, s)) }
 
-/** The colours, filling the screen. The next album's sweep in from the side. */
 @Composable private fun Washes(r: Room, spread: Moving, keep: Array<Offset>) {
     val a = r.front; val b = r.coming; val ca = music.colours(a); val cb = music.colours(b)
     val i = remember(a?.id, ca) { music.art.wash(a, ca) }; val j = remember(b?.id, cb) { b?.let { music.art.wash(it, cb) } }
@@ -431,14 +411,12 @@ private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 
         val brush = if (r.way > 0) Brush.horizontalGradient(0f to Color.Transparent, 0.33f to Color.Black, 1f to Color.Black, startX = x, endX = x + w * 1.5f) else Brush.horizontalGradient(0f to Color.Black, 0.67f to Color.Black, 1f to Color.Transparent, startX = x, endX = x + w * 1.5f)
         drawRect(brush, blendMode = BlendMode.DstIn)
     })
-    // A ring of light, when a download has just arrived.
     if (spread.value > 0) Box(Modifier.fillMaxSize().drawBehind {
         val p = spread.value; val rad = 130.dp.toPx() * mix(0.1f, 4.4f, p); val ink = r.tone.ink
         drawCircle(Brush.radialGradient(0f to ink.copy(alpha = 0f), 0.66f to ink.copy(alpha = 0f), 0.88f to ink, 1f to ink.copy(alpha = 0f), center = keep[0], radius = rad), rad, keep[0], alpha = 0.55f * (1 - p))
     })
 }
 
-/** A cover with its shadow and its own light behind it. Paused, it sits back a little and its light goes down. */
 @Composable private fun Slab(a: Album, side: Dp, rest: () -> Float, corner: () -> Float, shine: () -> Float, open: () -> Float, dressed: Boolean) {
     val c = music.colours(a); var halo by remember(a.id) { mutableStateOf<ImageBitmap?>(music.art.halo(a)) }; val glow = remember(a.id) { Animatable(if (halo != null) 1f else 0f) }
     LaunchedEffect(a.id, c) { if (halo == null) { halo = music.art.halo(a, c.key); glow.to(1f, tween(if (calm) 0 else 120)) } }
@@ -458,26 +436,33 @@ private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 
     }
 }
 
-/** A song in Room. */
 @Composable private fun Song(r: Room, t: Track, i: Int, c: Colours, high: Dp, apart: Boolean, large: Boolean, add: (Boolean) -> Unit) {
     val on = i == r.pick; val here = r.here; val can = music.canPlay(t); val k = "room $i"; val ink = if (on) c.ink else c.dim; val coming = music.downloads.isArriving(t); val mark = music.downloads.mark(t)
     val shake = remember { Animatable(0f) }; val lamp = remember(t.id) { Animatable(0f) }; val motion = rememberMotion()
     val was = remember(t.id) { booleanArrayOf(coming) }
     LaunchedEffect(coming) { if (was[0] && !coming && music.downloads.has(t)) { lamp.snapTo(0.2f); lamp.to(0f, tween(700)) }; was[0] = coming }
     val digits = max(2, r.tracks.size.toString().length); val names = with(LocalDensity.current) { (digits * 10.5f * fontScale).dp + 13.dp }
-    val name = t.artist?.let { "${t.title}, $it" } ?: t.title; val liked = music.isLiked(t); val time = if (r.record.isLiked) Liked.day(music.liked(t)) else clock(t.ms / 1000.0)
+    val album = if (r.record.isAlbum) null else music.byID[t.album]; val who = t.artist ?: album?.artist
+    val name = who?.let { "${t.title}, $it" } ?: t.title; val liked = music.isLiked(t); val time = if (r.record.isLiked) Liked.day(music.liked(t)) else clock(t.ms / 1000.0)
     // One you stop liking stays until you leave, so a wrong tap is easy to undo.
     val stays by animateFloatAsState(if (r.record.isLiked && !liked) 0.45f else 1f, tween(180), label = "stays")
     Row(Modifier.fillMaxWidth().height(high).graphicsLayer { translationX = shake.value; alpha = stays }.drawBehind { if (lamp.value > 0) drawRoundRect(c.ink, Offset(12.dp.toPx(), 4.dp.toPx()), Size(size.width - 24.dp.toPx(), size.height - 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()), alpha = lamp.value) }
         .press(small = 0.985f, hint = if (on && here) "Play or pause" else "Play", held = if (!can) null else {
-            { Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = { r.play(i) }, add = add) }, null) } }
+            { Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = { r.play(i) }, add = add) }) } }
         }) {
             if (on && here) { Touch.tap(); music.toggle() } else if (!can) { deck.refuse(); if (!calm) motion.launch { for (x in listOf(-5f, 4f, 0f)) shake.animateTo(x * 3, tween(73)) } } else { Touch.tap(); r.play(i) }
         }.semantics(mergeDescendants = true) { selected = on; contentDescription = listOf("${i + 1}", name, time).filter { it.isNotEmpty() }.joinToString(", "); listOfNotNull(if (liked) "Liked" else null, if (coming) "Downloading" else if (!can) "Not downloaded" else if (apart) mark.words() else null).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") } }
         .onSpot(k).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         val faint = if (can) 1f else 0.4f
-        Box(Modifier.width(names)) { if (on && here) Bars(ink, music.player.playing) else if (coming) Spinner(ink) else Words("${i + 1}", round(17, digits = true), ink, Modifier.graphicsLayer { alpha = faint }.clearAndSetSemantics { }) }
-        Words(name, round(17, if (on) 600 else 400), ink, Modifier.weight(1f).graphicsLayer { alpha = faint }.clearAndSetSemantics { }, if (large) 2 else 1)
+        if (album != null) Box(Modifier.padding(end = 13.dp).size(44.dp), contentAlignment = Alignment.Center) {
+            val busy = on && here || coming
+            CoverArt(album, Modifier.fillMaxSize().graphicsLayer { alpha = faint }, shade = if (busy) 0.5f else 0f)
+            if (on && here) Bars(Color.White, music.player.playing) else if (coming) Spinner(Color.White)
+        } else Box(Modifier.width(names)) { if (on && here) Bars(ink, music.player.playing) else if (coming) Spinner(ink) else Words("${i + 1}", round(17, digits = true), ink, Modifier.graphicsLayer { alpha = faint }.clearAndSetSemantics { }) }
+        if (album != null) Column(Modifier.weight(1f).graphicsLayer { alpha = faint }.clearAndSetSemantics { }) {
+            Words(t.title, round(17, if (on) 600 else 400), c.ink)
+            Words(who.orEmpty(), round(15), ink)
+        } else Words(name, round(17, if (on) 600 else 400), ink, Modifier.weight(1f).graphicsLayer { alpha = faint }.clearAndSetSemantics { }, if (large) 2 else 1)
         if (apart) SongMark(mark, ink, Modifier.padding(start = 10.dp), spins = false)
         if (!r.record.isLiked) Heart(t, 15.dp, ink, Modifier.padding(start = 10.dp).graphicsLayer { alpha = faint })
         if (!large) Words(time, round(15, digits = true, align = TextAlign.End), ink, Modifier.padding(start = if (r.record.isLiked) 10.dp else 6.dp).then(if (r.record.isLiked) Modifier else Modifier.width(Type.tall(42, 15))).graphicsLayer { alpha = faint }.clearAndSetSemantics { })

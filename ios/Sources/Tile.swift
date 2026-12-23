@@ -1,12 +1,10 @@
 import UIKit
 
-/// One record, playlist, collection or artist on a page.
 final class TileCell: UICollectionViewCell {
     private var covers: [CoverView] = []
     private let box = UIView(), title = label(.round(14, .semibold)), sub = label(.round(13), grey), note = label(.round(16))
     private let wash = UIImageView()
     private(set) var entry: Entry?
-    /// Over the part of a download that isn't here yet.
     private let veil = UIView(), dark = CALayer()
     private var keeps = false, missing = 0.0
 
@@ -27,15 +25,11 @@ final class TileCell: UICollectionViewCell {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Large text gets two lines for a name.
     private static var lines: Int { Type.isLarge ? 2 : 1 }
-    /// The space the words under a cover need.
     static var under: CGFloat { 7 + Type.tall(18, 14) * CGFloat(lines) + Type.tall(17, 13) }
     static var hero: CGFloat { 22 + Type.tall(80, 22) + Type.tall(42, 16) }
-    /// A cover in a row that scrolls sideways.
     static var wide: CGFloat { Type.isLarge ? 164 : 124 }
 
-    /// What Room grows out of.
     var source: UIView { entry?.look == .hero || entry?.look == .cover || entry?.look == .face ? covers[0] : box }
 
     /// The cover is still in the air. The rest follows once it lands, `after` seconds from now.
@@ -44,7 +38,6 @@ final class TileCell: UICollectionViewCell {
         for c in covers.dropFirst() { c.layer.fade(from: 0, to: 1, 0.25, after: after + 0.06) }
         for l in [title, sub, note] { l.layer.fade(from: 0, to: 1, 0.3, after: after + (entry?.look == .hero ? 0.16 : 0)) }
         guard entry?.look == .hero else { return }
-        // Its colours open out from behind the cover.
         let m = CALayer(), all = contentView.bounds
         m.backgroundColor = UIColor.black.cgColor
         m.cornerRadius = 16
@@ -71,7 +64,6 @@ final class TileCell: UICollectionViewCell {
     }
     func land() { covers.first?.isHidden = false; wash.layer.mask = nil }
     var front: UIView { covers[0] }
-    /// The artist's photo, once it's here.
     var photo: UIImage? { entry?.photo == nil ? nil : covers[0].image }
 
     override func updateProperties() {
@@ -85,7 +77,6 @@ final class TileCell: UICollectionViewCell {
         if was > 0, left == 0, !model.calm { box.layer.spring("transform.scale", 1.06, 1, time: 0.5, bounce: 0.4) }
     }
 
-    /// How much of a download is still to come, and what to say about it.
     private func arriving(_ g: Go) -> (Double, String?) {
         let d = model.downloads
         if case .artist(let a) = g { return left(d.state(radio: a), d.progress(radio: a)) }
@@ -122,7 +113,6 @@ final class TileCell: UICollectionViewCell {
         while covers.count < n { let c = CoverView(); covers.append(c) }
         for (i, c) in covers.enumerated() {
             guard i < n else { c.removeFromSuperview(); continue }
-            // The first cover is in front.
             box.insertSubview(c, at: 0)
             if let p = e.photo, e.look == .face { c.show(photo: p) } else { c.show(e.covers[i], sharp: false) }
             c.layer.cornerCurve = e.look == .face ? .circular : .continuous
@@ -196,10 +186,8 @@ final class TileCell: UICollectionViewCell {
     }
 }
 
-/// A page's name, how much is on it, and its round buttons.
 final class HeadCell: UICollectionReusableView {
     static var high: CGFloat { 8 + Type.tall(44, 34) }
-    /// The space a line under the name needs.
     static var under: CGFloat { 6 + Type.tall(21, 15) }
     let line = label(.round(15), grey)
     private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", "Back")
@@ -208,7 +196,6 @@ final class HeadCell: UICollectionReusableView {
     /// The letters are on their way here, above the pages.
     var away = false { didSet { for l in [title, count] { l.alpha = away ? 0 : 1 } } }
 
-    /// Its words, and where they start in another view.
     func shown(_ n: Int?, in v: UIView) -> TitleFlight.Shown {
         layoutIfNeeded()
         func start(_ l: UILabel) -> CGPoint {
@@ -245,7 +232,6 @@ final class HeadCell: UICollectionReusableView {
         let deep = !back.isHidden, x: CGFloat = deep ? 54 : 0, cw = count.intrinsicContentSize.width, right = CGFloat(buttons.count) * 52, room = bounds.width - x - cw - 10 - right, h = Type.tall(44, 34), y = 4 + (h - 44) / 2
         back.frame = CGRect(x: 0, y: y, width: 44, height: 44)
         for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - right + 8 + 52 * CGFloat(i), y: y, width: 44, height: 44) }
-        // A long name goes on two lines before it gets too small.
         let one = ((title.text ?? "") as NSString).size(withAttributes: [.font: TitleFlight.big]).width.rounded(.up), two = deep && one * 0.6 > room
         // A fraction to spare, or a smaller font can come out a hair too wide.
         let fit = min(1, max(0.6, (room - 2) / max(1, one)))
@@ -276,7 +262,6 @@ final class NameCell: UICollectionReusableView {
     }
     private func dim(_ on: Bool) { UIView.animate(withDuration: 0.12) { for v in [self.name, self.sign] { v.alpha = on ? 0.5 : 1 } } }
     required init?(coder: NSCoder) { fatalError() }
-    /// `here` puts the downloaded sign beside the name. With `open`, tapping the name opens the whole list.
     func show(_ t: String, _ n: Int?, _ b: [UIButton], here: Bool = false, open: (() -> Void)? = nil) {
         name.text = t
         onOpen = open

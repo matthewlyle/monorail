@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The window's contents: the pages, then the record growing out of it, then words and buttons on top.
 final class StageView: NSView {
     private let model: Model
     let pages: Pages
@@ -26,7 +25,6 @@ final class StageView: NSView {
 
     private let dim = CALayer(), room = CALayer(), box = CALayer(), shade = CALayer(), clip = CALayer()
     private var covers: [CoverBox] = []
-    /// A playlist's four covers, over the one they turn into.
     private let square = CALayer()
     private var four: [CoverBox] = []
 
@@ -123,7 +121,6 @@ final class StageView: NSView {
         CATransaction.commit()
     }
 
-    /// Puts a playlist's four covers over the big one, and fades them out on the way in or in on the way back.
     private func blend(_ albums: [Album], out: Bool) {
         guard !albums.isEmpty else { return }
         quietly {
@@ -174,7 +171,6 @@ final class StageView: NSView {
         CATransaction.flush()
     }
 
-    /// For a record with no tile to go back to.
     func vanish(done: @escaping () -> Void) {
         pages.isHidden = false
         turn += 1
@@ -301,12 +297,10 @@ final class StageView: NSView {
         CATransaction.flush()
     }
 
-    /// New colours for the open record, once they've been worked out.
     func recolour() {
         if let a = model.face, room.sublayers?.isEmpty != false { room.contents = WashPicture.of(a, model.colours(a)) }
     }
 
-    /// The covers you can see, to fly off when the library changes. The view keeps everything else, for a moment.
     func loose() -> [Flight.Loose] {
         if !box.isHidden, let c = covers.last { return [.init(contents: c.layer.contents, colour: c.layer.backgroundColor, rect: RoomPlace(bounds.size).cover, corner: coverCorner)] }
         let p = pages.current

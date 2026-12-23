@@ -1,12 +1,8 @@
-//! Which record follows when the queue runs out.
 use crate::{Album, Library, home::{Heard, last_played}};
 use std::{cmp::Reverse, collections::{HashMap, HashSet}};
 
 const WEEK: u64 = 7 * 24 * 3600;
 
-/// The closest whole record by someone else that hasn't been played this week. `near` is what the server says
-/// sounds closest, best first. After those come records that share the most genres. Only a library with nothing
-/// else left gets something played recently. With `only`, nothing else is looked at, for playing without a connection.
 pub(crate) fn choose(l: &Library, heard: &HashMap<String, Heard>, now: u64, seed: &str, not: &HashSet<String>, near: &[String], only: Option<&HashSet<String>>) -> Option<String> {
     let from = l.albums.iter().find(|a| a.id == seed)?;
     let ok = |a: &Album| a.id != seed && a.artist != from.artist && !not.contains(&a.id) && only.is_none_or(|o| o.contains(&a.id)) && l.tracks.get(&a.id).is_some_and(|t| t.len() > 3);

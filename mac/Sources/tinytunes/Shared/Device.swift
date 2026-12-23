@@ -10,7 +10,6 @@ enum Device {
     static let name = isPad ? "iPad" : "iPhone", icon = isPad ? "ipad" : "iphone"
     #endif
 
-    /// A colour's red, green and blue, from 0 to 1.
     static func parts(_ c: Color) -> (Double, Double, Double) {
         #if os(macOS)
         let n = NSColor(c).usingColorSpace(.sRGB)!

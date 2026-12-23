@@ -2,8 +2,6 @@ import AppIntents
 import Intents
 import MediaIntents
 
-// MARK: What you can ask for
-
 @AppEntity(schema: .audio.artist)
 struct SaidArtist {
     static let defaultQuery = FindArtist()
@@ -66,7 +64,6 @@ struct SaidPlaylist {
 @AppEntity(schema: .audio.song)
 struct SaidSong {
     static let defaultQuery = FindSong()
-    /// The album's number, then the song's.
     let id: String
     var title: String
     var artistName: String
@@ -123,8 +120,6 @@ struct SaidRadio {
 @UnionValue enum Said {
     case song(SaidSong), album(SaidAlbum), artist(SaidArtist), playlist(SaidPlaylist), algorithmicRadioStation(SaidRadio)
 }
-
-// MARK: Asking
 
 /// Siri hands over the words, and the app's own search says what they mean.
 struct Listen: IntentValueQuery {
@@ -186,8 +181,6 @@ struct Phrases: AppShortcutsProvider {
         AppShortcut(intent: PlayOn(), phrases: ["Play \(.applicationName)", "Play music in \(.applicationName)", "Resume \(.applicationName)"], shortTitle: "Play", systemImageName: "play.fill")
     }
 }
-
-// MARK: Any name at all
 
 /// The request Siri has for every music app, with the words in it.
 final class Request: NSObject, INPlayMediaIntentHandling {
@@ -269,8 +262,6 @@ private extension Said {
     }
 }
 
-// MARK: Answering
-
 enum Siri {
     nonisolated enum Trouble: Error, CustomLocalizedStringResourceConvertible {
         case signedOut, nothing, missing, away
@@ -309,7 +300,6 @@ enum Siri {
         }
     }
 
-    /// "The album Hard Life by The Tubs", "Mogwai radio" or only a name.
     static func find(_ words: String) -> Said? {
         let s = words.trimmingCharacters(in: .whitespacesAndNewlines)
         func same(_ a: String, _ b: String) -> Bool { a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
@@ -340,7 +330,6 @@ enum Siri {
         }
     }
 
-    /// What's playing, or what's first on Home.
     static var last: Said? {
         if let q = model.player.song {
             return model.radio == nil ? said(q.record) : .song(SaidSong(q.track, q.album))
@@ -352,7 +341,6 @@ enum Siri {
         r.kind == .playlist ? SaidPlaylist.FindPlaylist().entities(for: [r.id]).first.map { .playlist($0) } : model.lists.byID[r.id].map { .album(SaidAlbum($0)) }
     }
 
-    /// The first album on Home, with the song it was left at.
     private static var again: Record? {
         guard let h: HomeList = try? model.engine.now("home"), case .record(let r)? = model.here(model.lists.home(h).again).first?.go else { return nil }
         return r
@@ -410,17 +398,19 @@ enum Siri {
     }
 
     private static func queue(_ s: Said, next: Bool) throws {
-        let l: [Queued] = switch s {
-        case .album(let a): model.lists.byID[a.id].map { model.waiting(Lists.record($0)) } ?? []
-        case .playlist(let p): model.lists.library.playlists.first { $0.id == p.id }.map { model.waiting(model.lists.record($0)) } ?? []
-        case .artist(let a): model.records(.artist(a.id)).flatMap(model.waiting)
-        case .song(let g): track(g.id).map(model.waiting) ?? []
+        let l: [Portion] = switch s {
+        case .album(let a): model.lists.byID[a.id].map { [Portion(record: Lists.record($0))] } ?? []
+        case .playlist(let p): model.lists.library.playlists.first { $0.id == p.id }.map { [Portion(record: model.lists.record($0))] } ?? []
+        case .artist(let a): model.records(.artist(a.id)).map { Portion(record: $0) }
+        case .song(let g): track(g.id).flatMap(model.pick).map { [$0] } ?? []
         case .algorithmicRadioStation: []
         }
         guard !l.isEmpty else { throw Trouble.missing }
-        let can = l.filter { model.canPlay($0.track) }
-        guard !can.isEmpty else { throw Trouble.away }
-        model.add(can, next: next, from: nil)
+        guard l.contains(where: { p in
+            let all = model.songs(p.record)
+            return p.at.map { model.canPlay(all[$0]) } ?? all.contains(where: model.canPlay)
+        }) else { throw Trouble.away }
+        model.add(l, next: next, from: nil)
     }
 
     /// What Siri would do with these words, then what's playing. A second line says where in the queue it goes.

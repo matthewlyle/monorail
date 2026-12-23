@@ -1,6 +1,5 @@
 import AppKit
 
-/// A menu row that runs something.
 final class Choice: NSObject {
     private let act: () -> Void
     private init(_ act: @escaping () -> Void) { self.act = act }
@@ -17,7 +16,6 @@ final class Choice: NSObject {
 /// One dark shape. Closed, it's the button in the corner, with just an icon. Open, it's a list of songs: the last few played, the one playing, what's next, then a radio or something similar.
 final class QueueView: NSView {
     private enum Part { case played, now, next, after }
-    /// A song's place in the list.
     private struct Line { let song: Queued, part: Part, y, height: CGFloat, head: Bool }
     /// Songs in a row from one album share a cover, which stays in view while they scroll past.
     private struct Run { let id: Int, album: Album, part: Part, y: CGFloat; var end: CGFloat, songs: [Int] }
@@ -42,7 +40,6 @@ final class QueueView: NSView {
         }
     }
     private static let dimmed = NSColor(white: 0.67, alpha: 1), side: CGFloat = 48, wordsX: CGFloat = 74, inset: CGFloat = 14, edge: CGFloat = 12, foot: CGFloat = 40
-    /// A radio's songs are what you asked for, so they aren't dimmed.
     private func strength(_ p: Part) -> Float { p == .played || p == .after && model.radio == nil ? 0.45 : 1 }
 
     private let model: Model
@@ -58,7 +55,6 @@ final class QueueView: NSView {
     private var press: (spot: Spot, at: CGPoint, ids: Set<Int>, from: [Int: CGFloat], cover: Int?, scroll: CGFloat, moved: Bool)?
     private var pointer = CGPoint.zero, creep: Timer?
     private var clock: Timer?
-    /// Songs and covers that are turning over to make way for new ones.
     private var leaving: [CALayer] = []
     /// Keeps the list where it is when a refresh makes it shorter, so the refresh button stays under the pointer.
     private var hold: CGFloat = 0
@@ -106,28 +102,21 @@ final class QueueView: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    // MARK: Places
-
     private var place: RoomPlace { RoomPlace(bounds.size) }
     private var panel: CGRect {
-        // As tall as its songs, but never a small box, and never so tall that it meets the bar.
         let list = lines.isEmpty ? 44 : tall - rest, most = min(bounds.height - 98, max(420, bounds.height * 0.86)).rounded(), least = lines.isEmpty ? 0 : min(most, max(380, bounds.height * 0.62)).rounded(), w = min(400, bounds.width - 24)
         return CGRect(x: bounds.width - 12 - w, y: 12, width: w, height: max(least, min(most, 96 + Self.inset + list + Self.foot)))
     }
     private var next: Queued? { model.queue.first ?? model.after.first }
     var button: CGRect { CGRect(x: bounds.width - 48, y: 12, width: 36, height: 36) }
-    /// The visible part of the list, inside the open shape.
     private var port: CGRect { CGRect(x: 0, y: 96, width: panel.width, height: max(0, panel.height - 96)) }
     private var wide: CGFloat { panel.width - Self.edge * 2 }
-    /// The switch, in the list, on the line that introduces the similar songs.
     private var similarPlace: CGRect { CGRect(x: Self.edge + wide - 12 - 38, y: (heading ?? 0) + 11, width: 38, height: 22) }
-    /// What the line above the songs that follow says.
     private var title: String { model.radio.map { "\($0.name) radio" } ?? "Similar" }
     private var crossPlace: CGRect { CGRect(x: panel.width - 50, y: 10, width: 40, height: 40) }
     private var texts: [CALayer] { [list, head, until, empty, cross] }
     private var limit: CGFloat { max(rest, hold, tall + Self.foot + Self.inset - port.height) }
 
-    /// Works out where every song goes.
     private func plan() {
         lines = []
         runs = []
@@ -148,7 +137,6 @@ final class QueueView: NSView {
             y += h
         }
         for (i, q) in model.played.enumerated() {
-            // The last one starts afresh, so it has its cover when the list opens.
             put(q, .played, joins: i > 0 && i < model.played.count - 1, plain: i >= model.played.count - own)
             rest = lines.last!.y
         }
@@ -167,14 +155,11 @@ final class QueueView: NSView {
     private func coverY(_ r: Run) -> CGFloat { max(r.y + 4, min(scroll, r.end - Self.side - 4)) }
     private func run(of id: Int) -> Run? { runs.first { $0.songs.contains(id) } }
 
-    /// Where a song's cover is in the window now, so it can fly to Room.
     func spot(_ id: Int) -> CGRect? {
         guard open, let r = run(of: id), let l = covers[r.id]?.layer else { return nil }
         let p = l.presentation() ?? l, f = layer!.convert(p.bounds, from: p)
         return f.midY > panel.minY + port.minY && f.midY < panel.maxY ? f : nil
     }
-
-    // MARK: Drawing
 
     private func values(_ t: CGFloat) -> [(CALayer, String, Any)] {
         let b = button, p = panel
@@ -208,7 +193,6 @@ final class QueueView: NSView {
         }
     }
 
-    /// Places the words around the list, then the part of the list that shows.
     private func arrange() {
         let p = panel, w = port
         restyle()
@@ -239,7 +223,6 @@ final class QueueView: NSView {
         fill()
     }
 
-    /// Makes the rows and covers near the visible part, and lets go of the rest.
     private func fill() {
         rail.position = CGPoint(x: 0, y: Self.inset - scroll)
         guard open || moving else {
@@ -282,7 +265,6 @@ final class QueueView: NSView {
         light()
     }
 
-    /// The lit row, or all of a record's when you've clicked its cover.
     private func light() {
         let l = lines.filter { group.isEmpty ? $0.song.id == held : group.contains($0.song.id) }
         mark.isHidden = l.isEmpty || press?.moved == true
@@ -293,7 +275,6 @@ final class QueueView: NSView {
     }
 
     private var times: [Int: String] = [:]
-    /// When each song starts, and when the queue ends.
     private func write() {
         var at = Date.now.addingTimeInterval(model.player.left)
         func text(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
@@ -312,7 +293,6 @@ final class QueueView: NSView {
         empty.string = lines.isEmpty ? "Right-click an album or a song and choose Add to Queue." : ""
     }
 
-    /// Black in Room, dark grey on the black pages.
     func restyle() {
         let c = CGColor(gray: model.isOpen ? 0 : 0.11, alpha: 1), none = c.copy(alpha: 0)!
         shape.backgroundColor = c
@@ -320,7 +300,6 @@ final class QueueView: NSView {
         low.colors = [none, c]
     }
 
-    /// Where the rows and covers are on screen, so they can move from there.
     private func seen() -> (rows: [Int: CGFloat], covers: [Int: CGFloat]) {
         let y = rail.position.y
         return (rows.mapValues { y + ($0.box.presentation() ?? $0.box).position.y }, covers.mapValues { y + ($0.layer.presentation() ?? $0.layer).position.y })
@@ -341,13 +320,11 @@ final class QueueView: NSView {
         }
     }
 
-    /// The queue changed. Songs move to their new places, and anything new fades in.
     func sync(arriving: Set<Int> = [], turning: Bool = false) {
         guard bounds.width > 0 else { return }
         let was = seen(), size = (shape.presentation() ?? shape).bounds, home = !open || abs(scroll - rest) < 1
         let line = rail.position.y + (then.presentation() ?? then).position.y, slid = (knob.presentation() ?? knob).position.x
         let turning = turning && open && !model.calm && press == nil
-        // With nothing after them, your own songs come back into view.
         if turning { hold = model.after.isEmpty ? 0 : scroll }
         quietly {
             let old = turning ? lift() : nil
@@ -374,11 +351,8 @@ final class QueueView: NSView {
         }
     }
 
-    // MARK: Turning over
-
     private struct Old { let layer: CALayer, y: CGFloat, opacity: Float, cover: Bool }
 
-    /// Takes the similar songs out of the list but leaves them in view, ready to turn over.
     private func lift() -> [Old] {
         clear()
         var l: [Old] = []
@@ -397,10 +371,8 @@ final class QueueView: NSView {
         leaving = []
     }
 
-    /// The blurred titles of the songs that came in last.
     private var blurs: [(CALayer, [CGImage])] = []
 
-    /// The cover and every song soften, melt into the new ones and sharpen again, in one slow wave down the list.
     private func turnOver(_ old: [Old]) {
         let fresh = lines.filter { $0.part == .after }.compactMap { a in rows[a.song.id].map { (y: a.y, box: $0.box) } }
         // Only the rows in view get the blur, and what blurred in last time is used again to blur out.
@@ -423,7 +395,6 @@ final class QueueView: NSView {
             l.add(a, forKey: "opacity")
             l.opacity = to
         }
-        /// New songs arrive bright, then dim to where they stay, so a glow runs down with the wave.
         func glow(_ l: CALayer, from: Float, _ after: Double) {
             let a = CAKeyframeAnimation(keyPath: "opacity"), to = strength(.after)
             a.values = [from, 1, 1, to]
@@ -452,7 +423,6 @@ final class QueueView: NSView {
             }
             if b == nil { fade(l, l.presentation()?.opacity ?? l.opacity, 0, 0.12) } else { glow(l, from: a == nil ? 0 : strength(.after), 0) }
         }
-        /// A song's words soften and lift away while the new ones come up through the same blur.
         func drift(_ l: CALayer, _ from: CGFloat, _ to: CGFloat, _ after: Double, _ long: Double) {
             let a = CABasicAnimation(keyPath: "transform.translation.y")
             a.fromValue = from
@@ -514,7 +484,6 @@ final class QueueView: NSView {
         CATransaction.commit()
     }
 
-    /// The button gives a small bounce as something added lands in it.
     func landed(after wait: Double) {
         guard !open, !model.calm else { return }
         let a = CAKeyframeAnimation(keyPath: "transform.scale"), m = Motion(from: 0, to: 0, speed: 9, start: 0, time: 0.34, bounce: 0.35)
@@ -570,7 +539,6 @@ final class QueueView: NSView {
         l.fade(from: l.presentation()?.opacity ?? 1 - to, to: to, time, after: wait)
     }
 
-    /// A cover on its way somewhere: from a tile into the queue, or from the queue into Room.
     func fly(_ a: Album, from: CGRect, to: CGRect, sharp: Bool, time: Double = 0.42) {
         guard !model.calm else { return }
         let c = CoverBox(), l = c.layer, big = max(from.width, to.width)
@@ -590,7 +558,6 @@ final class QueueView: NSView {
         CATransaction.flush()
     }
 
-    /// Where something that was just added ends up.
     func landing(_ id: Int) -> CGRect {
         if open, let l = lines.first(where: { $0.song.id == id }) {
             let y = panel.minY + port.minY + Self.inset - scroll + l.y + 4
@@ -603,7 +570,6 @@ final class QueueView: NSView {
 
     var count: Int { rows.count }
     var stray: Int { why.reduce(0, +) }
-    /// How many layers aren't where they belong: extra ones, rows, covers, the shape, scrolling, movement.
     var why: [Int] {
         let extra = (layer!.sublayers?.count ?? 1) - 1 + abs((rail.sublayers?.count ?? 0) - 6 - rows.count - covers.count) + (open ? 0 : rows.count + covers.count)
         let r = lines.filter { l in rows[l.song.id].map { abs($0.box.position.y - l.y) > 0.5 } ?? false }.count
@@ -616,7 +582,6 @@ final class QueueView: NSView {
         }.count
         return [extra, r, c, off, abs(rail.position.y - Self.inset + scroll) > 0.5 ? 1 : 0, moving || motion.to != (open ? 1 : 0) ? 1 : 0]
     }
-    /// The middle of a song's row, a cover or a button in the window.
     func middle(_ id: Int, cover: Bool = false) -> CGPoint? {
         let y = panel.minY + port.minY + Self.inset - scroll
         if cover { return run(of: id).map { CGPoint(x: panel.minX + Self.edge + 36, y: y + coverY($0) + 24) } }
@@ -626,14 +591,9 @@ final class QueueView: NSView {
     var similarAt: CGPoint { CGPoint(x: panel.minX + similarPlace.midX, y: refreshAt.y) }
     func scrollTo(_ y: CGFloat) { quietly { scroll = max(0, min(limit, y)); write(); fill() } }
     var end: CGFloat { limit }
-    /// Scrolled here, the switch and refresh are at the top of the list.
     var similarTop: CGFloat { heading ?? 0 }
 
-    // MARK: Choosing
-
-    /// The lit song's place in the whole list.
     var chosen: Int { lines.firstIndex { $0.song.id == held } ?? 0 }
-    /// What Delete removes.
     var picked: Set<Int> { group.isEmpty ? Set([held].compactMap(\.self)).subtracting([model.player.song?.id].compactMap(\.self)) : group }
 
     func choose(_ i: Int) {
@@ -647,7 +607,6 @@ final class QueueView: NSView {
         quietly { write(); fill(); glide(from: was, time: 0.32) }
     }
 
-    /// Moves the lit song, or the lit record's songs, one place.
     func nudge(_ by: Int) {
         let ids = picked, q = model.queue
         guard let i = q.firstIndex(where: { ids.contains($0.id) }) else { return }
@@ -656,7 +615,6 @@ final class QueueView: NSView {
         if let j = lines.firstIndex(where: { ids.contains($0.song.id) }) { choose(j); group = was; quietly { light() } }
     }
 
-    /// Delete on the lit song lights the one after it.
     func remove() {
         let ids = picked, i = lines.firstIndex { ids.contains($0.song.id) }
         guard let i else { return }
@@ -674,8 +632,6 @@ final class QueueView: NSView {
         if !model.calm { again.add(a, forKey: "turn") }
         model.refresh()
     }
-
-    // MARK: The pointer
 
     override func hitTest(_ p: NSPoint) -> NSView? {
         guard !isHidden, !model.speakers.open, let superview else { return nil }
@@ -710,13 +666,11 @@ final class QueueView: NSView {
     override func mouseEntered(with e: NSEvent) {}
     override func mouseExited(with e: NSEvent) { pointer = .zero; quietly { light(); shine() } }
 
-    // For the checks.
     var isLit: Bool { !glow.isHidden }
     var closeAt: CGPoint { CGPoint(x: panel.minX + crossPlace.midX, y: panel.minY + crossPlace.midY) }
     var hasRefresh: Bool { heading != nil && model.goesOn }
     func over(_ p: CGPoint) { pointer = p; quietly { if open { light() }; shine() } }
 
-    /// The round button the pointer is on, and its place in the shape.
     private var knobUnder: (CALayer, CGRect)? {
         if !open { return button.contains(pointer) ? (icon, CGRect(x: 0, y: 0, width: 36, height: 36)) : nil }
         guard panel.contains(pointer) else { return nil }
@@ -785,7 +739,6 @@ final class QueueView: NSView {
         drag()
     }
 
-    /// Holding a song near the top or bottom scrolls the list.
     private func creepOn() {
         let y = pointer.y - panel.minY - port.minY, h = port.height
         let by: CGFloat = y < 40 ? (y - 40) / 6 : y > h - 60 ? (y - h + 60) / 6 : 0
@@ -840,7 +793,6 @@ final class QueueView: NSView {
         case .refresh: refresh()
         case .song(let id): if let i = lines.firstIndex(where: { $0.song.id == id }) { model.jump(i) }
         case .cover(let id):
-            // A cover lights all of its songs, for Delete or the arrows.
             group = Set(run(of: id)?.songs ?? []).subtracting([model.player.song?.id].compactMap(\.self))
             held = lines.first { group.contains($0.song.id) }?.song.id ?? held
             quietly { light() }
@@ -882,8 +834,6 @@ final class QueueView: NSView {
         }
     }
 
-    // MARK: VoiceOver
-
     override func isAccessibilityElement() -> Bool { !open }
     override func accessibilityRole() -> NSAccessibility.Role? { open ? .list : .button }
     override func accessibilityLabel() -> String? { open ? "Up next" : next.map { "Queue, next is \($0.track.title)" } ?? "Queue, empty" }
@@ -901,18 +851,6 @@ final class QueueView: NSView {
         if heading != nil { l.append(spoken("\(title), \(model.goesOn ? "on" : "off")", similarPlace.offsetBy(dx: 0, dy: y)) { [model] in model.toggleSimilar() }) }
         if heading != nil, model.goesOn { l.append(spoken(model.radio == nil ? "Find something else similar" : "Pick other songs", again.frame.offsetBy(dx: 0, dy: y)) { [weak self] in self?.refresh() }) }
         return l + [spoken("Close", crossPlace) { [model] in model.showQueue(false) }]
-    }
-}
-
-private extension Array {
-    /// The first index where `before` stops being true, for a list that's in order.
-    func partitioned(_ before: (Element) -> Bool) -> Int {
-        var a = 0, b = count
-        while a < b {
-            let m = (a + b) / 2
-            if before(self[m]) { a = m + 1 } else { b = m }
-        }
-        return a
     }
 }
 

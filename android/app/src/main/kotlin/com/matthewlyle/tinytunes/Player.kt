@@ -59,7 +59,6 @@ class Player(private val m: Music) {
 
     var playing by mutableStateOf(false); private set
     var seconds by mutableDoubleStateOf(0.0); private set
-    /** Which way the last change went, so things move the right way. */
     var forward by mutableStateOf(true); private set
     /** Milliseconds from asking for a song to hearing it. */
     val startTimes = ArrayList<Long>()
@@ -145,7 +144,6 @@ class Player(private val m: Music) {
         exo.prepare()
     }
 
-    /** The song ended and the next one has begun by itself. */
     private fun moveOn(item: MediaItem?) {
         note(over = true)
         m.tell("next", quiet = true)
@@ -211,7 +209,6 @@ class Player(private val m: Music) {
     }
     private val device = Settings.Global.getString(m.app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
 
-    /** What Next would play. */
     val upcoming get() = (m.queue.asSequence() + m.after.asSequence()).firstOrNull { m.canPlay(it.track) }
 
     /** Loads the start of whatever comes next. Called again when the queue changes. */
@@ -242,7 +239,6 @@ class Player(private val m: Music) {
         val network = e.errorCode in 2000..2003
         when {
             !network && tries++ < 1 -> { if (!other.add(q.track.id)) other.remove(q.track.id); load(q, seconds); exo.play() }
-            // Without a connection, a song that's here takes over.
             m.offline && upcoming != null -> m.next()
             network -> { broken = true; exo.pause(); playing = false; note() }
             upcoming != null -> m.next()
@@ -285,7 +281,6 @@ class Player(private val m: Music) {
     }
     val left get() = song?.let { max(0.0, it.track.ms / 1000.0 - seconds) } ?: 0.0
 
-    /** The lock screen gets the sharp cover as soon as it's here. */
     private fun dress(q: Queued) {
         if (m.art.file(q.album, Art.LARGE) != null) return
         m.scope.launch {

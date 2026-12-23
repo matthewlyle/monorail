@@ -2,7 +2,6 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// A few covers from every library, for choosing between them, and the pile that grows while one is being fetched.
 @Observable final class Piles {
     struct Card: Identifiable { let id: String, image: CGImage, lean: Int }
     private nonisolated struct Known: Decodable, Sendable { let id: String, thumb: String }
@@ -10,7 +9,6 @@ import Observation
     /// The last one is on top.
     private(set) var cards: [Shelfmark: [Card]] = [:]
     private(set) var growing: Shelfmark?
-    /// How much of the library has arrived, from 0 to 1.
     private(set) var arrived = 0.0
     /// Their covers are on their way somewhere, so the rows leave them out.
     var flying: Set<Shelfmark> = []
@@ -19,7 +17,6 @@ import Observation
     init(engine: Engine) { self.engine = engine }
 
     static let resting = 3
-    /// How far a card leans, in degrees.
     static func angle(_ lean: Int) -> Double { [-5, 4, -8, 7, -2, 9, -6, 3, -9, 5, -3, 8][lean % 12] }
 
     func clear() {
@@ -37,7 +34,6 @@ import Observation
         return Card(id: k.id, image: i, lean: lean)
     }
 
-    /// The small stack beside each library. `ask` goes to the servers, once they've been found.
     func show(_ all: [Shelfmark], ask: Bool) async {
         await withTaskGroup(of: Void.self) { g in
             for m in all where m != growing { g.addTask { await self.rest(m, ask: ask) } }
@@ -55,7 +51,6 @@ import Observation
 
     /// Drops covers on the pile as the library arrives, until the task is cancelled. What's on top at the end is what Home shows first.
     func grow(_ m: Shelfmark, albums: Int) async {
-        // A library that was open before is there at once.
         try? await Task.sleep(for: .milliseconds(150))
         guard !Task.isCancelled else { return }
         growing = m

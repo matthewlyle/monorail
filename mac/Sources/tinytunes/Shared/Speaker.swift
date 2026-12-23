@@ -1,6 +1,5 @@
 import QuartzCore
 
-/// The icon's little speaker, for the welcome. It moves to a slow beat, thumps when asked, and can be switched off.
 final class Speaker {
     let layer = CALayer()
     private let lit = CALayer(), unlit = CALayer()
@@ -8,7 +7,6 @@ final class Speaker {
 
     private struct Cone { let ring: CALayer, cone: CAGradientLayer, cap: CAGradientLayer, at: CGPoint, radius: CGFloat, large: Bool, lit: Bool }
 
-    /// Its shape, in the icon's own numbers.
     private static let frame = CGRect(x: 150, y: 90, width: 724, height: 844)
     static let shape = frame.width / frame.height
 
@@ -28,7 +26,6 @@ final class Speaker {
         unlit.opacity = 0
     }
 
-    /// The icon's background.
     static func dusk() -> CAGradientLayer {
         let g = CAGradientLayer()
         g.colors = [0x3a1145, 0xa02a5e, 0xf0705f].map(rgb)
@@ -44,7 +41,6 @@ final class Speaker {
             : [(0.13, 0.13), (0.88, 0.12), (0.07, 0.36), (0.94, 0.38), (0.1, 0.61), (0.91, 0.62), (0.5, 0.06), (0.17, 0.85), (0.83, 0.86), (0.5, 0.93), (0.31, 0.76), (0.7, 0.77)]).map { CGPoint(x: $0.0, y: $0.1) }
     }
 
-    /// The middle of the large cone, where covers come out.
     var mouth: CGPoint { spot(cones[1].at) }
 
     private func spot(_ p: CGPoint) -> CGPoint {
@@ -70,7 +66,6 @@ final class Speaker {
         CATransaction.commit()
     }
 
-    /// Off, it's grey and still.
     func turn(on: Bool, time: Double = 0.5) {
         for (l, o) in [(lit, on), (unlit, !on)] as [(CALayer, Bool)] {
             let a = CABasicAnimation(keyPath: "opacity")

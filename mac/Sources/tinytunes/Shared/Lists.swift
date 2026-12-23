@@ -1,6 +1,5 @@
 import Foundation
 
-/// Turns the library into tiles.
 struct Lists {
     private(set) var library: Library
     let byID: [String: Album]
@@ -16,46 +15,24 @@ struct Lists {
         Record(kind: .album, id: a.id, title: a.title, line: a.artist, artist: a.artist, albums: [a.id], start: start, from: from)
     }
 
-    private func tile(_ a: Album, sub: String? = nil, mark: String = "") -> Entry {
+    func tile(_ a: Album, sub: String? = nil, mark: String = "") -> Entry {
         Entry(go: .record(Self.record(a)), title: a.title, sub: sub ?? a.artist, covers: [a], look: .cover, mark: mark)
     }
-
-    /// Every record, or one artist's. On an artist's page the line under a record is its year.
-    func albums(_ sort: Sort, by artist: String? = nil) -> [Entry] {
-        let all = library.albums.filter { artist == nil || $0.artist == artist }
-        func tile(_ a: Album, sub: String? = nil, mark: String) -> Entry {
-            self.tile(a, sub: artist == nil ? sub : a.year.map(String.init) ?? "", mark: mark)
-        }
-        // The library comes sorted by artist, which also settles every tie.
-        func ordered(_ before: (Album, Album) -> Bool?) -> [Album] {
-            all.enumerated().sorted { a, b in before(a.element, b.element) ?? (a.offset < b.offset) }.map(\.element)
-        }
-        func down(_ v: @escaping (Album) -> Int) -> [Album] { ordered { v($0) == v($1) ? nil : v($0) > v($1) } }
-        var months: [DateComponents: String] = [:]
-        func month(_ t: Int?) -> String {
-            guard let t else { return "Not played" }
-            let d = Date(timeIntervalSince1970: Double(t)), k = Calendar.current.dateComponents([.year, .month], from: d)
-            if let m = months[k] { return m }
-            let m = d.formatted(.dateTime.month(.wide).year())
-            months[k] = m
-            return m
-        }
-        switch sort {
-        case .artist: return all.map { tile($0, mark: $0.letter) }
-        case .title:
-            return ordered { a, b in
-                let o = a.title.localizedStandardCompare(b.title)
-                return o == .orderedSame ? nil : o == .orderedAscending
-            }.map { a in tile(a, mark: a.title.first.map { $0.isLetter ? $0.uppercased() : "#" } ?? "#") }
-        case .year: return down { $0.year ?? 0 }.map { a in tile(a, sub: a.year.map { "\(a.artist), \($0)" }, mark: a.year.map(String.init) ?? "No year") }
-        case .added: return down(\.added).map { tile($0, mark: month($0.added)) }
-        case .played: return down { $0.played ?? 0 }.map { tile($0, mark: month($0.played)) }
-        }
+    func tile(_ p: Playlist, mark: String = "") -> Entry? {
+        let covers = p.id == Liked.id ? [Liked.cover] : p.covers.compactMap { byID[$0] }
+        return covers.isEmpty ? nil : Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: covers, look: p.id == Liked.id ? .cover : .mosaic, mark: mark)
     }
+    func tile(_ c: Collection, mark: String = "") -> Entry {
+        Entry(go: .collection(c), title: c.title, sub: Self.count(c.albums.count, "album"), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack, mark: mark)
+    }
+    func tile(_ artist: String, _ l: [Album], photo: String?, mark: String = "") -> Entry? {
+        l.max { ($0.year ?? 0) < ($1.year ?? 0) }.map { Entry(go: .artist(artist), title: artist, sub: Self.count(l.count, "album"), covers: [$0], look: .face, mark: mark, photo: photo) }
+    }
+    func albums(by artist: String) -> [Album] { library.albums.filter { $0.artist == artist } }
+    func face(_ artist: String) -> Entry? { tile(artist, albums(by: artist), photo: library.artists.first { $0.name == artist }?.photo) }
 
     func record(_ p: Playlist) -> Record { Record(kind: .playlist, id: p.id, title: p.title, line: Self.count(p.count, "song"), artist: nil, albums: p.covers) }
 
-    /// Liked Songs, when there are any.
     var liked: Playlist? { library.playlists.first { $0.id == Liked.id } }
 
     mutating func like(_ track: String, at: Int?, _ p: Playlist?) {
@@ -64,60 +41,7 @@ struct Lists {
         if let p { library.playlists.insert(p, at: 0) }
     }
 
-    /// The picture for something you searched for.
     func cover(_ h: Hit) -> Album? { h.kind == .playlist && h.source == Liked.id ? Liked.cover : byID[h.album] }
-
-    /// Liked Songs comes first, whatever the order. `heard` has the ones played here, which the server doesn't know about.
-    func playlists(_ sort: Sort = .played, heard: [String: Int] = [:]) -> [Entry] {
-        func played(_ p: Playlist) -> Int { max(p.played ?? 0, heard[p.id] ?? 0) }
-        let l = order(library.playlists, sort, title: \.title, added: \.added, played: played)
-        return (l.filter { $0.0.id == Liked.id } + l.filter { $0.0.id != Liked.id }).map { p, mark in
-            p.id == Liked.id ? Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: [Liked.cover], look: .cover, mark: mark) : Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: p.covers.compactMap { byID[$0] }, look: .mosaic, mark: mark)
-        }.filter { !$0.covers.isEmpty }
-    }
-
-    /// A collection was last played when any of its albums was.
-    func collections(_ sort: Sort = .artist) -> [Entry] {
-        order(library.collections, sort, title: \.title, added: \.added, played: { $0.albums.compactMap { byID[$0]?.played }.max() ?? 0 }).map { c, mark in
-            Entry(go: .collection(c), title: c.title, sub: Self.count(c.albums.count, "album"), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack, mark: mark)
-        }
-    }
-
-    /// Puts playlists or collections in order, each with what's shown large while scrolling quickly.
-    private func order<T>(_ l: [T], _ sort: Sort, title: (T) -> String, added: (T) -> Int, played: (T) -> Int) -> [(T, String)] {
-        let named = l.sorted { title($0).localizedStandardCompare(title($1)) == .orderedAscending }
-        guard sort == .added || sort == .played else { return named.map { ($0, title($0).first.map { $0.isLetter ? $0.uppercased() : "#" } ?? "#") } }
-        let at = named.map { sort == .added ? added($0) : played($0) }
-        return named.indices.sorted { at[$0] == at[$1] ? $0 < $1 : at[$0] > at[$1] }.map { (named[$0], at[$0] == 0 ? sort == .played ? "Not played" : "No date" : Self.month(at[$0])) }
-    }
-
-    private static func month(_ t: Int) -> String { Date(timeIntervalSince1970: Double(t)).formatted(.dateTime.month(.wide).year()) }
-
-    /// Everyone with an album. By name, they're in the order the server sorts them.
-    func artists(_ sort: Sort) -> [Entry] {
-        let photos = Dictionary(library.artists.map { ($0.name, $0.photo) }, uniquingKeysWith: { a, _ in a })
-        var names: [String] = [], by: [String: [Album]] = [:]
-        for a in library.albums {
-            if by[a.artist] == nil { names.append(a.artist) }
-            by[a.artist, default: []].append(a)
-        }
-        func last(_ n: String) -> Int { by[n]!.map { sort == .added ? $0.added : $0.played ?? 0 }.max() ?? 0 }
-        if sort != .artist {
-            let at = Dictionary(uniqueKeysWithValues: names.map { ($0, last($0)) })
-            names = names.enumerated().sorted { a, b in at[a.element]! == at[b.element]! ? a.offset < b.offset : at[a.element]! > at[b.element]! }.map(\.element)
-        }
-        return names.map { n in
-            let l = by[n]!, newest = l.max { ($0.year ?? 0) < ($1.year ?? 0) }!, t = last(n)
-            let mark = sort == .artist ? l[0].letter : t == 0 ? "Not played" : Self.month(t)
-            return Entry(go: .artist(n), title: n, sub: Self.count(l.count, "album"), covers: [newest], look: .face, mark: mark, photo: photos[n] ?? nil)
-        }
-    }
-
-    func inside(_ c: Collection) -> [Entry] { c.albums.compactMap { byID[$0] }.map { tile($0) } }
-
-    func by(_ artist: String) -> [Entry] {
-        albums(.year, by: artist)
-    }
 
     func home(_ h: HomeList) -> (again: [Entry], new: [Entry]) {
         let again = h.again.enumerated().compactMap { i, x -> Entry? in
@@ -131,5 +55,78 @@ struct Lists {
             return Entry(go: .artist(artist), title: artist, sub: Self.count(l.count, "album"), covers: Array(l.prefix(3)), look: .stack)
         }
         return (again, new)
+    }
+}
+
+enum PageList {
+    case albums, artists, playlists, collections, inside(Collection), by(String)
+
+    fileprivate var asked: (of: String, id: String) {
+        switch self {
+        case .albums: ("albums", "")
+        case .artists: ("artists", "")
+        case .playlists: ("playlists", "")
+        case .collections: ("collections", "")
+        case .inside(let c): ("collection", c.id)
+        case .by(let a): ("by", a)
+        }
+    }
+}
+
+private struct Listed<Mark: Decodable>: Decodable {
+    let ids: [String], marks: [Mark], whole: Int
+    var genres: [Choice<String>]?, decades: [Choice<Int>]?, unplayed: Int?, lossless: Int?, downloaded: Int?
+
+    struct Choice<Name: Decodable>: Decodable {
+        let name: Name, count: Int, total: Int
+        init(from d: any Decoder) throws {
+            var l = try d.unkeyedContainer()
+            (name, count, total) = (try l.decode(Name.self), try l.decode(Int.self), try l.decode(Int.self))
+        }
+    }
+}
+
+extension Music {
+    func entries(_ of: PageList, _ sort: Sort, _ filter: Filter? = nil) -> [Entry] {
+        switch sort {
+        case .artist, .title: return ask(of, sort, filter) { (m: String) in m }
+        case .year: return ask(of, sort, filter) { (m: Int?) in m.map(String.init) ?? "No year" }
+        case .added, .played:
+            // They come newest first, so most share their month with the one before. Naming one is slow.
+            var last: (span: DateInterval, name: String)?
+            return ask(of, sort, filter) { (m: Int?) in
+                guard let d = m.map({ Date(timeIntervalSince1970: Double($0)) }) else { return sort == .played ? "Not played" : "No date" }
+                if let last, last.span.start <= d, d < last.span.end { return last.name }
+                let name = d.formatted(.dateTime.month(.wide).year())
+                last = Calendar.current.dateInterval(of: .month, for: d).map { ($0, name) }
+                return name
+            }
+        }
+    }
+
+    private func ask<M: Decodable>(_ of: PageList, _ sort: Sort, _ filter: Filter?, _ mark: (M) -> String) -> [Entry] {
+        var q: [String: Any] = ["of": of.asked.of, "id": of.asked.id, "sort": "\(sort)", "have": Array(downloaded)]
+        if let filter { q["filter"] = filter.asked }
+        if let playable { q["only"] = playable.albums }
+        if case .playlists = of { q["heard"] = heardPlaylists }
+        guard let l: Listed<M> = try? engine.now("list", q) else { return [] }
+        filter?.take(left: l.ids.count, total: l.whole, genres: l.genres?.map { .init(id: $0.name, decade: 0, total: $0.total, count: $0.count) } ?? [],
+                     decades: l.decades?.map { .init(id: Filter.name($0.name), decade: $0.name, total: $0.total, count: $0.count) } ?? [], unplayed: l.unplayed ?? 0, lossless: l.lossless ?? 0, downloaded: l.downloaded ?? 0)
+        func fill(_ f: (String, String) -> Entry?) -> [Entry] { zip(l.ids, l.marks).compactMap { f($0, mark($1)) } }
+        let lib = lists.library
+        switch of {
+        case .albums: return fill { id, m in lists.byID[id].map { a in lists.tile(a, sub: sort == .year ? a.year.map { "\(a.artist), \($0)" } : nil, mark: m) } }
+        case .by: return fill { id, m in lists.byID[id].map { lists.tile($0, sub: $0.year.map(String.init) ?? "", mark: m) } }
+        case .inside: return fill { id, _ in lists.byID[id].map { lists.tile($0) } }
+        case .artists:
+            let by = Dictionary(grouping: lib.albums, by: \.artist), photos = Dictionary(lib.artists.map { ($0.name, $0.photo) }, uniquingKeysWith: { a, _ in a })
+            return fill { n, m in lists.tile(n, by[n] ?? [], photo: photos[n] ?? nil, mark: m) }
+        case .playlists:
+            let by = Dictionary(lib.playlists.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            return fill { id, m in by[id].flatMap { lists.tile($0, mark: m) } }
+        case .collections:
+            let by = Dictionary(lib.collections.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            return fill { id, m in by[id].map { lists.tile($0, mark: m) } }
+        }
     }
 }

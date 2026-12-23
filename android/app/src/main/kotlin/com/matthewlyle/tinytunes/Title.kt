@@ -37,7 +37,6 @@ object Flying {
     var from: Shown? = null
     class Shown(val text: String, val count: Int?, val buttons: Int, val drop: Float)
 
-    /** What a page says at its top, unless it's scrolled away. */
     fun shown(p: Page): Shown? {
         if (p.deep || p.kind == Kind.Find || p.list.firstVisibleItemIndex > 0 || p.list.firstVisibleItemScrollOffset > 60) return null
         val s = p.sift
@@ -108,7 +107,6 @@ private class Letter(val c: String, x: Float, y: Float, shows: Boolean, look: Te
         Flying.on = false
         letters.clear(); number = null; state[0] = null
     }
-    // Scrolling lets the page's own title take over at once.
     LaunchedEffect(d.page.list.isScrollInProgress) { if (d.page.list.isScrollInProgress && Flying.on) { Flying.on = false; letters.clear(); number = null; state[0] = null } }
     if (Flying.on) Box(Modifier.clearAndSetSemantics { }) { for (l in letters + listOfNotNull(number)) key(l) { Glyph(l) } }
 }

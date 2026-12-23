@@ -2,9 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// The Mac app: its window, pages, keys and pointer, on top of the shared `Music`.
 @Observable final class Model: Music {
-    /// The record that fills the window, or is on its way back to its tile.
     private(set) var shown: Record?
     private(set) var isOpen = false
     /// The record the words are about. It follows `shown` a moment later, while the words are hidden.
@@ -18,10 +16,8 @@ import SwiftUI
 
     private(set) var queueOpen = false
     @ObservationIgnored private var nowRecord: Record?
-    /// The queue's cover that is about to become Room's.
     @ObservationIgnored private var flying: CGRect?
 
-    /// What you've typed. It stays put while the results fade away.
     private(set) var query = ""
     private(set) var searching = false
     private(set) var hits: [Hit] = []
@@ -33,14 +29,11 @@ import SwiftUI
     func pointed() { if !pointing, NSEvent.mouseLocation != pointer { pointing = true } }
 
     private(set) var tab = Tab.home
-    /// The title is on its way from one page to another, so the pages leave it out.
     var titleFlying = false
-    /// The menu that's open on a page. A filter menu belongs to one page's filter, and so does an artist's sort menu.
     enum Menu: Equatable { case sort, filter(Int), records(Int) }
     var menu: Menu? { didSet { if menu != oldValue { view?.pages.current.arrange() } } }
     var sorting: Bool { get { menu == .sort } set { menu = newValue ? .sort : nil } }
     var sort: Sort { didSet { settings.set(sort.rawValue, forKey: "sort"); show(.albums, moving: true) } }
-    /// How the lists besides Albums are ordered.
     private var orders: [Tab: Sort]
     func order(_ t: Tab) -> Sort { t == .albums ? sort : orders[t] ?? .artist }
     func order(_ t: Tab, by s: Sort) {
@@ -53,7 +46,6 @@ import SwiftUI
 
     @ObservationIgnored weak var view: StageView?
     @ObservationIgnored private var words: Task<Void, Never>?
-    /// The tile that Room grew out of.
     @ObservationIgnored private var origin: (shelf: Shelf, at: Int)? {
         // Its cover comes back once Room belongs to another tile, however that happened.
         didSet { if let o = oldValue, origin?.shelf !== o.shelf || origin?.at != o.at { o.shelf.away = nil } }
@@ -61,7 +53,6 @@ import SwiftUI
     @ObservationIgnored private var fromBar = false
 
     var showsPlaying: Bool { player.song != nil && player.song?.record == reading }
-    /// Black on a light record, white everywhere else.
     var barInk: Color { isOpen && face.map { colours($0).tone } == "light" ? .black : .white }
     /// With Reduce Motion on, movement becomes a short fade.
     var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Self.forcedCalm }
@@ -79,7 +70,6 @@ import SwiftUI
         greet()
     }
 
-    /// What you see until there's a library.
     @ObservationIgnored private(set) var welcomeView: WelcomeView?
     private func greet() {
         guard stage != .ready, let v = view else { return }
@@ -92,7 +82,6 @@ import SwiftUI
     }
     func welcomed(_ w: WelcomeView) { if welcomeView === w { welcomeView = nil } }
     override func poured() async { await welcomeView?.poured() }
-    /// How often Plex's page was opened. Checks only count it.
     @ObservationIgnored private(set) var asked = 0
     override func showSignIn(_ page: URL) {
         asked += 1
@@ -111,10 +100,8 @@ import SwiftUI
         origin = v.pages.current.find(r)
         if let n = origin, n.shelf === o.shelf { n.shelf.away = n.at }
     }
-    /// Command-L likes what's playing.
     func likePlaying() { player.song.map { like($0.track) } }
 
-    /// The covers of a few albums from every library, for Settings.
     @ObservationIgnored private(set) lazy var piles = Piles(engine: engine)
     @ObservationIgnored private(set) var flight: Flight?
     @ObservationIgnored private var departure: Flight.Departure?
@@ -135,7 +122,6 @@ import SwiftUI
         SettingsWindow.open?.close()
     }
 
-    /// Starts again on Home, with nothing left of the last library.
     override func switched() {
         words?.cancel()
         (shown, reading, face, tracks, pick) = (nil, nil, nil, [], 0)
@@ -171,7 +157,6 @@ import SwiftUI
         v.layer?.add(a, forKey: "arrive")
     }
     private func fly(_ d: Flight.Departure, from old: StageView, to v: StageView, _ home: HomePage, _ w: NSWindow, _ s: SettingsWindow) {
-        // What was on screen fades out, still soft, while its covers come into focus above it.
         v.addSubview(old)
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.14 * slow; old.animator().alphaValue = 0 }) { old.removeFromSuperview() }
         if d.title?.text != home.title?.text { v.pages.flight.go(from: d.title, to: home.title) }
@@ -196,9 +181,6 @@ import SwiftUI
         return BarPlace(size: size, count: tabs.count, pill: player.song != nil && !here, small: here, speakers: !speakers.rooms.isEmpty)
     }
 
-    // MARK: Pages
-
-    /// Puts everything on the tabs. An opened collection or artist stays as it is until it's opened again.
     func fill() {
         guard let v = view else { return }
         v.queue.isHidden = stage != .ready
@@ -210,21 +192,7 @@ import SwiftUI
         v.pages.warm()
     }
 
-    private func entries(_ t: Tab) -> [Entry] {
-        switch t {
-        case .home: []
-        case .albums: lists.albums(sort)
-        case .artists: lists.artists(order(t))
-        case .playlists: lists.playlists(order(t), heard: heardPlaylists)
-        case .collections: lists.collections(order(t))
-        }
-    }
-
-    /// Fills a list's tab, and the same list opened from Home.
-    private func show(_ t: Tab, moving: Bool = false) {
-        let e = entries(t)
-        for p in view?.pages.lists(t) ?? [] { p.show(e, count: e.count, moving: moving) }
-    }
+    private func show(_ t: Tab, moving: Bool = false) { for p in view?.pages.lists(t) ?? [] { p.show(moving: moving) } }
 
     override func retabbed() {
         (NSApp.delegate as? Delegate)?.retab()
@@ -241,14 +209,13 @@ import SwiftUI
         view?.pages.clear(was)
     }
 
-    /// A list without a tab, over Home.
     private func open(list t: Tab) {
         if queueOpen { showQueue(false) }
         if menu != nil { menu = nil }
         if tab != .home { change(.home) }
         openPage {
             guard let v = view, (v.pages.current as? GridPage)?.list != t else { return }
-            v.pages.push(t, entries(t)) { [weak self] in self?.back() }
+            v.pages.push(t) { [weak self] in self?.back() }
         }
     }
 
@@ -260,16 +227,9 @@ import SwiftUI
         p.show(l.again, l.new, rows)
     }
 
-    /// The lists without a tab, for Home: the latest you played, then by name.
     private var rows: [(Tab, [Entry])] {
         filledTabs.filter { !tabs.contains($0) }.map { t in
-            let l = switch t {
-            case .artists: lists.artists(.played)
-            case .playlists: lists.playlists(.played, heard: heardPlaylists)
-            case .collections: lists.collections(.played)
-            default: entries(t)
-            }
-            return (t, Array(l.prefix(20)))
+            (t, Array(entries(t.listing!, t == .albums ? sort : .played).prefix(20)))
         }
     }
 
@@ -295,7 +255,6 @@ import SwiftUI
         view?.pages.go(t)
     }
 
-    /// A click or Return on a tile.
     func go(_ s: Shelf, _ i: Int) {
         guard let v = view, !isOpen, s.entries.indices.contains(i) else { return }
         if menu != nil { menu = nil }
@@ -308,7 +267,7 @@ import SwiftUI
             let plate = e.look == .hero ? p.convert(s.rect(i), from: s) : nil
             open(r, first: e.covers[0], four: e.four, from: p.picture(s, i), plate: plate, radius: e.look == .hero ? 16 : coverCorner)
             s.away = i
-        case .collection(let c): push(c.title, lists.inside(c), from: (s, i))
+        case .collection(let c): push(c, from: (s, i))
         case .artist(let a) where e.look == .face:
             let p = v.pages.current
             guard let f = p.face(a) else { return push(artist: a, from: nil) }
@@ -318,25 +277,23 @@ import SwiftUI
         }
     }
 
-    private func push(_ title: String, _ e: [Entry], from: (Shelf, Int)?) {
-        view?.pages.push(Heading(title: title, back: { [weak self] in self?.back() }), e, from: from)
+    private func push(_ c: Collection, from: (Shelf, Int)?) {
+        view?.pages.push(Heading(title: c.title, back: { [weak self] in self?.back() }), .inside(c), from: from)
     }
 
     private func push(artist name: String, from: (Shelf, Int)?, face: CGImage? = nil) {
-        view?.pages.push(artist: name, lists.by(name), from: from, face: face, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() })
+        view?.pages.push(artist: name, from: from, face: face, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() })
     }
 
     func back() { if view?.pages.isDeep == true { view?.pages.back() } }
 
-    /// An artist's page, from Room, search or another artist. One that's already there under Room is only uncovered.
     func openArtist(_ name: String, face: CGImage? = nil) {
-        guard !lists.by(name).isEmpty else { return }
+        guard lists.library.albums.contains(where: { $0.artist == name }) else { return }
         openPage { if face != nil || (view?.pages.current as? ArtistPage)?.name != name { push(artist: name, from: nil, face: face) } }
     }
 
-    /// Starts on the picture for the top of an artist's page.
     func fetch(_ name: String) {
-        let newest = lists.by(name).first?.covers.first, colours = newest.map(colours) ?? .plain
+        let newest = entries(.by(name), .year).first?.covers.first, colours = newest.map(colours) ?? .plain
         Task { [engine, art] in
             if let a: Artist = try? engine.now("artist", ["name": name, "ask": false]) { _ = await art.backdrop(a, newest: newest, colours) }
         }
@@ -357,8 +314,6 @@ import SwiftUI
         view?.pages.resize(coverSize)
     }
 
-    // MARK: Room
-
     private func open(_ r: Record, first: Album, four: [Album] = [], from rect: CGRect, plate: CGRect?, radius: CGFloat) {
         let song = player.song?.record == r ? player.song : nil
         let f = song?.album ?? inside(r) ?? first
@@ -378,7 +333,6 @@ import SwiftUI
     func openPlaying() {
         guard let s = player.song else { return }
         if isOpen {
-            // From another record, the playing one slides in over it.
             origin = nil
             fromBar = true
             if face != s.album { view?.change(to: s.album, side: 1) }
@@ -420,7 +374,6 @@ import SwiftUI
         } else { v.vanish(done: done) }
     }
 
-    /// The neighbouring record on the page you came from.
     func step(_ by: Int) {
         guard isOpen, !queueOpen, let v = view, let r = shown else { return }
         guard let (s, i) = origin ?? v.pages.current.find(r) else { return }
@@ -457,7 +410,6 @@ import SwiftUI
         look(1)
     }
 
-    /// Room wears the cover of the song it's on.
     private func look(_ side: CGFloat) {
         guard isOpen, tracks.indices.contains(pick), let a = lists.byID[tracks[pick].album], a != face else { return }
         view?.change(to: a, side: side)
@@ -475,30 +427,13 @@ import SwiftUI
         readNow()
         guard let r = shown, !tracks.isEmpty else { return }
         let i = min(max(0, i ?? pick), tracks.count - 1), (from, at) = place(tracks[i], i, in: r)
-        // Room goes along to the album, whatever was playing.
         if from != r { nowRecord = r }
         begin([from], at: at)
     }
 
-    /// Everything the page shows, so with filters on, only what's left.
     private func playPage() { start(view?.pages.current.shelves.first?.entries.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
 
-    /// Plays one song, then the rest of its record.
-    func play(_ t: Track) {
-        guard let (r, i) = home(of: t) else { return }
-        begin([r], at: i)
-    }
-
-    func enqueue(_ t: Track, next: Bool = false) {
-        guard let (r, i) = home(of: t) else { return }
-        add(waiting(r).filter { $0.index == i }, next: next, from: nil)
-    }
-
-    private func home(of t: Track) -> (Record, Int)? {
-        guard let a = lists.byID[t.album] else { return nil }
-        let r = Lists.record(a)
-        return songs(r).firstIndex { $0.id == t.id }.map { (r, $0) }
-    }
+    func enqueue(_ t: Track, next: Bool = false) { if let p = pick(t) { add([p], next: next, from: nil) } }
 
     override func follow() {
         let was = nowRecord, from = flying
@@ -511,7 +446,6 @@ import SwiftUI
             pick = row(s, in: tracks)
             return look(player.forward ? 1 : -1)
         }
-        // Room was on the last record, so it goes along to the next one.
         guard was == shown else { return }
         origin = nil
         fromBar = false
@@ -522,8 +456,6 @@ import SwiftUI
         read(after: 0.11)
     }
 
-    // MARK: Queue
-
     func showQueue(_ on: Bool) {
         guard on != queueOpen, stage == .ready, let v = view else { return }
         if on { endSearch() }
@@ -533,31 +465,25 @@ import SwiftUI
         queueOpen = on
     }
 
-    /// Adds songs to the end, or right after what's playing. The cover drops into the button.
-    private func add(_ l: [Queued], next: Bool = false, from: CGRect?) {
-        guard let v = view, let first = l.first else { return }
-        let l = l.map { var q = $0; q.mine = true; return q }
-        if next { queue = l + queue } else { queue += l }
+    private func add(_ l: [Portion], next: Bool = false, from: CGRect?) {
+        guard let v = view, case let l = put(l, next: next), let first = l.first else { return }
         v.queue.landed(after: from == nil ? 0 : 0.3)
         v.queue.sync(arriving: Set(l.map(\.id)))
         if let from { v.queue.fly(first.album, from: from, to: v.queue.landing(first.id), sharp: false) }
-        lookAhead()
         player.prepare()
     }
 
     func enqueue(_ s: Shelf, _ i: Int, next: Bool = false) {
         guard let page = view?.pages.current, s.entries.indices.contains(i) else { return }
-        add(records(s.entries[i].go).flatMap(waiting), next: next, from: page.place(s, i))
+        add(records(s.entries[i].go).map { Portion(record: $0) }, next: next, from: page.place(s, i))
     }
 
     func enqueue(song i: Int, next: Bool = false) {
         guard tracks.indices.contains(i), let r = reading else { return }
         let c = RoomPlace(size).cover
         let (from, at) = place(tracks[i], i, in: r)
-        add(waiting(from).filter { $0.index == at }, next: next, from: queueOpen ? nil : CGRect(x: c.minX, y: c.minY, width: c.width / 3, height: c.width / 3))
+        add([Portion(record: from, at: at)], next: next, from: queueOpen ? nil : CGRect(x: c.minX, y: c.minY, width: c.width / 3, height: c.width / 3))
     }
-
-    // MARK: Keys
 
     func key(_ e: NSEvent) -> Bool {
         if let w = welcomeView { return w.key(e) }
@@ -619,9 +545,6 @@ import SwiftUI
         return true
     }
 
-    // MARK: Search
-
-    /// Letters typed anywhere start a search.
     private func type(_ e: NSEvent) -> Bool {
         guard let c = e.characters, !c.isEmpty, c.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }) else { return false }
         find((searching ? query : "") + c)
@@ -675,9 +598,8 @@ import SwiftUI
         case .artist: return openArtist(h.source)
         case .collection:
             guard let c = lists.library.collections.first(where: { $0.id == h.source }) else { return }
-            let e = lists.inside(c)
-            guard !e.isEmpty else { return }
-            return openPage { push(c.title, e, from: nil) }
+            guard !entries(.inside(c), .artist).isEmpty else { return }
+            return openPage { push(c, from: nil) }
         case .playlist:
             guard let p = lists.library.playlists.first(where: { $0.id == h.source }) else { return }
             r = lists.record(p)
@@ -685,7 +607,7 @@ import SwiftUI
         case .song: song = h.n
         }
         if f.contains(.shift) {
-            return add(waiting(r).filter { song == nil || $0.index == song }, from: from)
+            return add([Portion(record: r, at: song)], from: from)
         }
         if song == nil, f.contains(.command) { return start([r]) }
         if !isOpen {
@@ -706,7 +628,6 @@ import SwiftUI
     }
 
     @ObservationIgnored private var swipe: CGFloat?
-    /// Two fingers to the right goes back, from Room or from an opened page.
     func scrolled(_ e: NSEvent) {
         if e.phase == .began { swipe = !queueOpen && !searching && (isOpen || view?.pages.isDeep == true) && abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) ? 0 : nil }
         guard let s = swipe, e.momentumPhase.isEmpty else { return }

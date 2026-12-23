@@ -1,6 +1,5 @@
 import AppKit
 
-/// One tile's layers. They're used again for another entry when it scrolls away.
 final class Tile {
     let box = CALayer()
     private let art = CALayer(), title = words(15, .semibold, .white), sub = words(14, .regular, NSColor(white: 0.67, alpha: 1)), note = words(16, .regular, .white)
@@ -13,7 +12,6 @@ final class Tile {
         title.isWrapped = false
     }
 
-    /// Where the cover that flies into the window sits, inside the tile.
     static func front(_ look: Entry.Look, _ size: CGSize, covers: Int) -> CGRect {
         switch look {
         case .cover, .face: CGRect(x: 0, y: 0, width: size.width, height: size.width)
@@ -23,7 +21,6 @@ final class Tile {
         }
     }
 
-    /// The cover gives a little under the pointer. A hero's words are on its picture, so they move too.
     func dip(_ on: Bool) {
         let l = entry?.look == .hero ? box : art, from = l.presentation()?.value(forKeyPath: "transform.scale") ?? 1
         quietly { l.spring("transform.scale", from, on ? 0.965 : 1, time: on ? 0.16 : 0.3, bounce: on ? 0 : 0.2) }
@@ -104,7 +101,6 @@ final class Tile {
         fade(1)
     }
 
-    /// What the front cover shows, for one that flies off by itself.
     var front: (contents: Any?, colour: CGColor?)? { covers.first.map { ($0.layer.contents, $0.layer.backgroundColor) } }
 
     /// The cover is still in the air. The rest of the tile follows once it lands.
@@ -144,13 +140,10 @@ final class Tile {
         for l in [art, title, sub, note] { l.removeAnimation(forKey: "arrive") }
     }
 
-    /// What has flown into the window isn't in the grid too: the cover, or all four of a playlist's.
     func away(_ gone: Bool) { for c in covers.prefix(max(1, entry?.four.count ?? 1)) { c.layer.isHidden = gone } }
 
-    /// For the checks: every cover it should show is there.
     var isWhole: Bool { !covers.prefix(max(1, entry?.four.count ?? 1)).contains { $0.layer.isHidden } }
 
-    /// Only the front cover flies in when the library changes.
     func hideFront() { covers.first?.layer.isHidden = true }
 
     func fade(_ o: Float) { for l in [title, sub] { l.opacity = o } }
@@ -169,7 +162,6 @@ final class Tile {
 }
 
 extension Entry {
-    /// A playlist's four covers, when its picture is made of them.
     var four: [Album] { look == .mosaic && covers.count > 3 ? Array(covers.prefix(4)) : [] }
 }
 
@@ -203,7 +195,6 @@ final class Shelf: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// The bottom of the window, on a page whose rows rise into place as they come in.
     var low: CGFloat? {
         didSet {
             guard low != oldValue, !gathering else { return }
@@ -222,7 +213,6 @@ final class Shelf: NSView {
         return 27 * u * u
     }
 
-    /// The whole tile.
     func rect(_ i: Int) -> CGRect {
         let tall = side + Self.caption
         if case .row = shape {
@@ -234,19 +224,16 @@ final class Shelf: NSView {
         return CGRect(x: margin + CGFloat(i % columns) * (side + Self.gap), y: y + lift(y), width: side, height: tall)
     }
 
-    /// The cover inside the tile that grows into the window.
     func cover(_ i: Int) -> CGRect {
         let r = rect(i), e = entries[i]
         return Tile.front(e.look, r.size, covers: e.covers.count).offsetBy(dx: r.minX, dy: r.minY)
     }
 
-    /// All of the picture on the tile, which is more than the front cover when there are four.
     func picture(_ i: Int) -> CGRect {
         let r = rect(i)
         return entries[i].four.isEmpty ? cover(i) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)
     }
 
-    /// Fits the tiles to a width, and says how much room they need.
     func arrange(width: CGFloat) -> CGSize {
         margin = (width * 0.05).rounded()
         var size: CGSize
@@ -275,7 +262,6 @@ final class Shelf: NSView {
         quietly { for i in Array(tiles.keys) { drop(i) } }
     }
 
-    /// The front covers in view, and where they are in the window.
     func loose(in page: NSView) -> [Flight.Loose] {
         tiles.sorted { $0.key < $1.key }.compactMap { i, t in
             let r = page.convert(cover(i), from: self)
@@ -283,10 +269,8 @@ final class Shelf: NSView {
             return .init(contents: f.contents, colour: f.colour, rect: r, corner: entries[i].look == .face ? r.width / 2 : coverCorner)
         }
     }
-    /// Its covers are in the air, on their way in or out.
     private var flying = false
 
-    /// Places for covers that are about to be dealt out.
     func seats(in page: NSView, row: Int) -> [Flight.Seat] {
         flying = true
         return tiles.compactMap { i, t in
@@ -297,9 +281,7 @@ final class Shelf: NSView {
     }
     func land() { flying = false; quietly { for (i, t) in tiles { t.land(); t.away(i == away) } } }
 
-    /// Tiles still fading out after a change.
     private var leaving: [Tile] = []
-    /// Tiles that already show the right record and only have to move.
     private var kept: Set<ObjectIdentifier> = []
 
     /// Swaps the entries. In a new order, each tile blends into the one that takes its place. With some added or taken out, what stays moves to its new place and the rest fades. `settle` lays the page out again, back at its top.
@@ -397,7 +379,6 @@ final class Shelf: NSView {
         CATransaction.commit()
     }
 
-    /// For the checks: tiles that aren't where they belong, or are shown twice.
     var stray: Int {
         let bad = tiles.filter { i, t in !entries.indices.contains(i) || t.entry?.go != entries[i].go || t.box.isHidden || t.box.opacity != 1 || i != away && !t.isWhole || abs(t.box.frame.minX - rect(i).minX) + abs(t.box.frame.minY - rect(i).minY) > 0.5 }.count
         let boxes = (layer!.sublayers ?? []).filter { $0 !== ring && !$0.isHidden }.count
@@ -457,9 +438,7 @@ final class Shelf: NSView {
         ring.frame = (hero ? r : entries[selected].look == .stack ? cover(selected) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)).insetBy(dx: -6, dy: -6)
     }
 
-    /// For the checks: where a record's tile is on screen right now.
     func seen(_ id: String?) -> CGRect? { tiles.values.first { $0.entry?.covers.first?.id == id && !$0.box.isHidden && $0.box.animation(forKey: "transform") != nil }?.box.presentation().map { let k = $0.transform.m11, f = $0.frame; return CGRect(x: f.minX, y: f.minY, width: side * k, height: side * k) } }
-    /// For the checks: the cover on top while a stack opens or closes.
     var topCover: String? { tiles.values.max { $0.box.zPosition < $1.box.zPosition }?.entry?.covers.first?.id }
 
     /// While its records gather into a stack, their page is on its way out, and nothing may be taken away.
@@ -487,7 +466,6 @@ final class Shelf: NSView {
         }
         for (i, t) in tiles {
             let r = rect(i), k = stack.width / side, isTop = i == (top ?? 0)
-            // The stack's place, measured from this tile's middle to its cover's middle.
             let dx = stack.midX - r.midX, dy = stack.midY - r.midY + k * (r.height - side) / 2
             let packed = CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), k, k, 1)
             // From far down a long page it would fly past too fast to see, so it starts just outside the screen.
@@ -518,9 +496,7 @@ final class Shelf: NSView {
         // The picture sets off now, so it's usually here when you let go.
         if let i = pressed, entries[i].look == .face, case .artist(let a) = entries[i].go { model.fetch(a) }
     }
-    /// For the checks: how large a tile's cover is on screen right now.
     func pressedSize(_ i: Int) -> CGFloat { tiles[i]?.size ?? 0 }
-    /// Off the tile, letting go does nothing, so it comes back up.
     override func mouseDragged(with e: NSEvent) { if let i = pressed, !model.calm { dip(hit(e) == i ? tiles[i] : nil) } }
     override func mouseUp(with e: NSEvent) {
         dip(nil)
@@ -538,8 +514,6 @@ final class Shelf: NSView {
         m.addItem(Choice.item("Add to Queue") { [model, unowned self] in model.enqueue(self, i) })
         return m
     }
-
-    // MARK: VoiceOver
 
     override func isAccessibilityElement() -> Bool { false }
     override func accessibilityRole() -> NSAccessibility.Role? { .list }

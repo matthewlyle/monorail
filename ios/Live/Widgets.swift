@@ -13,7 +13,6 @@ struct Reader: TimelineProvider {
     func getTimeline(in c: Context, completion done: @escaping (Timeline<Shown>) -> Void) { done(Timeline(entries: [Shown(shelf: .read())], policy: .never)) }
 }
 
-/// The last album on its own colours.
 struct ColoursWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "colours", provider: Reader()) { e in ColoursView(shelf: e.shelf) }
@@ -22,7 +21,6 @@ struct ColoursWidget: Widget {
     }
 }
 
-/// Nothing but covers.
 struct CoversWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "covers", provider: Reader()) { e in CoversView(shelf: e.shelf) }
@@ -139,7 +137,6 @@ private struct Empty: View {
     }
 }
 
-/// Everything on a widget except its play button.
 private struct Opens<Content: View>: View {
     let item: Shelf.Item
     @ViewBuilder let content: Content
@@ -183,7 +180,6 @@ private struct Words: View {
 
 private struct Press: View {
     let item: Shelf.Item, playing: Bool
-    /// It's on a cover, so it lets that through.
     var over = false
     @Environment(\.widgetRenderingMode) private var mode
 

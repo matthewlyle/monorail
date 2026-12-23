@@ -23,7 +23,6 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Covers and photos, decoded in the background and kept while there's room. */
 class Art(private val engine: Engine) {
     private val cache = object : LruCache<String, ImageBitmap>(160 shl 20) { override fun sizeOf(key: String, v: ImageBitmap) = v.width * v.height * 4 }
     private val files = ConcurrentHashMap<String, String>()
@@ -57,8 +56,6 @@ class Art(private val engine: Engine) {
         runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(file))) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_HARDWARE }.asImageBitmap() }.getOrNull()
     }
 
-    // A cover's colours, as one soft picture
-
     private val washes = LruCache<String, ImageBitmap>(60)
     private val halos = LruCache<String, ImageBitmap>(24)
     fun wash(a: Album?, c: Colours): ImageBitmap {
@@ -91,7 +88,6 @@ class Art(private val engine: Engine) {
                 val x = cbrt(0.41222147f * r + 0.53633254f * gr + 0.05144599f * b); val y = cbrt(0.2119035f * r + 0.6806995f * gr + 0.10739696f * b); val z = cbrt(0.08830246f * r + 0.28171884f * gr + 0.6299787f * b)
                 floatArrayOf(0.21045426f * x + 0.7936178f * y - 0.00407205f * z, 1.9779985f * x - 2.4285922f * y + 0.4505937f * z, 0.02590404f * x + 0.78277177f * y - 0.80867577f * z)
             }
-            // Weights for a smooth curve through the grid, the same across and down.
             val at = Array(n) { IntArray(4) }; val w = Array(n) { FloatArray(4) }
             for (i in 0 until n) {
                 val x = i / (n - 1f) * 5; val k = min(4, x.toInt()); val t = x - k; val t2 = t * t; val t3 = t2 * t
@@ -144,21 +140,6 @@ class Art(private val engine: Engine) {
             for (y in 0 until h) for (x in 0 until n) { var s = v[y * n + x] * w[0]; for (k in 1..r) { if (x >= k) s += v[y * n + x - k] * w[k]; if (x + k < n) s += v[y * n + x + k] * w[k] }; t[y * n + x] = s / all }
             for (y in 0 until h) for (x in 0 until n) { var s = t[y * n + x] * w[0]; for (k in 1..r) { if (y >= k) s += t[(y - k) * n + x] * w[k]; if (y + k < h) s += t[(y + k) * n + x] * w[k] }; v[y * n + x] = s / all }
         }
-
-        /** What carries on beside a wide picture: soft copies, mirrored so the colours match where they meet. */
-        suspend fun sides(file: String): ImageBitmap? = withContext(Dispatchers.Default) {
-            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file, o)
-            val b = BitmapFactory.decodeFile(file, BitmapFactory.Options().apply { inSampleSize = max(1, o.outHeight / 128) }) ?: return@withContext null
-            val h = 96; val one = max(1, b.width * h / b.height); val w = one * 3
-            val px = IntArray(one * h); Bitmap.createScaledBitmap(b, one, h, true).getPixels(px, 0, one, 0, 0, one, h)
-            val c = Array(3) { k -> FloatArray(w * h) { i -> val x = i % w; val n = x / one; val u = x % one; (px[i / w * one + if (n == 1) u else one - 1 - u] shr (16 - 8 * k) and 255) / 255f } }
-            for (l in c) blur(l, w, 7f, h)
-            // The edges fade to black without it.
-            val even = FloatArray(w * h) { 1f }.also { blur(it, w, 7f, h) }
-            fun v(k: Int, i: Int) = (c[k][i] / even[i] * 255).roundToInt().coerceIn(0, 255)
-            Bitmap.createBitmap(IntArray(w * h) { i -> -0x1000000 or (v(0, i) shl 16) or (v(1, i) shl 8) or v(2, i) }, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
-        }
     }
 }
 
@@ -166,7 +147,6 @@ class Colours(val key: Color, val keyInk: Color, val ink: Color, val dim: Color,
     constructor(p: Palette) : this(hex(p.key), hex(p.keyInk), hex(p.ink), hex(p.dim), p.wash.map(::hex), p.tone)
     val isLight get() = tone == "light"
     companion object {
-        /** For an album with no cover, or one whose colours aren't ready. */
         val plain = Colours(Color(0xFF2B2B2B), Color.White, Color.White, Color(0xFFABABAB), List(36) { Color(0xFF1C1C1C) }, "dark")
         private fun hex(s: String) = Color(0xFF000000L or s.drop(1).toLong(16))
     }

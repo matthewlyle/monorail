@@ -62,11 +62,8 @@ final class WelcomeView: NSView {
         speaker.thump(k)
     }
 
-    // MARK: From page to page
-
     private func follow() {
         let now = withObservationTracking { keys.looking ? .finding : model.welcome } onChange: { [weak self] in DispatchQueue.main.async { self?.follow() } }
-        // Once there's a library, it waits for Home.
         guard let now, now != part else { return }
         let first = part == nil
         part = now
@@ -98,13 +95,10 @@ final class WelcomeView: NSView {
         covers = []
     }
 
-    // MARK: Covers out
-
     private static let most = 12
     private var albums: Int { model.listing.albums(model.heading) }
     private func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s * slow)) }
 
-    /// One cover for each thump, while the library is fetched.
     private func pour(_ m: Shelfmark) async {
         (skipped, last) = (false, .now)
         let grow = Task { await model.piles.grow(m, albums: albums) }
@@ -117,7 +111,6 @@ final class WelcomeView: NSView {
             await wait(covers.count < 3 ? 0.26 : 0.15)
         }
         await wait(0.3)
-        // A large library takes longer than its covers do.
         if !Task.isCancelled { speaker.beat(true) }
         while !Task.isCancelled { await wait(1) }
     }
@@ -158,9 +151,6 @@ final class WelcomeView: NSView {
         if !skipped { await wait(0.42) }
     }
 
-    // MARK: Onto Home
-
-    /// Home is behind this now, empty until its covers get there.
     func land(on home: HomePage) {
         work?.cancel()
         landing = home
@@ -223,7 +213,6 @@ final class WelcomeView: NSView {
         move(l, "transform.rotation.z", known == nil ? 0.3 : from.value(forKeyPath: "transform.rotation.z"), 0, 0.64)
         if known == nil { move(l, "opacity", 0, 1, 0.12) }
         move(l, "shadowOpacity", l.shadowOpacity, 0, 0.3, at: 0.3)
-        // Its corners have to come out as Home's do, whatever size it was.
         if s.hero { i.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner] }
         move(i, "cornerRadius", i.cornerRadius, (s.hero ? 16 : coverCorner) / k, 0.5)
         s.wait(base, go)
@@ -247,8 +236,6 @@ final class WelcomeView: NSView {
         await withCheckedContinuation { waiting.append($0) }
     }
 
-    // MARK: Keys
-
     func key(_ e: NSEvent) -> Bool {
         guard e.modifierFlags.isDisjoint(with: [.command, .control, .option]), let part else { return false }
         guard landing == nil else { return true }
@@ -269,7 +256,6 @@ final class WelcomeView: NSView {
         return [36, 76, 53, 125, 126, 48, 49].contains(e.keyCode)
     }
 
-    /// For the checks.
     var out: Int { covers.count }
     var isLanding: Bool { landing != nil }
 }
@@ -290,7 +276,6 @@ extension Keys {
 extension Listing {
     func albums(_ m: Shelfmark?) -> Int { find(m)?.albums ?? 0 }
     func find(_ m: Shelfmark?) -> Library? { servers.first { $0.id == m?.server }?.libraries.first { $0.section == m?.section } }
-    /// Whether there's a choice to make.
     var several: Bool { servers.count > 1 || servers.flatMap(\.libraries).count > 1 }
 }
 
@@ -371,7 +356,6 @@ private struct Rise: ViewModifier {
     }
 }
 
-/// A line or two under the speaker, and its buttons.
 private struct Said<B: View>: View {
     let title: String, why: String, name: Bool
     @ViewBuilder let buttons: B
@@ -407,7 +391,6 @@ private struct Getting: View {
     @Environment(Model.self) private var model
     let mark: Shelfmark
     @State private var slowly = false
-    /// Nothing is being fetched any more, but it's still fading out.
     @State private var most = 0
 
     var body: some View {
@@ -424,7 +407,6 @@ private struct Getting: View {
     }
 }
 
-/// Every library, the way Settings lists them.
 private struct Choose: View {
     @Environment(Model.self) private var model
     @Environment(Keys.self) private var keys

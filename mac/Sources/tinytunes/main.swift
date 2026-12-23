@@ -27,7 +27,6 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
         }
-        // Settings has its own keys and clicks.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model, window] e in
             if e.window === window { model.flight?.end() }
             // The page can't be seen well behind Settings, so a key there only closes it.

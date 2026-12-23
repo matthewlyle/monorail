@@ -83,20 +83,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.put
 
-/** A few covers from every library, for choosing between them, and the pile that grows while one is being fetched. */
 object Piles {
     class Heap(val id: String, val image: ImageBitmap, val lean: Int)
     /** The last one is on top. */
     val cards = mutableStateMapOf<Shelfmark, List<Heap>>()
     var growing by mutableStateOf<Shelfmark?>(null)
-    /** How much of the library has arrived. */
     var arrived by mutableFloatStateOf(0f)
-    /** How far a card leans, in degrees. */
     fun angle(lean: Int) = listOf(-5f, 4f, -8f, 7f, -2f, 9f, -6f, 3f, -9f, 5f, -3f, 8f)[lean % 12]
     fun clear() { cards.clear(); growing = null }
 
     private suspend fun known(m: Shelfmark, ask: Boolean) = runCatching { music.engine.call<List<Card>>("pile") { put("server", m.server); put("section", m.section); put("ask", ask) } }.getOrDefault(emptyList())
-    /** What Home shows first. */
     suspend fun first(m: Shelfmark) = known(m, true).ifEmpty { known(m, false) }
     suspend fun heap(k: Card, m: Shelfmark, lean: Int): Heap? = runCatching { music.engine.call<String>("pile_cover") { put("server", m.server); put("section", m.section); put("thumb", k.thumb) } }.getOrNull()?.let { music.art.decode(it) }?.let { Heap(k.id, it, lean) }
 
@@ -109,9 +105,7 @@ object Piles {
         } }.awaitAll()
     }
 
-    /** Drops covers on the pile as the library arrives, until it's cancelled. */
     suspend fun grow(m: Shelfmark, albums: Int): Unit = coroutineScope {
-        // A library that was open before is there at once.
         delay(150)
         growing = m; arrived = 0f
         try {
@@ -136,7 +130,6 @@ private val small @Composable get() = round(15)
 private val strong @Composable get() = round(17, 600)
 private val block = RoundedCornerShape(18.dp)
 
-/** The library in use, downloads and data, the tabs, and signing out. Every library is on a page of its own. */
 @Composable fun SettingsSheet(d: Deck) {
     val close = { d.settings = false }
     var inside by remember { mutableStateOf(false) }
@@ -145,7 +138,6 @@ private val block = RoundedCornerShape(18.dp)
         music.leaving = {
             val m = music.heading; val picture = d.film()
             val sheet = if (d.settings && !calm) Spots.of("sheet Settings") else null
-            // Scrolled out of view, it has nowhere to lift from.
             val at = sheet?.takeIf { inside }?.let { Spots.of("pile $m")?.takeIf { p -> p.center.y > it.top + 60 * g && p.center.y < high } }
             if (picture != null) d.dealt = Dealt(picture, sheet, Piles.cards[m].orEmpty(), at, music.filled)
             d.settings = false
@@ -227,7 +219,6 @@ private val block = RoundedCornerShape(18.dp)
     }
 }
 
-/** The library in use. It opens the list of every library. */
 @Composable private fun InUse(open: () -> Unit) {
     val m = music.shelfmark; val s = music.listing.servers.find { it.id == m?.server }; val x = s?.libraries?.find { it.section == m?.section }
     val n = count(x?.albums ?: music.library.albums.size, "album"); val under = listOfNotNull(s?.name ?: music.account?.library?.name, n).joinToString(", "); val name = x?.title ?: music.libraryName.takeIf { it != "Home" } ?: "Library"
@@ -250,7 +241,6 @@ private val block = RoundedCornerShape(18.dp)
     Toggle(on, if (why == null) t else "$t. $why", change = change)
 }
 
-/** A question before something that can't be undone. */
 @Composable private fun Ask(t: String, button: String, sure: String, why: String, act: () -> Unit) {
     var asking by remember { mutableStateOf(false) }; val answers = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val room = with(LocalDensity.current) { 140.dp.toPx() }
@@ -266,7 +256,6 @@ private val block = RoundedCornerShape(18.dp)
 @Composable private fun TabPicker() {
     var full by remember { mutableIntStateOf(0) }; val lit = remember { Animatable(0f) }; val bump = remember { Animatable(1f) }
     LaunchedEffect(full) { if (full > 0) { launch { lit.to(1f, tween(120)); delay(1400); lit.to(0f, tween(600)) }; if (!calm) { bump.to(0.94f, tween(100)); bump.to(1f, spring(0.4f, 0.4f)) } } }
-    // Four fit side by side until the text is larger.
     val scale = LocalConfiguration.current.fontScale; val slim = scale <= 1.15f; val across = if (slim) 4 else if (Type.isLarge) 1 else 2; val gap = if (slim) 6.dp else 10.dp
     Named("Tabs (3 max)", lit = lit.value)
     Column(if (slim) Modifier.background(box, RoundedCornerShape(22.dp)).padding(8.dp) else Modifier, Arrangement.spacedBy(gap)) {
@@ -282,7 +271,6 @@ private val block = RoundedCornerShape(18.dp)
     }
 }
 
-/** A small stack of a library's covers. While it's being fetched, more of them fall onto it. */
 @Composable private fun Pile(cards: List<Piles.Heap>, side: Dp, modifier: Modifier = Modifier, falling: Shelfmark? = null, on: Boolean = false, after: Int? = null) {
     Box(modifier.size(side).background(Color.White.copy(alpha = if (cards.isEmpty()) 0.07f else 0f), RoundedCornerShape(side * 0.17f)), Alignment.Center) {
         val tick by animateFloatAsState(if (on) 1f else 0f, spring(0.3f, 0.3f), label = "tick")

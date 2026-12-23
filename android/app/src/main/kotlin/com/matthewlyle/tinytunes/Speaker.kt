@@ -27,7 +27,6 @@ class Speaker {
     private var now by mutableFloatStateOf(-0.35f)
     private class Thump(val at: Float, val k: Float)
     private val thumps = ArrayList<Thump>()
-    /** Off, it's grey and still. */
     val off = Animatable(0f)
 
     /** Keeps the beat until it's cancelled. After a held-up frame it carries on from where it was. */
@@ -41,7 +40,6 @@ class Speaker {
     }
     fun thump(k: Float = 1f) { if (!calm) thumps += Thump(now, k) }
 
-    /** The large cone, the cap in it, and the small one. A thump goes on top of the beat, not instead of it. */
     val large get() = pulse(LARGE, LARGE_AT, 0.035f, 0.34f)
     private val cap get() = pulse(CAP, CAP_AT, 0.15f, 0.36f)
     private val small get() = pulse(SMALL, SMALL_AT, 0.05f, 0.3f)
@@ -72,11 +70,9 @@ class Speaker {
         private val FRAME = Rect(150f, 90f, 874f, 934f)
         val shape = FRAME.width / FRAME.height
         private val mouth = Offset(512f, 634f)
-        /** The middle of the large cone, where covers come out, as a share of the whole. */
         val middle = Offset((mouth.x - FRAME.left) / FRAME.width, (mouth.y - FRAME.top) / FRAME.height)
         private val lit = listOf(Cone(Offset(512f, 222f), 112f, true), Cone(mouth, 278f, true))
         private val unlit = listOf(Cone(Offset(512f, 222f), 112f, false), Cone(mouth, 278f, false))
-        /** The icon's background. */
         val dusk = arrayOf(0f to Color(0xFF3A1145), 0.52f to Color(0xFFA02A5E), 1f to Color(0xFFF0705F))
 
         /** Where covers rest around it, as a share of the screen, in the order they come out. */

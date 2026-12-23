@@ -78,10 +78,8 @@ fn load(d:&[u8],w:usize,h:usize)->Vec<V>{let t:Vec<f32>=(0..256).map(|i|lin(i as
  for yy in 0..N{for x in 0..N{let(ya,yb)=(y0+yy*ch/N,y0+((yy+1)*ch/N).max(yy*ch/N+1));let(xa,xb)=(x0+x*cw/N,x0+((x+1)*cw/N).max(x*cw/N+1));let mut a=[0f32;3];for j in ya..yb{for q in d[(j*w+xa)*3..(j*w+xb)*3].chunks_exact(3){for c in 0..3{a[c]+=t[q[c]as usize]}}}let n=((yb-ya)*(xb-xa))as f32;p.push(lab(a.map(|v|v/n)))}}p}
 fn run(p:&[V])->Out{let nn=(N*N)as f32;let mut cs:Vec<f32>=p.iter().map(chroma).collect();cs.sort_by(f32::total_cmp);let mono=cs[cs.len()*95/100]<0.03;
  let pos=|i:usize|((i%N)as f32/(N-1)as f32,(i/N)as f32/(N-1)as f32);
- // 1. hue vote (after Material's Score): one source colour, a room in that hue and its runner-up
  let flat:Vec<[f32;5]>=p.iter().map(|c|[c[0],c[1],c[2],0.,0.]).collect();let(c,a)=km(&flat,16);let mut n=vec![0f32;16];for i in &a{n[*i]+=1./nn}
  let avg={let mut s=[0f32;3];for q in p{for i in 0..3{s[i]+=q[i]/nn}}s};let hd=|a:&V,b:&V|{let d=(hue(a)-hue(b)).abs();d.min(360.-d)};
- // 3. setting and subject (after sheraff/palette): room from outside the centre, key from what stands out
  let edge:Vec<bool>=(0..N*N).map(|i|{let(x,yy)=pos(i);x.min(1.-x).min(yy).min(1.-yy)<0.16}).collect();let ch:Vec<Vec<f32>>=(0..3).map(|z|p.iter().map(|c|c[z]*if z==0{1.}else{2.}).collect()).collect();
  let mut sal=vec![0f32;N*N];for(a,b)in[(1,6),(2,14)]{for z in &ch{let(f,s)=(blur(z,a),blur(z,b));for i in 0..N*N{sal[i]+=(f[i]-s[i]).powi(2)}}}for v in &mut sal{*v=v.sqrt()}let sm=sal.iter().sum::<f32>()/nn;
  let ep:Vec<[f32;5]>=(0..N*N).filter(|&i|edge[i]).map(|i|flat[i]).collect();let(ec,ea)=km2(&ep,6);let mut en=vec![0f32;6];for i in &ea{en[*i]+=1./ep.len()as f32}let mut or:Vec<usize>=(0..6).collect();or.sort_by(|a,b|en[*b].total_cmp(&en[*a]));

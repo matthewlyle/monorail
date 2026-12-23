@@ -3,12 +3,10 @@ use crate::{Library, Playlist, search};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 
-/// Liked Songs is a playlist like any other to everything else here.
 pub(crate) const ID: &str = "liked";
 /// Five stars. The server counts in halves.
 pub(crate) const STARS: f64 = 10.0;
 
-/// A song you liked, or don't any more.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Like {
     pub server: String,
@@ -19,7 +17,6 @@ pub(crate) struct Like {
     pub sent: bool,
 }
 
-/// Puts what was liked here over what the server said.
 pub(crate) fn over(l: &mut Library, likes: &[Like]) {
     for x in likes.iter().filter(|x| x.server == l.server) {
         if x.on { l.liked.insert(x.track.clone(), x.at); } else { l.liked.remove(&x.track); }
@@ -27,7 +24,6 @@ pub(crate) fn over(l: &mut Library, likes: &[Like]) {
     gather(l);
 }
 
-/// Makes Liked Songs from the songs that are, newest first. It's only there when there are some.
 pub(crate) fn gather(l: &mut Library) {
     l.playlists.retain(|p| p.id != ID);
     let mut tracks: Vec<_> = l.albums.iter().flat_map(|a| l.tracks.get(&a.id).into_iter().flatten().map(move |t| (a, t)))
@@ -43,7 +39,6 @@ pub(crate) fn gather(l: &mut Library) {
     l.playlists.insert(0, p);
 }
 
-/// One more or one fewer, without going through the rest of the library's names again.
 pub(crate) fn index(i: &mut search::Index, l: &Library) { i.playlist(ID, l.playlists.iter().find(|p| p.id == ID)) }
 
 #[cfg(test)]
@@ -52,7 +47,6 @@ mod tests {
     use serde_json::{Value, json};
     use std::fs;
 
-    /// A saved library with one album of three songs. The middle one already has five stars.
     fn open(name: &str) -> (App, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("tinytunes-likes-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -61,7 +55,6 @@ mod tests {
         let l = json!({ "server": "home", "albums": [{ "id": "7", "title": "Album", "artist": "Someone", "year": 2000, "added": 1, "played": null, "thumb": null }], "tracks": { "7": [t(1), t(2), t(3)] }, "liked": { "2": 50 } });
         fs::write(dir.join("library.json"), l.to_string()).unwrap();
         let a = App::open(&dir, "test");
-        // Nothing answers here, so likes wait.
         ask(&a, json!({ "op": "use_server", "server": { "id": "home", "name": "", "url": "http://127.0.0.1:1", "token": "t", "section": "5" } }));
         (a, dir)
     }

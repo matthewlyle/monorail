@@ -109,17 +109,14 @@ private class Lift(val ids: Set<Long>, val songs: List<Queued>, val rest: List<Q
 
 private val glide = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/** Anything that has a place in the list and moves to a new one. */
 private abstract class Piece(y: Float) {
     val y = Animatable(y); val show = Animatable(1f); val rise = Animatable(1f); val x = Animatable(0f)
-    /** Turning over: how soft it is, and how bright. */
     val soft = Animatable(0f); val glow = Animatable(0f); val drift = Animatable(0f)
     var gone = false
     var far = 1f
 }
 private class Cell(val song: Queued, y: Float) : Piece(y) {
     var part by mutableStateOf(Part.Next); var high by mutableFloatStateOf(0f); var at by mutableStateOf(0.0); val two = Animatable(1f)
-    /** Under your finger: the first song, the last one, or between. */
     var held by mutableStateOf<Pair<Boolean, Boolean>?>(null)
     var shift by mutableFloatStateOf(0f)
 }
@@ -145,7 +142,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     val bump = Animatable(1f); private val fade = Animatable(1f)
     /** The playing song's cover and Room's are the same cover. */
     val flying by derivedStateOf { !small && !calm && p.value > 0f }
-    /** It's behind the clock. */
     val over by derivedStateOf { isOpen && !small && pull.value < 40 && p.value > 0.6f }
     val key get() = listOf(music.song?.id, music.played, music.queue, music.after, music.radio, music.goesOn, music.turned)
 
@@ -156,14 +152,11 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     private var tall = 0f; private var rest = 0f; private var hold = 0f; private var turned = 0
     private val cells = mutableStateListOf<Cell>(); private val discs = mutableStateListOf<Disc>(); private val old = mutableStateListOf<Piece>()
     private var lift by mutableStateOf<Lift?>(null); private var finger by mutableFloatStateOf(0f); private var pressed by mutableLongStateOf(-1)
-    /** When the song that's playing ends. */
     private var base by mutableLongStateOf(0)
     private var until by mutableStateOf("")
     private var time: (Long) -> String = { "" }
     private val most get() = max(0f, max(tall + 60 * m.dp, max(rest, hold) + m.high) - m.high)
     private val scroll = ScrollableState { d -> val was = offset; offset = (offset - d).coerceIn(0f, max(most, was)); was - offset }
-
-    // Places
 
     private fun plan() {
         val s = m; val g = s.dp; val now = music.song; val l = lift; val queue = l?.order ?: music.queue; val had = runs
@@ -172,7 +165,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         fun put(q: List<Queued>, p: Part, bare: (Int, Int) -> Boolean = { _, _ -> false }) {
             var i = 0
             while (i < q.size) {
-                // An album you've picked up by its cover stays in one piece.
                 fun up(k: Int) = l?.whole == true && q[k].id in l.ids
                 var j = i + 1; while (j < q.size && q[j].album.id == q[i].album.id && up(j) == up(i)) j++
                 val plain = bare(i, j)
@@ -203,9 +195,7 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     private fun near(y: Float, end: Float, room: Float = 200 * m.dp) = end > offset - room && y < offset + m.high + room
     private val nowCell get() = cells.firstOrNull { it.part == Part.Now && !it.gone }
     private fun pinned(y: Float) = min(max(y, offset + 4 * m.dp), offset + m.high - 36 * m.dp - m.two)
-    /** Songs scrolling up behind the playing one are gone before they'd come out above it. */
     private fun under(bottom: Float): Float { val n = nowCell ?: return 1f; return if (n.y.value >= offset + 4 * m.dp) 1f else ((bottom - offset - m.two + 10 * m.dp) / (14 * m.dp)).coerceIn(0f, 1f) }
-    /** A radio's songs are what you asked for, so they aren't dimmed. */
     private fun dims(p: Part) = p == Part.Played || p == Part.After && music.radio == null
 
     private fun top(c: Cell) = if (c.held != null && lift != null) offset + finger - lift!!.grab + c.shift else if (c.part == Part.Now) pinned(c.y.value) else c.y.value
@@ -246,10 +236,8 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     private fun go(a: Moving, v: Float, time: Float) { if (a.targetValue != v || a.value != v && !a.isRunning) motion.launch { a.animateTo(v, spring(time)) } }
     private suspend fun wait(s: Float) = delay((s * 1000 * Checks.slow).toLong())
     private fun nearness(y: Float) = ((m.high - (y - offset)) / m.high).coerceIn(0f, 1f)
-    /** The songs come up out of the button, the nearest ones first. */
     private fun rise(x: Piece, y: Float) { val d = nearness(y); x.far = 1 - d; motion.launch(start = CoroutineStart.UNDISPATCHED) { x.rise.snapTo(0f); wait(0.04f + 0.09f * d); x.rise.animateTo(1f, spring(0.46f, 0.16f)) } }
 
-    /** When each song starts, and when the queue ends. */
     private fun write() {
         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
             base = System.currentTimeMillis() + (music.player.left * 1000).toLong()
@@ -277,8 +265,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         if (turning) turnOver(going)
     }
 
-    // Opening
-
     fun landed() { if (!isOpen && !calm) motion.launch { bump.snapTo(1.28f); bump.animateTo(1f, spring(0.5f, 0.35f)) } }
     fun toggle() { if (isOpen) shut() else show() }
     fun show() {
@@ -300,8 +286,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     }
     fun unback() { motion.launch { androidx.compose.animation.core.animate(back, 0f, animationSpec = spring(0.3f)) { v, _ -> back = v } } }
 
-    // Picking up
-
     private fun pick(ids: Set<Long>, songs: List<Queued>, rest: List<Queued>, whole: Boolean, grab: Float, to: Int): Lift {
         // Where the others would be without it, so the gap doesn't flicker as they move.
         lift = Lift(ids, songs, rest, emptyList(), whole, grab, rest, to, 0f); plan()
@@ -317,7 +301,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         lift = pick(l.ids, l.songs, l.rest, l.whole, l.grab, to); plan(); write(); place(true, 0.28f)
     }
 
-    /** Lets go. The songs settle where the gap is, or go back. */
     private fun drop(keep: Boolean) {
         val l = lift ?: return; val by = offset + finger - l.grab
         for (c in cells) if (c.held != null) { snap(c.y, by + c.shift); c.held = null }
@@ -329,16 +312,12 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         if (music.queue.map { it.id } == was && isOpen) { plan(); place(true) }
     }
 
-    // Turning over
-
-    /** Takes the similar songs out of the list but leaves them in view, ready to turn over. */
     private fun take(): List<Piece> {
         old.clear()
         val l = cells.filter { it.part == Part.After && !it.gone } + discs.filter { it.part == Part.After && !it.gone }
         cells.removeAll(l.toSet()); discs.removeAll(l.toSet()); old += l
         return l
     }
-    /** The covers and every song soften, melt into the new ones and sharpen again, in one slow wave down the list. */
     private fun turnOver(going: List<Piece>) {
         val top = max((heading ?: 0f) + m.tail, offset)
         fun after(y: Float) = 0.06f + max(0f, y - top) / m.dp / 42 * 0.045f
@@ -351,14 +330,11 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
             c.show.snapTo(0f); c.soft.snapTo(1f); c.glow.snapTo(1f); c.drift.snapTo(5f)
             wait(after(c.y.value) + if (c is Disc) 0.08f else 0.14f)
             launch { c.soft.animateTo(0f, tween(460, easing = easeOut)) }; launch { c.drift.animateTo(0f, tween(500, easing = glide)) }
-            // New songs arrive bright, then dim to where they stay, so a glow runs down with the wave.
             launch { wait(0.5f); c.glow.animateTo(0f, tween(500)) }
             c.show.animateTo(1f, tween(260))
         }
     }
     private val Piece.part0 get() = when (this) { is Cell -> part; is Disc -> part; else -> Part.Next }
-
-    // Drawing
 
     @Composable fun View(top: Dp, low: Dp, cover: () -> Rect) {
         val density = LocalDensity.current; val window = LocalWindowInfo.current.containerSize; val large = Type.isLarge; val measure = rememberTextMeasurer(); val g = density.density; val context = LocalContext.current
@@ -395,7 +371,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
                     }
                 }
             }
-            // The cover on its way between Room and the list.
             if (flying && room.here && p.value < 1f) music.song?.album?.let { a ->
                 Box(Modifier.graphicsLayer {
                     val d = discs.firstOrNull { it.part == Part.Now }; val c = cover(); val to = d?.let { Rect(Offset(20 * g, s.portTop + top(it) - offset + pull.value + back * 90 * g), Size(s.side, s.side)) } ?: c
@@ -440,12 +415,11 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
             onClick(if (now) "Play or pause" else "Play") { tapped(setOf(q.id)); true }
             fun act(n: String, f: () -> Unit) = CustomAccessibilityAction(n) { f(); true }
             fun step(by: Int) { val i = music.queue.indexOfFirst { it.id == q.id }; if (i >= 0 && i + by >= 0) music.move(setOf(q.id), i + by) }
-            if (!now) customActions = listOf(act("Play Next") { music.move(setOf(q.id), 0) }) + (if (c.part == Part.Next) listOf(act("Move Up") { step(-1) }, act("Move Down") { step(1) }) else emptyList()) + act("Remove") { music.remove(setOf(q.id)) }
+            if (!now) customActions = listOf(act("Play Next") { music.playNext(q.id) }) + (if (c.part == Part.Next) listOf(act("Move Up") { step(-1) }, act("Move Down") { step(1) }) else emptyList()) + act("Remove") { music.remove(setOf(q.id)) }
         }) {
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 22.dp).graphicsLayer { alpha = if (now) 0f else ((-c.x.value - 16 * g) / (44 * g)).coerceIn(0f, 1f) }) { Icon(R.drawable.ic_delete, 22.dp, grey) }
             Box(Modifier.fillMaxSize().graphicsLayer { translationX = c.x.value; alpha = down }.drawBehind {
                 if (lit <= 0f) return@drawBehind
-                // An album you've picked up is one card, from its first song to its last.
                 val h = c.held; val r = CornerRadius(14 * g); val a = if (h?.first != false) r else CornerRadius.Zero; val b = if (h?.second != false) r else CornerRadius.Zero
                 drawPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, a, a, b, b)) }, Color(0xFF262626), lit)
             }) {
@@ -470,7 +444,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         }.clearAndSetSemantics { }) { CoverArt(d.album, Modifier.fillMaxSize()) }
     }
 
-    /** What follows the queue, and the switch for it. */
     @Composable private fun Tail(s: Size0, high: Dp, large: Boolean) {
         val radio = music.radio; val g = s.dp; val spin = remember { Animatable(0f) }; val on by animateFloatAsState(if (music.goesOn) 1f else 0f, tween(180), label = "again"); val name = radio?.let { "${it.name} radio" } ?: "Then something similar"
         Row(Modifier.width(with(LocalDensity.current) { s.wide.toDp() }).height(high).graphicsLayer { val e = tailRise.value; translationX = 4 * g + (1 - e) * 20 * g; translationY = tailY.value - offset + (1 - e) * 70 * g; alpha = e.coerceIn(0f, 1f) * under(tailY.value + s.tail - 10 * g) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -481,11 +454,8 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         }
     }
 
-    // Touch
-
     private fun tapped(ids: Set<Long>) { val id = ids.first(); if (id == music.song?.id) { Touch.tap(); music.toggle() } else { Touch.tap(); music.jump(id) } }
 
-    /** The song, or the cover and all of its songs, at a point in the list. */
     private fun hit(x: Float, y: Float): Triple<Set<Long>, Part, Boolean>? {
         nowCell?.let { val t = top(it); if (y >= t && y < t + it.high) return Triple(setOf(it.song.id), Part.Now, false) }
         discs.firstOrNull { d -> !d.gone && d.part != Part.Now && top(d).let { y > it - 4 * m.dp && y < it + m.side + 4 * m.dp } && x > 6 * m.dp && x < 64 * m.dp }?.let { d -> runs.find { it.id == d.id }?.let { return Triple(it.songs.toSet(), it.part, true) } }
@@ -498,7 +468,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
             val down = awaitFirstDown(false, PointerEventPass.Initial); if (!isOpen) return@awaitEachGesture
             val a = down.position; val inList = a.y > s.portTop && a.y < s.portTop + s.high; val busy = scroll.isScrollInProgress
             val h = if (inList && !busy) hit(a.x - 8 * g, a.y - s.portTop + offset) else null
-            // The switch and the refresh button look after themselves.
             val on = h != null && heading?.let { t -> (a.y - s.portTop + offset).let { it < t || it > t + s.tail } || h.second == Part.Now } != false
             val speed = VelocityTracker(); var mode = 0; var start = Offset.Zero; val pieces: List<Piece> = if (!on || h == null) emptyList() else cells.filter { !it.gone && it.song.id in h.first } + runs.filter { it.songs.toSet() == h.first && (h.third || it.songs.size == 1) }.mapNotNull { r -> discs.find { it.id == r.id && !it.gone } }
             val far = min(90 * g, max(30 * g, a.x * 0.6f)); var armed = false; val still = h?.second == Part.Now; var creep: Job? = null; val began = down.uptimeMillis; var t = Offset.Zero
@@ -506,13 +475,11 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
                 val left = 300 - (System.nanoTime() / 1_000_000 - began)
                 val e = if (mode == 0 && on && h!!.second == Part.Next) withTimeoutOrNull(max(1, left)) { awaitPointerEvent(PointerEventPass.Initial) } else awaitPointerEvent(PointerEventPass.Initial)
                 if (e == null) {
-                    // Held long enough to pick it up.
                     pressed = -1
                     val first = lines.firstOrNull { it.song.id in h!!.first } ?: break; val songs = music.queue.filter { it.id in h!!.first }; val at = music.queue.indexOfFirst { it.id in h!!.first }
                     if (songs.isEmpty() || at < 0) break
                     mode = 4; Touch.lift(); finger = a.y + t.y - s.portTop
                     lift = pick(h!!.first, songs, music.queue.filter { it.id !in h.first }, h.third, a.y - s.portTop + offset - first.y, at); plan(); place(true, 0.3f)
-                    // Near an edge, the list scrolls by itself.
                     creep = motion.launch { while (isActive && lift != null) { withFrameNanos { }; val hi = 90 * g - finger; val lo = finger - (s.high - 70 * g); val by = if (hi > 0) -min(hi, 60 * g) / 9 else if (lo > 0) min(lo, 60 * g) / 9 else 0f; if (by != 0f) { offset = (offset + by).coerceIn(0f, most); drag() } } }
                     continue
                 }
@@ -548,7 +515,6 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     }
 }
 
-/** On is white. */
 @Composable fun Toggle(on: Boolean, name: String, modifier: Modifier = Modifier, change: () -> Unit) {
     val v by animateFloatAsState(if (on) 1f else 0f, spring(0.3f, 0.15f), label = "switch")
     Box(modifier.size(56.dp, 48.dp).press(small = 0.94f, role = Role.Switch) { Touch.switch(!on); change() }.semantics { contentDescription = name; toggleableState = ToggleableState(on) }.drawBehind {

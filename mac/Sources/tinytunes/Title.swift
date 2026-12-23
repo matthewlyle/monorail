@@ -4,9 +4,7 @@ import AppKit
 /// The page's title while you change tab. Letters both names share travel to their new places, and the rest blur out and in around them.
 /// It sits above the pages, so it doesn't fade with them. At rest, the page's own words take over again.
 final class TitleFlight {
-    /// What a page says at its top, and where.
     struct Shown: Equatable { var text: String, x: CGFloat, y: CGFloat, count: Int? }
-    /// One letter as a picture, from sharp to very soft, and the middle of it.
     private struct Glyph { let c: Character, steps: [CGImage], mid: CGPoint, size: CGSize }
     private final class Letter {
         let c: Character, layer = CALayer()
@@ -32,7 +30,6 @@ final class TitleFlight {
         layer.zPosition = 60
     }
 
-    /// Draws what changing tab will need, a little at a time after launch, so the first change is as quick as the rest.
     func warm(_ all: [Shown]) {
         Task {
             for s in all {
@@ -100,7 +97,7 @@ final class TitleFlight {
     }
 
     private func spell(_ s: Shown?) {
-        let was = letters, glyphs = s.map { Self.set($0.text).glyphs } ?? [], keep = Self.shared(was.map(\.c), glyphs.map(\.c))
+        let was = letters, glyphs = s.map { Self.set($0.text).glyphs } ?? [], keep = was.map(\.c).shared(with: glyphs.map(\.c))
         letters = glyphs.enumerated().map { j, g in
             if let i = keep[j] {
                 let l = was[i]
@@ -117,7 +114,6 @@ final class TitleFlight {
         for (i, l) in was.enumerated() where !stay.contains(i) { leave(l, after: 0.007 * Double(i)) }
     }
 
-    /// The number of records slides along with the end of the title, and counts to its new value on the way.
     private func tell(_ s: Shown?) {
         let old = count
         count = s?.count
@@ -144,8 +140,6 @@ final class TitleFlight {
         l.layer.add(a, forKey: "contents")
     }
 
-    // MARK: Movement
-
     private func move(_ l: Letter, to p: CGPoint, time: Double, bounce: Double = 0, after: Double = 0) {
         let now = CACurrentMediaTime()
         func go(_ m: inout Motion, _ to: CGFloat, _ key: String) {
@@ -169,7 +163,6 @@ final class TitleFlight {
         soften(l, steps.reversed(), 0.26, after: after)
     }
 
-    /// One that was still arriving goes on from where it is.
     private func appear(_ l: Letter) {
         let o = l.layer.presentation()?.opacity ?? 1
         if o < 0.99, l.layer.animation(forKey: "opacity") != nil {
@@ -198,18 +191,6 @@ final class TitleFlight {
         l.layer.add(a, forKey: "contents")
     }
 
-    // MARK: Letters
-
-    /// The longest run of letters both words have, in order, so none of them cross. From a place in the new word to one in the old.
-    static func shared(_ a: [Character], _ b: [Character]) -> [Int: Int] {
-        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1), out: [Int: Int] = [:], i = 0, j = 0
-        for i in a.indices.reversed() { for j in b.indices.reversed() { d[i][j] = a[i] == b[j] ? d[i + 1][j + 1] + 1 : max(d[i + 1][j], d[i][j + 1]) } }
-        while i < a.count, j < b.count {
-            if a[i] == b[j] { out[j] = i; i += 1; j += 1 } else if d[i + 1][j] >= d[i][j + 1] { i += 1 } else { j += 1 }
-        }
-        return out
-    }
-
     /// The first line of words sits here on every page, and the number shares it.
     private static let line: CGFloat = 107.5, pad: CGFloat = 14
     static let size: CGFloat = 40.5, tracking: CGFloat = -0.55
@@ -219,7 +200,6 @@ final class TitleFlight {
         return NSFont(descriptor: f.fontDescriptor.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]]]), size: 20) ?? f
     }()
 
-    /// Every letter of a title, where the font itself puts it.
     private static func set(_ word: String) -> (glyphs: [Glyph], wide: CGFloat) {
         if let k = kept[word] { return k }
         let t = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: big, .tracking: tracking, .ligature: 0, .foregroundColor: NSColor.white]))
@@ -242,7 +222,6 @@ final class TitleFlight {
         let key = "\(n) \(wide)"
         if let g = numbers[key], !soft || g.steps.count > 1 { return g }
         let grey = NSColor(white: 0.67, alpha: 1), t = CTLineCreateWithAttributedString(NSAttributedString(string: n.formatted(), attributes: [.font: small, .foregroundColor: grey]))
-        // As wide for every number, so counting doesn't move it.
         let g = picture(t, "#", x: wide + 14, wide: 76, tall: 52, drop: 20, soft: soft)
         if numbers.count > 500 { numbers = [:] }
         numbers[key] = g

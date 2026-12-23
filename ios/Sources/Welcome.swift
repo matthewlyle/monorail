@@ -9,7 +9,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
     private var now: Music.Welcome?, asked: Music.Welcome?, reason: String?, since = ContinuousClock.now
     private var waiting: Task<Void, Never>?, growing: Task<Void, Never>?, throwing: Task<Void, Never>?, offering: Task<Void, Never>?
     private var out: [Thrown] = [], coming: [Piles.Card] = [], free: [Int] = [], skipped = false
-    /// How large the speaker is without anything in its way, as a share of the screen's height.
     private static let full = 470.0 / 860, less = 376.0 / 860
 
     override func viewDidLoad() {
@@ -50,8 +49,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
             toss()
         }
     }
-
-    // MARK: From page to page
 
     private func ask(_ w: Music.Welcome) {
         asked = w
@@ -94,7 +91,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         UIView.animate(withDuration: time * slow, delay: after * slow, options: [.beginFromCurrentState, .allowUserInteraction], animations: f) { _ in done() }
     }
 
-    /// Changes the words, and gives the speaker the space they leave.
     private func say(_ w: Music.Welcome, moving: Bool) {
         if w == .hello { reason = model.trouble }
         if let old = words { fade(moving ? 0.12 : 0) { old.alpha = 0 } done: { old.removeFromSuperview() } }
@@ -154,7 +150,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         if let words {
             tall = words.sizeThatFits(CGSize(width: all.width - 64, height: .infinity)).height
             if w.isLack { top = 516 / 860 * h }
-            // Clear of the covers that come to rest on both sides under it.
             if case .getting = w { end = 0.76 * h - 46 }
             top = min(top, end - tall)
         }
@@ -188,7 +183,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         fade(0.4) { self.host.alpha = 1 }
     }
 
-    /// The text size changed.
     func resized() {
         guard let w = now else { return }
         say(w, moving: false)
@@ -197,9 +191,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         clear()
     }
 
-    // MARK: Signing in
-
-    /// Plex's own page, over the speaker. It closes by itself.
     func show(_ page: URL) {
         let s = SFSafariViewController(url: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"].flatMap(URL.init) ?? page)
         s.modalPresentationStyle = .pageSheet
@@ -210,8 +201,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
     }
     func safariViewControllerDidFinish(_ c: SFSafariViewController) { model.stopSigningIn() }
     func presentationControllerDidDismiss(_ p: UIPresentationController) { model.stopSigningIn() }
-
-    // MARK: Choosing
 
     private func choose() {
         guard list == nil else { return }
@@ -234,8 +223,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         }
     }
 
-    // MARK: Covers
-
     private func get(_ m: Shelfmark) {
         growing = Task { await model.piles.grow(m, albums: library(m)?.albums ?? 0) }
         if model.listing.servers.filter(\.reached).flatMap(\.libraries).count > 1 { offer(after: 5) }
@@ -245,7 +232,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
     /// Covers stay clear of it, so it has its place before it shows.
     private func offer(after: Double) {
         let b = UIButton.pill("Choose another", quiet: true, small: true) { Touch.tap(); model.chooseAgain() }, size = b.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        // Large words push it down.
         b.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: max(0.845 * view.bounds.height - size.height / 2, (words?.frame.maxY ?? 0) + 12), width: size.width, height: size.height)
         b.alpha = 0
         button?.removeFromSuperview()
@@ -258,7 +244,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
     }
     private weak var button: UIButton?
 
-    /// The places where a cover wouldn't be under any words.
     private func clear() {
         let l = Speaker.spots(wide: false), taken = [words?.inked, button?.frame].compactMap(\.self)
         free = l.indices.filter { i in
@@ -268,7 +253,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         for t in out where !free.contains(t.spot) { fade(0.2) { t.alpha = 0 } }
     }
 
-    /// One at a time, each with a thump.
     private func toss() {
         guard throwing == nil, !coming.isEmpty, !model.calm else { return }
         throwing = Task { [weak self] in
@@ -281,7 +265,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         }
     }
 
-    /// Where the large cone is on screen.
     var mouth: CGPoint { host.convert(speaker.mouth, to: view) }
 
     private func shoot(_ c: Piles.Card) {
@@ -337,14 +320,10 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         if !model.calm { speaker.thump(k) }
     }
 
-    // MARK: Landing
-
     var covers: [Thrown] { out }
 
-    /// The library is about to open, so nothing more comes out.
     func stop() { for t in [throwing, growing, offering] { t?.cancel() } }
 
-    /// One last thump. The speaker comes forward and is gone, and its colours fade off Home.
     func burst() {
         Touch.tap()
         speaker.thump(1.8)
@@ -357,11 +336,9 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
 }
 
 private extension Music.Welcome {
-    /// There's nothing to play yet, and the speaker is off.
     var isLack: Bool { switch self { case .none, .away: true; default: false } }
 }
 
-/// A cover that came out of the speaker.
 final class Thrown: UIView {
     static let side: CGFloat = 81
     let card: Piles.Card, spot: Int, picture = UIImageView()
@@ -385,7 +362,6 @@ final class Thrown: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// A copy that stays where it is right now.
     func snapshot() -> UIView {
         let v = UIImageView(image: picture.image), p = layer.presentation() ?? layer
         v.contentMode = .scaleAspectFill
@@ -397,7 +373,6 @@ final class Thrown: UIView {
         return v
     }
 
-    /// Every thump moves the ones already out a little.
     func nudge(from p: CGPoint) {
         let x = center.x - p.x, y = center.y - p.y, far = max(1, hypot(x, y)), a = CAKeyframeAnimation(keyPath: "transform.translation")
         a.values = [CGSize.zero, CGSize(width: x / far * 4, height: y / far * 4), CGSize.zero]
@@ -409,7 +384,6 @@ final class Thrown: UIView {
     }
 }
 
-/// What's under the speaker: a name, a line or two, and buttons.
 private final class Words: UIView {
     enum Part { case name(String, CGFloat), line(String, UIColor), count(Int, UIColor) }
     private let stack = UIStackView()
@@ -458,7 +432,6 @@ private final class Words: UIView {
     override func sizeThatFits(_ s: CGSize) -> CGSize { stack.systemLayoutSizeFitting(CGSize(width: s.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel) }
     override func layoutSubviews() { super.layoutSubviews(); stack.frame = bounds }
 
-    /// One after the other, from just below.
     func arrive(after: Double) {
         for (i, v) in stack.arrangedSubviews.enumerated() {
             let wait = after + (model.calm ? 0 : 0.08 * Double(i))
@@ -491,7 +464,6 @@ private final class Words: UIView {
 }
 
 private extension UIButton {
-    /// White is the one to press.
     static func pill(_ t: String, quiet: Bool = false, small: Bool = false, _ act: @escaping () -> Void) -> UIButton {
         var c = UIButton.Configuration.plain()
         c.attributedTitle = AttributedString(t, attributes: AttributeContainer([.font: UIFont.round(small ? 16 : 17, .semibold)]))

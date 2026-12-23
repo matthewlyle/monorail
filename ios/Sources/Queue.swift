@@ -3,38 +3,29 @@ import UIKit
 /// One black shape in Room. Closed, it's the round button in the corner. Open, it's a list of songs: the last few played, the one playing, what's next, then something similar or a radio. With none of those, it's a card at the bottom.
 final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private enum Part { case played, now, next, after }
-    /// A song's place in the list.
     private struct Line { let song: Queued, part: Part, y, height: CGFloat, head: Bool }
     /// Songs in a row from one album share a cover, which stays in view while they scroll past.
     private struct Run { let id: Int, album: Album, part: Part, y: CGFloat; var end: CGFloat, songs: [Int] }
     /// Songs under your finger. `order` is the queue as it would be if you let go.
     private struct Lift { let ids: Set<Int>, songs: [Queued], rest: [Queued], mids: [CGFloat], whole: Bool, grab: CGFloat; var finger: CGFloat, order: [Queued], to: Int }
-    /// Songs you're swiping away.
     private struct Swipe { let ids: Set<Int>, part: Part, views: [UIView], bins: [UIView], far: CGFloat; var armed = false }
 
     private static let side: CGFloat = 46
     private static var foot: CGFloat { 148 + Controls.time }
-    /// How tall a row is with the artist under the song's name, with only the name, and the line before the similar songs.
     private static var two: CGFloat { 15 + Row.one + Row.other }
     private static var plain: CGFloat { 20 + Row.one }
     private static var tail: CGFloat { Type.isLarge ? 14 + 2 * Type.tall(22, 17) : 36 + Type.tall(22, 17) }
-    /// Rows reach a little past Room's margin, so the covers in them line up with everything else.
     private static let edge: CGFloat = 4, gap: CGFloat = 8
 
     /// Where Room's cover is, when it's the song that's playing.
     var spot: () -> CGRect? = { nil }
     var hideSpot: (Bool) -> Void = { _ in }
-    /// You pulled it down far enough to close.
     var pulled: () -> Void = {}
-    /// It's the round button again.
     var closed: () -> Void = {}
-    /// There's nothing to list.
     var bare: Bool { model.player.song == nil && model.queue.isEmpty && model.played.isEmpty && model.after.isEmpty }
 
     private(set) var open = false
-    /// It's the card.
     private(set) var small = false
-    /// It's behind the clock.
     private(set) var overTop = false
     var topChanged: () -> Void = {}
     private var moving = false, turn = 0, laid = CGSize.zero, radius: CGFloat = 54
@@ -50,7 +41,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private var rows: [Int: Row] = [:], discs: [Int: Disc] = [:]
     private var lift: Lift?, swipe: Swipe?, creep: CADisplayLink?, clock: Timer?
     private var flyer: Slab?
-    /// Similar songs that are turning over to make way for new ones.
     private var leaving: [CALayer] = []
 
     init() {
@@ -112,9 +102,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { open && (small || shape.frame.contains(p)) }
 
-    // MARK: Places
-
-    /// The round button, which is also where the close button is.
     private var button: CGRect { CGRect(x: bounds.width - 64, y: bounds.height - 78, width: 44, height: 44) }
     /// As wide as the whole queue, and only as tall as its words. The close button keeps its place.
     private var card: CGRect {
@@ -125,7 +112,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private var wide: CGFloat { full.width - Self.edge * 2 }
     private var high: CGFloat { port.bounds.height }
 
-    /// Sets the shape. What's in it stays where it is on the screen, moved down by `pull`.
     private func put(_ r: CGRect, _ corner: CGFloat, pull: CGFloat = 0) {
         shape.bounds.size = r.size
         shape.center = CGPoint(x: r.midX, y: r.midY)
@@ -158,7 +144,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         if open { sync() }
     }
 
-    /// Works out where every song goes.
     private func plan() {
         let had = runs, now = model.player.song, queue = lift?.order ?? model.queue
         var y: CGFloat = 4
@@ -168,7 +153,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         func put(_ l: [Queued], _ p: Part, bare: (Int, Int) -> Bool = { _, _ in false }) {
             var i = 0
             while i < l.count {
-                // A record you've picked up by its cover stays in one piece.
                 let up = lift?.whole == true && lift!.ids.contains(l[i].id)
                 var j = i + 1
                 while j < l.count, l[j].album.id == l[i].album.id, (lift?.whole == true && lift!.ids.contains(l[j].id)) == up { j += 1 }
@@ -209,20 +193,15 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
 
     private var offset: CGFloat { scroll.contentOffset.y }
     private func pinned(_ y: CGFloat) -> CGFloat { min(max(y, offset + 4), offset + high - 36 - Self.two) }
-    /// Songs scrolling up behind the playing one are gone before they'd come out above it.
     private func under(_ bottom: CGFloat) -> CGFloat {
         guard let now = lines.first(where: { $0.part == .now }), now.y < offset + 4 else { return 1 }
         return min(1, max(0, (bottom - offset - Self.two + 10) / 14))
     }
-    /// A radio's songs are what you asked for, so they aren't dimmed.
     private func dims(_ p: Part) -> Bool { p == .played || p == .after && model.radio == nil }
-    /// How far the songs under your finger are from their place.
     private var pulledBy: CGFloat {
         guard let l = lift, let f = lines.first(where: { l.ids.contains($0.song.id) }) else { return 0 }
         return offset + l.finger - l.grab - f.y
     }
-
-    // MARK: Drawing
 
     /// Puts the rows and covers near the visible part in their places, and makes the ones that are missing.
     /// In an animation, they move there and the new ones fade in.
@@ -291,7 +270,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         if same.isOn != model.goesOn { same.setOn(model.goesOn, animated: open && !moving) }
     }
 
-    /// Lets go of rows and covers that are out of sight or no longer in the list.
     private func sweep() {
         let from = offset - 160, to = offset + high + 160
         var keep = Set<Int>(), kept = Set<Int>()
@@ -304,7 +282,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     }
 
     private var times: [Int: String] = [:]
-    /// When each song starts, and when the queue ends.
     private func write() {
         var at = Date.now.addingTimeInterval(model.player.left)
         func text(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
@@ -331,7 +308,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         guard open, !small, laid != .zero else { return }
         let home = abs(offset - rest) < 2, turning = turning && !model.calm
         if let l = lift, !l.ids.isSubset(of: model.queue.map(\.id)) { drop(false) } else if let l = lift {
-            // The song changed while you were holding one.
             let rest = model.queue.filter { !l.ids.contains($0.id) }
             lift = pick(l.ids, l.songs, rest, l.whole, l.grab, l.finger, at: min(l.to, rest.count))
         }
@@ -367,12 +343,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         place()
     }
 
-    // MARK: Opening
-
-    /// Your finger is on the button.
     func pressed(_ on: Bool) { if !open, !moving { spring(on ? 0.12 : 0.34, on ? 0 : 0.2) { self.shape.transform = on ? CGAffineTransform(scaleX: 0.86, y: 0.86) : .identity } } }
 
-    /// Something you added landed in the button.
     func landed() { if !open, !moving { shape.layer.spring("transform.scale", 1.28, 1, time: 0.5, bounce: 0.35) } }
 
     func set(_ on: Bool) {
@@ -395,7 +367,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         if small { on ? unfold(mine) : fold(mine) } else { on ? grow(mine) : shrink(mine) }
     }
 
-    /// The button grows into the card, and its icon stays where it is.
     private func unfold(_ mine: Int) {
         UIView.performWithoutAnimation {
             shape.transform = .identity
@@ -452,7 +423,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             return
         }
         inside.alpha = 1
-        // The songs come up out of the button, the nearest ones first.
         let near = rows.values.map { $0 as UIView } + discs.values.filter { flyer == nil || !$0.isHidden } + [tail]
         if fresh {
             for v in near {
@@ -561,8 +531,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         } done: { done() }
     }
 
-    // MARK: Touch
-
     private func tapped(_ id: Int) {
         guard open, lift == nil, swipe == nil, let i = model.line.firstIndex(where: { $0.id == id }) else { return }
         Touch.tap()
@@ -575,7 +543,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         model.refresh()
     }
 
-    /// The song, or the cover and all of its songs, at a point in the list.
     private func hit(_ p: CGPoint) -> (ids: [Int], part: Part, cover: Bool)? {
         func at(_ r: CGRect) -> Bool { r.contains(p) }
         let now = lines.first { $0.part == .now }
@@ -615,7 +582,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             let still = s.part == .now, x = min(0, still ? t.x * 0.2 : t.x)
             for v in s.views { v.transform = CGAffineTransform(translationX: x, y: 0) }
             if !still { for b in s.bins { b.alpha = min(1, max(0, (-x - 16) / (s.far - 16))) } }
-            // You feel the point where letting go removes it.
             if !still, (x < -s.far) != s.armed { swipe?.armed.toggle(); Touch.step() }
             guard over else { return }
             swipe = nil
@@ -664,7 +630,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         }
     }
 
-    /// Near an edge, the list scrolls by itself.
     @objc private func crept() {
         guard let l = lift else { return }
         let top = 90 - l.finger, low = l.finger - (high - 70), by = top > 0 ? -min(top, 60) / 7 : low > 0 ? min(low, 60) / 7 : 0
@@ -689,7 +654,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         spring(0.28) { self.place() }
     }
 
-    /// Lets go. The songs settle where the gap is, or go back.
     private func drop(_ keep: Bool) {
         creep?.invalidate()
         creep = nil
@@ -702,11 +666,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         if model.queue == was, open { plan(); spring(0.42) { self.place() } }
     }
 
-    // MARK: Turning over
-
     private struct Old { let layer: CALayer, y: CGFloat, alpha: Float, cover: Bool }
 
-    /// Takes the similar songs out of the list but leaves them in view, ready to turn over.
     private func take() -> [Old] {
         clear()
         var l: [Old] = []
@@ -721,7 +682,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         leaving = []
     }
 
-    /// The cover and every song soften, melt into the new ones and sharpen again, in one slow wave down the list.
     private func turnOver(_ old: [Old]) {
         let view = (offset - 40)...(offset + high), now = CACurrentMediaTime(), top = (heading ?? 0) + Self.tail
         let going = old.filter { !$0.cover && view.contains($0.y) }, coming = lines.filter { $0.part == .after }.compactMap { a in rows[a.song.id].map { (y: a.y, row: $0) } }.filter { view.contains($0.y) }
@@ -772,7 +732,6 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             c.row.layer.removeAnimation(forKey: "opacity")
             run(c.row.layer, "transform.translation.y", [5, 0], 0.5, after - 0.12, curve: glide)
             run(c.row.layer, "opacity", [0, 1, 1], at: [0, 0.22, 1], 0.95, after)
-            // New songs arrive bright, then dim to where they stay, so a glow runs down with the wave.
             run(c.row.words.layer, "opacity", [1, 1, dims(.after) ? 0.5 : 1], at: [0, 0.4, 1], 0.95, after)
         }
         let rest: Float = dims(.after) ? 0.45 : 1
@@ -799,7 +758,6 @@ private final class Scroll: UIScrollView {
     override func touchesShouldCancel(in v: UIView) -> Bool { true }
 }
 
-/// A run's cover.
 private final class Disc: UIControl {
     var id: Int
     let cover = CoverView()
@@ -815,7 +773,6 @@ private final class Disc: UIControl {
     override func layoutSubviews() { super.layoutSubviews(); cover.frame = bounds }
 }
 
-/// A song in the queue.
 private final class Row: UIControl {
     static var one: CGFloat { Type.tall(22, 17) }
     static var other: CGFloat { Type.tall(19, 15) }
@@ -872,7 +829,6 @@ private final class Row: UIControl {
         body.center = CGPoint(x: w / 2, y: h / 2)
         body.backgroundColor = now || up != nil ? UIColor(white: 0.15, alpha: 1) : UIColor(white: 0.15, alpha: 0)
         body.layer.cornerRadius = 14
-        // A record you've picked up is one card, from its first song to its last.
         var corners: CACornerMask = []
         if up?.first != false { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
         if up?.last != false { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
@@ -888,14 +844,5 @@ private final class Row: UIControl {
         time.alpha = timed ? 1 : 0
         bars.frame.origin = CGPoint(x: w - 25, y: h / 2 - 8)
         bars.alpha = now ? 1 : 0
-    }
-}
-
-extension Array {
-    /// The first index where `before` stops being true, for a list that's in order.
-    func partitioned(_ before: (Element) -> Bool) -> Int {
-        var a = 0, b = count
-        while a < b { let m = (a + b) / 2; if before(self[m]) { a = m + 1 } else { b = m } }
-        return a
     }
 }

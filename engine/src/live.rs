@@ -7,9 +7,7 @@ use serde::Deserialize;
 use std::{collections::VecDeque, sync::{Arc, Condvar, Mutex, mpsc}, thread, time::{Duration, Instant}};
 
 const BEAT: Duration = Duration::from_secs(10);
-/// Dragging along a song sends no more than this.
 const GAP: Duration = Duration::from_secs(1);
-/// Paused for this long, it comes off the dashboard.
 const PATIENCE: Duration = Duration::from_secs(600);
 
 /// What the app is playing. `play` is its own number for this time through the song.
@@ -47,11 +45,8 @@ struct State {
     want: Option<Now>,
     shown: Option<Shown>,
     counts: VecDeque<(Now, mpsc::Sender<bool>)>,
-    /// What was last sent, whether or not it arrived, and when.
     tried: Option<(i64, bool, Instant)>,
-    /// It jumped to another place in the song.
     moved: bool,
-    /// The server ended this one, and whether it has been paused since.
     ended: Option<(i64, bool)>,
     running: bool,
 }
@@ -91,7 +86,6 @@ impl Live {
         false
     }
 
-    /// Reports a song far enough along for the server to count it, and says whether that worked.
     pub fn count(self: &Arc<Self>, server: Server, play: i64, track: String, ms: u64) -> bool {
         let (tx, rx) = mpsc::channel();
         {
@@ -106,7 +100,6 @@ impl Live {
         rx.recv().unwrap_or(false)
     }
 
-    /// Waits until the server has been told, before the app closes.
     pub fn finish(&self, limit: Duration) {
         let s = self.state.lock().unwrap();
         drop(self.turn.wait_timeout_while(s, limit, |s| s.running));
@@ -188,7 +181,6 @@ mod tests {
     use super::*;
     use std::{io::{Read, Write}, net::TcpListener};
 
-    /// Answers every report, and says which ones came: the song, the state and the time.
     fn server(reply: &'static str) -> (Server, mpsc::Receiver<(String, String, u64)>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());

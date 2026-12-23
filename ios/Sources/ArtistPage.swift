@@ -1,26 +1,22 @@
 import CoreImage.CIFilterBuiltins
 import UIKit
 
-/// An artist: their picture and logo, a little about them, the songs you've played most, their albums, and similar artists.
 final class ArtistPage: Page {
     let artist: String
     private var facts: Artist?, albums: [Entry] = [], open = false, settled = false, steady = false, asking: Task<Void, Never>?
     private let scene = UIView(), wash = UIImageView(), soft = UIImageView(), sharp = UIView(), small = UIImageView(), pic = UIImageView()
     private let low = Fade([0, 0, 0.13, 0.4, 0.73, 0.93, 1].map { UIColor(white: 0, alpha: $0) }, [0, 0.56, 0.66, 0.77, 0.88, 0.95, 1])
-    /// The picture melts into the soft copies above and below it.
     private let melt = Fade([0, 0.1, 0.5, 0.9, 1, 1, 0.9, 0.5, 0.1, 0].map { UIColor(white: 0, alpha: $0) }, [0, 0.04, 0.1, 0.16, 0.2, 0.8, 0.84, 0.9, 0.96, 1])
     private let high = Fade([UIColor(white: 0, alpha: 0.45), UIColor(white: 0, alpha: 0)], [0, 1]), shade = Fade([.black, .black, UIColor(white: 0, alpha: 0)], [0, 0.8, 1])
     private let mark = UIView(), logo = UIImageView(), lettering = label(.round(48, .bold), lines: 2), back = UIButton(type: .system)
     private weak var words: LeadView?
-    /// There's no picture to wait for, so the top is short.
     private var bare = false
     private var laid = CGSize.zero, laidTop: CGFloat = 0, hero: CGFloat = 0, markSize = CGSize.zero, from: CGFloat = 0, bio = (short: CGFloat(0), all: CGFloat(0))
-    /// The picture's shape, once there is one, and where all of it is at the top of the page.
     private var aspect: CGFloat?, span = CGRect.zero, melted = CGRect.zero
 
     init(_ name: String, photo: UIImage? = nil) {
         artist = name
-        super.init(name, deep: true, sift: Sift(Sort.allCases.filter { $0 != .artist }, first: .year, least: 4) { model.lists.albums($0, by: name) })
+        super.init(name, deep: true, sift: Sift(Sort.allCases.filter { $0 != .artist }, first: .year, least: 4, of: .by(name)))
         if let photo { hold(photo) }
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -62,12 +58,9 @@ final class ArtistPage: Page {
         view.accessibilityElements = [back, mark, list!]
     }
 
-    // MARK: What it shows
-
     func show(_ e: [Entry]) {
         loadViewIfNeeded()
         albums = e
-        // Until there's a picture, the newest cover's colours hold its place.
         wash.image = e.first?.covers.first.map { UIImage(cgImage: WashPicture.of($0, model.colours($0))) }
         let now: Artist? = try? model.engine.now("artist", ["name": artist, "ask": false])
         facts = now
@@ -76,7 +69,6 @@ final class ArtistPage: Page {
         if let now, now.known { return settle(now) }
         for v in [mark, words] { v?.alpha = 0 }
         asking = Task { [weak self, artist] in
-            // A first visit waits a moment for the logo, and then goes without it.
             let late = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1.5))
                 if !Task.isCancelled, let self, !settled, let now { settle(now) }
@@ -147,13 +139,11 @@ final class ArtistPage: Page {
         UIView.animate(withDuration: 0.22) { for v in [self.mark, self.words] { v?.alpha = 1 } }
     }
 
-    /// Something to show at once, in the shape the whole picture has.
     private func hold(_ i: UIImage) {
         small.image = i
         aspect = i.size.width / max(1, i.size.height)
     }
 
-    /// Their photo, or a wide picture when there is none.
     private static func picture(_ a: Artist) async -> CGImage? {
         if let p = a.photo, let i = await model.art.picture(p, 1200, 1200) { return i }
         if let p = a.art, let i = await model.art.picture(p, 1200, 675) { return i }
@@ -161,15 +151,12 @@ final class ArtistPage: Page {
         return await ArtStore.decode(f)
     }
 
-    /// Comes and goes in a fade.
     var fades = false
 
-    /// The picture fades in, soft at first, and then the words.
     func arrive() {
         let up = !model.calm
         for v in [wash, soft] { v.layer.glide("opacity", to: v.alpha, 0.3, after: 0.03, from: 0) }
         if aspect != nil { sharp.layer.glide("opacity", to: 1, 0.34, after: 0.1, from: 0) }
-        // Words that are still being looked up come in by themselves.
         for (v, at, y) in [(mark, 0.12, 14), (list, 0.17, 18)] as [(UIView, Double, CGFloat)] where v.alpha > 0 {
             v.layer.glide("opacity", to: 1, 0.34, after: at, from: 0, (0.2, 0.7, 0.2, 1))
             if up { v.layer.glide("transform.translation.y", to: 0, 0.34, after: at, from: y, (0.2, 0.7, 0.2, 1)) }
@@ -191,8 +178,6 @@ final class ArtistPage: Page {
         moved()
     }
 
-    // MARK: Layout
-
     override var lead: (kind: String, height: CGFloat) {
         let b = open ? bio.all : bio.short
         return ("lead", max(1, from + markSize.height + 14 - laidTop) + LeadView.line + (b > 0 ? b + 8 : 0) + 18 + LeadView.button + 8)
@@ -208,18 +193,15 @@ final class ArtistPage: Page {
         guard room > 0 else { return }
         laid = s
         laidTop = view.safeAreaInsets.top
-        // All of the picture shows, across the whole screen. A tall one loses its bottom, and a wide one starts under the clock.
         if let a = aspect {
             let h = s.width / a, y = h < s.width ? min(max(0, laidTop - 6), s.width - h).rounded() : 0
             span = CGRect(x: 0, y: h > s.width ? (s.width - h) * 0.22 : y, width: s.width, height: h)
             hero = (min(s.width, y + h) + (y > 4 ? 34 : 0)).rounded()
         } else { hero = bare ? laidTop + 208 : min(s.width, s.height * 0.46).rounded() }
         if let i = logo.image {
-            // Every logo gets the same area, so a wide one and a tall one look the same size.
             let a = i.size.width / i.size.height, w = min((22_000 * a).squareRoot(), room * 0.9, 116 * a)
             markSize = CGSize(width: w, height: w / a)
         } else {
-            // A long name goes on two lines before it gets small.
             let one = lettering.intrinsicContentSize.width
             var n = lettering.sizeThatFits(CGSize(width: one * 0.62 > room ? one * 0.62 : 9_999, height: 9_999))
             n = CGSize(width: ceil(n.width) + 1, height: ceil(n.height))
@@ -232,7 +214,6 @@ final class ArtistPage: Page {
         }
         mark.bounds = CGRect(origin: .zero, size: markSize)
         logo.frame = mark.bounds
-        // The logo sits across the picture's bottom edge, and everything under it is on black.
         from = bare ? laidTop + 56 : max(laidTop + 56, hero - markSize.height * 0.6).rounded()
         bio = LeadView.heights(facts?.bio ?? "", room)
         scene.bounds = CGRect(x: 0, y: 0, width: s.width, height: hero)
@@ -262,7 +243,6 @@ final class ArtistPage: Page {
         soft.image = Melt.of(i, span, scene.bounds.size).map { UIImage(cgImage: $0) }
     }
 
-    /// Scrolling carries the logo up to the back button's height, getting smaller as it goes. The picture follows at half the speed.
     private func moved() {
         guard markSize.height > 0, !steady else { return }
         let y = list.contentOffset.y + list.adjustedContentInset.top, h = markSize.height, mid = laidTop + 26
@@ -270,7 +250,6 @@ final class ArtistPage: Page {
         let t = min(1, max(0, y / end)), s = t * t * (3 - 2 * t), z = 1 + (small - 1) * s
         mark.transform = CGAffineTransform(scaleX: z, y: z)
         mark.center = CGPoint(x: view.bounds.midX, y: max(mid, from + h / 2 - y))
-        // Pulled down past the top, the picture grows to fill the gap.
         let grow = 1 + max(0, -y) / max(1, hero)
         scene.transform = CGAffineTransform(scaleX: grow, y: grow)
         scene.center = CGPoint(x: view.bounds.midX, y: y > 0 ? -y * (model.calm ? 1 : 0.55) : 0)
@@ -280,8 +259,6 @@ final class ArtistPage: Page {
 
     func scrollViewDidScroll(_ s: UIScrollView) { moved() }
     func scrollViewDidChangeAdjustedContentInset(_ s: UIScrollView) { moved() }
-
-    // MARK: Words
 
     override func collectionView(_ c: UICollectionView, viewForSupplementaryElementOfKind k: String, at p: IndexPath) -> UICollectionReusableView {
         guard k == "lead" else { return super.collectionView(c, viewForSupplementaryElementOfKind: k, at: p) }
@@ -347,7 +324,6 @@ private enum Melt {
     }
 }
 
-/// What's under the logo: where they're from, their bio and Play.
 private final class LeadView: UICollectionReusableView {
     private let facts = label(.round(16, .medium), UIColor(white: 1, alpha: 0.9)), box = UIControl(), short = UILabel(), all = UILabel(), play = UIButton(type: .system), radio = UIButton(type: .system), split = UIView()
     let keep = RadioKeepButton()
@@ -436,7 +412,6 @@ private final class LeadView: UICollectionReusableView {
         box.frame = CGRect(x: 0, y: top + Self.line + 8, width: w, height: h)
         short.frame = CGRect(x: 0, y: 0, width: w, height: heights.short)
         all.frame = CGRect(x: 0, y: 0, width: w, height: heights.all)
-        // With the largest text both buttons are a little tighter, so they fit.
         let one = 50 + Type.tall(54, 17), two = 58 + Type.tall(64, 17), over = max(0, one + 10 + two + RadioKeepButton.wide - w) / 2
         let more = keep.idle ? 0 : RadioKeepButton.wide, left = (w - (one + 10 + two - 2 * over + more)) / 2
         play.frame = CGRect(x: left, y: top + Self.line + (h > 0 ? h + 8 : 0) + 18, width: one - over, height: Self.button)
@@ -448,7 +423,6 @@ private final class LeadView: UICollectionReusableView {
     }
 }
 
-/// One of the songs you've played most.
 final class SongTile: UICollectionViewCell {
     static var high: CGFloat { 18 + Type.tall(21, 16) + Type.tall(19, 14) }
     let cover = CoverView()
@@ -496,7 +470,6 @@ final class SongTile: UICollectionViewCell {
     }
 }
 
-/// A similar artist.
 final class FaceCell: UICollectionViewCell {
     static var side: CGFloat { Type.isLarge ? 140 : 104 }
     static var high: CGFloat { side + 12 + Type.tall(18, 14) * (Type.isLarge ? 2 : 1) }

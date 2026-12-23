@@ -1,4 +1,3 @@
-//! Finds records, artists, songs, playlists and collections as you type. Everything is in memory, so each letter gets its answer at once.
 use crate::{Album, Library, Playlist, Track};
 use serde::Serialize;
 
@@ -12,7 +11,6 @@ pub struct Hit {
     /// An artist has their name here.
     pub id: String,
     pub title: String,
-    /// The album whose cover it shows. A song is on this one.
     pub album: String,
     /// How many records or songs are in it. For a song, its place on the record.
     pub n: usize,
@@ -39,7 +37,6 @@ impl Name {
             if w.as_bytes()[i - 1] == b' ' { return 2.0 }
             best = 1.0;
         }
-        // "jayz" is Jay-Z.
         if self.joined.starts_with(&q.joined) { 2.5 } else { best }
     }
 
@@ -119,7 +116,6 @@ impl Index {
         Row { name: Name::new(&p.title), artist: Name { words: String::new(), joined: String::new() }, boost: 0.6, hit: Hit { kind: Kind::Playlist, id: p.id.clone(), title: p.title.clone(), album: p.tracks[0].album.clone(), n: p.tracks.len() } }
     }
 
-    /// Changes one playlist, or takes it away.
     pub(crate) fn playlist(&mut self, id: &str, p: Option<&Playlist>) {
         self.0.retain(|r| r.hit.kind != Kind::Playlist || r.hit.id != id);
         self.0.extend(p.filter(|p| !p.tracks.is_empty()).map(Self::row));
@@ -131,9 +127,7 @@ impl Index {
         let words: Vec<&str> = q.words.split(' ').collect();
         let mut l: Vec<(f32, &Hit)> = self.0.iter().filter_map(|r| {
             let mut s = r.name.score(&q);
-            // An artist's name also finds their records, below the artist.
             if r.hit.kind == Kind::Record { s = s.max(r.artist.score(&q) - 1.2) }
-            // "kendrick humble" finds a song by its artist and title together.
             if s <= 0.0 && words.len() > 1 && words.iter().any(|w| r.name.has_word(w)) && words.iter().all(|w| r.name.has_word(w) || r.artist.has_word(w)) { s = 1.5 }
             (s > 0.0).then_some((s + r.boost, &r.hit))
         }).collect();

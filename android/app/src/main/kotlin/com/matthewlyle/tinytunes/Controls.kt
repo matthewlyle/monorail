@@ -60,7 +60,6 @@ object Controls {
     @Composable fun high(): Dp = 144.dp + words() + time()
 }
 
-/** The song, its time and the buttons, under your thumb. An album that isn't playing has one Play button. */
 @Composable fun Controls(r: Room, low: Dp) {
     val p = music.player; val open = r.queue.isOpen && !r.queue.small; val here = r.here || open && music.song != null; val c = if (open) Colours.plain else r.tone
     val ink by animateColorAsState(c.ink, tween(300), label = "ink"); val dim by animateColorAsState(c.dim, tween(300), label = "dim")
@@ -104,7 +103,6 @@ object Controls {
                     }
                 }
             }
-            // Previous and Next come out of the Play button once the album plays.
             for ((d, icon, name) in listOf(Triple(-1, R.drawable.ic_fast_rewind, "Previous"), Triple(1, R.drawable.ic_fast_forward, "Next"))) {
                 val nudge = remember { Animatable(0f) }; var n by remember { mutableIntStateOf(0) }
                 LaunchedEffect(n) { if (n > 0 && !calm) { nudge.to(1f, tween(70)); nudge.to(0f, spring(0.34f, 0.35f)) } }
@@ -112,7 +110,6 @@ object Controls {
             }
             val can = here || music.can(r.record)
             Box(Modifier.graphicsLayer { alpha = if (can) 1f else 0.4f }.size(72.dp, 60.dp).press(if (playing) "Pause" else "Play", 0.86f, enabled = can) { Touch.tap(); if (here) music.toggle() else r.play(r.pick, r.from) }, Alignment.Center) { Swap(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, 60.dp, ink) }
-            // The black circle under it is the queue itself.
             Box(Modifier.align(Alignment.CenterEnd).offset(x = 2.dp).size(48.dp).onSpot("queue").press(if (open) "Close the queue" else "Queue", 0.86f) { r.queue.toggle() }, Alignment.Center) {
                 val n = r.added
                 AnimatedContent(if (n != null && !open) "+$n" else if (open) "x" else "", transitionSpec = { (fadeIn(tween(160)) + androidx.compose.animation.scaleIn(spring(0.4f, 0.2f), 0.4f)) togetherWith (fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(140), 0.4f)) }, contentAlignment = Alignment.Center, label = "queue") {

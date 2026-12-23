@@ -70,7 +70,6 @@ import kotlin.math.roundToInt
 
 private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestures { tap() } }
 
-/** What you can do with something you're holding. The menu grows out of it. */
 @Composable fun MenuView(d: Deck) {
     var shown by remember { mutableStateOf<Menu?>(null) }; val p = remember { Animatable(0f) }; val veil = remember { Animatable(0f) }
     LaunchedEffect(d.menu) {
@@ -100,7 +99,6 @@ private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestu
                 }
             }
         }, Modifier.graphicsLayer {
-            // It grows from the corner nearest to what you're holding.
             val below = m.from.bottom + size.height * 0 < window.height * 0.56f; val right = m.from.center.x > window.width * 0.6f
             transformOrigin = TransformOrigin(if (right) m.from.right / window.width else m.from.left / window.width, (if (below) m.from.bottom else m.from.top) / window.height)
             val s = if (calm) 1f else mix(0.35f, 1f, p.value); scaleX = s; scaleY = s; alpha = (p.value * 2.2f).coerceIn(0f, 1f)
@@ -114,7 +112,6 @@ private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestu
     }
 }
 
-/** A sheet from the bottom, as tall as what's in it. Drag it down, tap above it or go back to close it. */
 @Composable fun Sheet(open: Boolean, name: String, veil: Float, most: Float, close: () -> Unit, gone: () -> Boolean = { false }, content: @Composable ColumnScope.() -> Unit) {
     var here by remember { mutableStateOf(false) }; val p = remember { Animatable(0f) }; var tall by remember { mutableFloatStateOf(1f) }; val pull = remember { Animatable(0f) }; val motion = rememberMotion()
     LaunchedEffect(open) { if (open) { here = true; pull.snapTo(0f); p.to(1f, spring(0.42f)) } else if (here) { if (gone()) p.snapTo(0f) else p.to(0f, spring(0.36f, still = 0.002f)); here = false } }
@@ -142,7 +139,6 @@ private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestu
     }
 }
 
-/** Filters as chips you tap, with counts that keep up. The covers move behind them. */
 @Composable fun FilterSheet(d: Deck) {
     var last by remember { mutableStateOf<Sift?>(null) }
     d.sheet?.let { last = it }

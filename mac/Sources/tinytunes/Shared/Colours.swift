@@ -15,7 +15,6 @@ nonisolated struct Colours: Decodable, Equatable, Sendable {
         tone = try c.decode(String.self, forKey: .tone)
     }
 
-    /// For a record with no cover, or one whose colours aren't ready.
     static let plain = Colours(grey: 0.11)
     private init(grey: Double) {
         key = Color(white: 0.17); keyInk = .white; ink = .white; dim = Color(white: 0.67)

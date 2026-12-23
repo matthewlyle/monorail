@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Room's measurements for a window size.
 struct RoomPlace {
     let margin, side, top, right, list: CGFloat
     init(_ s: CGSize) {
@@ -8,7 +7,6 @@ struct RoomPlace {
         // 184 is the controls under the cover. They stay clear of the tab bar, which takes the bottom 86.
         side = max(160, min(390, s.width * 0.33, s.height - 318)).rounded()
         top = min((s.height - side - 184) / 2, s.height - side - 184 - 86).rounded()
-        // Any wider and a song's time is too far from its name. The cover and the list then sit in the middle together.
         list = min(520, s.width - 2 * edge - side - gap)
         margin = ((s.width - side - gap - list) / 2).rounded()
         right = margin + side + gap
@@ -55,7 +53,7 @@ private struct Songs: View {
                     LazyVStack(spacing: 0) {
                         // The same song can be in a playlist twice, so its place is its identity.
                         ForEach(Array(model.tracks.enumerated()), id: \.offset) { i, t in
-                            Row(track: t, number: i + 1, on: model.pick == i, colours: c, inLikes: record.isLiked, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) }).id(i)
+                            row(t, i, c).id(i)
                         }
                     }
                 }
@@ -73,9 +71,13 @@ private struct Songs: View {
         .opacity(model.hushed ? 0 : 1).animation(.easeOut(duration: (model.hushed ? 0.1 : 0.2) * slow), value: model.hushed)
         .padding(.leading, place.right - 40)
     }
+
+    private func row(_ t: Track, _ i: Int, _ c: Colours) -> Row {
+        let cover = record.kind == .playlist ? model.lists.byID[t.album] : nil
+        return Row(track: t, number: i + 1, on: model.pick == i, colours: c, inLikes: record.isLiked, cover: cover, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) })
+    }
 }
 
-/// An artist's name opens their page.
 private struct Name: View {
     @Environment(Model.self) private var model
     let artist: String, colours: Colours
@@ -87,22 +89,30 @@ private struct Name: View {
 
 struct Row: View {
     @Environment(Model.self) private var model
-    let track: Track, number: Int, on: Bool, colours: Colours, inLikes: Bool, play: () -> Void, add: (Bool) -> Void, radio: () -> Void
+    let track: Track, number: Int, on: Bool, colours: Colours, inLikes: Bool; var cover: Album? = nil; let play: () -> Void, add: (Bool) -> Void, radio: () -> Void
     @State var over = false
 
     var body: some View {
         let liked = model.isLiked(track)
         Button(action: play) {
             HStack(spacing: 14) {
-                Text(number, format: .number).monospacedDigit().frame(width: 26, alignment: .trailing)
-                Text(track.artist.map { "\(track.title), \($0)" } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
-                // The buttons appear in this gap, so they never cover a long title.
+                if let cover {
+                    Cover(album: cover).frame(width: 40, height: 40).clipShape(.rect(cornerRadius: coverCorner, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track.title).fontWeight(on ? .semibold : .regular).foregroundStyle(colours.ink)
+                        Text(track.artist ?? cover.artist).font(.system(size: 14, design: .rounded))
+                    }
+                    .lineLimit(1)
+                } else {
+                    Text(number, format: .number).monospacedDigit().frame(width: 26, alignment: .trailing)
+                    Text(track.artist.map { "\(track.title), \($0)" } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
+                }
                 Spacer(minLength: inLikes ? 0 : 54)
                 if inLikes { Text(Liked.day(model.liked(track) ?? 0)).lineLimit(1).fixedSize().frame(minWidth: 68, alignment: .trailing).opacity(over ? 0 : 1) }
                 Text(clock(Double(track.ms) / 1000)).monospacedDigit().frame(minWidth: 40, alignment: .trailing)
             }
             .font(.system(size: 16, design: .rounded)).foregroundStyle(on || over ? colours.ink : colours.dim)
-            .frame(height: 34).contentShape(.rect)
+            .frame(height: cover == nil ? 34 : 54).contentShape(.rect)
             // One you stop liking stays until you leave, so a wrong click is easy to undo.
             .opacity(inLikes && !liked && !over ? 0.45 : 1)
         }
@@ -125,11 +135,10 @@ struct Row: View {
             }
             .padding(.trailing, 46)
         }
-        .padding(.leading, -40).onHover { over = $0 }
+        .padding(.leading, cover == nil ? -40 : 0).onHover { over = $0 }
     }
 }
 
-/// Likes a song, or stops.
 struct HeartButton: View {
     @Environment(Model.self) private var model
     let track: Track, ink: Color
@@ -149,7 +158,6 @@ func clock(_ s: Double) -> String {
 private struct Transport: View {
     @Environment(Model.self) private var model
     let album: Album, place: RoomPlace
-    /// Where you're dragging the time to. The song moves there when you let go.
     @State private var drag: Double?
     @State private var back = 0
     @State private var ahead = 0

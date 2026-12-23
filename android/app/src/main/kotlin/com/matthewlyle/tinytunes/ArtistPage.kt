@@ -75,7 +75,6 @@ import kotlin.math.sqrt
 
 /** Where an artist's picture, logo and words go, in pixels. */
 private class Stage0(val w: Float, high: Float, val top: Float, aspect: Float?, bare: Boolean, val mark: Size, val dp: Float) {
-    /** All of the picture shows, across the whole screen. A tall one loses its bottom, and a wide one starts under the clock. */
     val span: Rect; val hero: Float
     init {
         if (aspect != null) {
@@ -83,14 +82,11 @@ private class Stage0(val w: Float, high: Float, val top: Float, aspect: Float?, 
             span = Rect(Offset(0f, if (h > w) (w - h) * 0.22f else y), Size(w, h)); hero = min(w, y + h) + if (y > 4 * dp) 34 * dp else 0f
         } else { span = Rect.Zero; hero = if (bare) top + 208 * dp else min(w, high * 0.46f) }
     }
-    /** The logo sits across the picture's bottom edge, and everything under it is on black. */
     val from = if (bare) top + 56 * dp else max(top + 56 * dp, hero - mark.height * 0.6f)
 }
 
-/** What's been found for an artist, kept with their page. */
 private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var picture by mutableStateOf<ImageBitmap?>(null); var settled by mutableStateOf(false); var bare by mutableStateOf(false); val words = Animatable(0f); val image = Animatable(0f); var open by mutableStateOf(false) }
 
-/** An artist: their picture and logo, a little about them, the songs you've played most, their albums, and similar artists. */
 @Composable fun ArtistView(p: Page, name: String, top: Dp, bottom: Dp) {
     val f = remember(p) { Facts() }; val density = LocalDensity.current; val window = LocalWindowInfo.current.containerSize; val measure = rememberTextMeasurer(); val g = density.density
     val a = p.facts; val motion = rememberMotion()
@@ -98,7 +94,6 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
         val now = runCatching { music.engine.now<Artist>("artist") { put("name", name); put("ask", false) } }.getOrNull()
         if (now != null) p.facts = now
         val ask = async { if (now?.known == true) null else runCatching { music.engine.call<Artist>("artist") { put("name", name); put("ask", true) } }.getOrNull() }
-        // A first visit waits a moment for the logo, and then goes without it.
         val got = (if (now?.known == true) now else withTimeoutOrNull(1500) { ask.await() }) ?: now ?: Artist(name)
         p.facts = got
         f.logo = got.logo?.let { music.art.decode(it) }
@@ -111,7 +106,6 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
         f.picture = first
         motion.launch { f.words.animateTo(1f, tween(220)) }
         if (first != null) motion.launch { f.image.animateTo(1f, tween(300)) } else { f.picture = i.await(); if (f.picture == null) f.bare = true else motion.launch { f.image.animateTo(1f, tween(300)) } }
-        // Anything slower to arrive still fills in below.
         if (now?.known != true) ask.await()?.let { p.facts = it }
     }
     val room = window.width - 40 * g
@@ -130,13 +124,11 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
     fun t() = (y() / end).coerceIn(0f, 1f)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // The picture follows at half the speed.
         Box(Modifier.fillMaxWidth().height(with(density) { hero.toDp() }).graphicsLayer { val y = y().coerceAtMost(end * 2); translationY = -y * if (calm) 1f else 0.55f; alpha = (1 - y / (end * 1.7f)).coerceAtLeast(0f) }.clipToBounds()) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.6f }.drawBehind { wash(wash) })
             soft?.let { b -> Box(Modifier.fillMaxSize().graphicsLayer { alpha = f.image.value }.drawBehind { drawImage(b, IntOffset.Zero, IntSize(b.width, b.height), IntOffset.Zero, IntSize(size.width.toInt() + 1, size.height.toInt() + 1), filterQuality = FilterQuality.High) }) }
             if (i != null) Box(Modifier.fillMaxSize().graphicsLayer { alpha = f.image.value; compositingStrategy = CompositingStrategy.Offscreen }.drawBehind {
                 val r = s.span; drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset(0, r.top.toInt()), IntSize(r.width.toInt(), r.height.toInt()), filterQuality = FilterQuality.High)
-                // It melts into the soft copies above and below it.
                 if (r.top > 4 * g) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.04f to Color.Black.copy(alpha = 0.1f), 0.1f to Color.Black.copy(alpha = 0.5f), 0.16f to Color.Black.copy(alpha = 0.9f), 0.2f to Color.Black, 0.8f to Color.Black, 0.84f to Color.Black.copy(alpha = 0.9f), 0.9f to Color.Black.copy(alpha = 0.5f), 0.96f to Color.Black.copy(alpha = 0.1f), 1f to Color.Transparent, startY = r.top, endY = r.bottom), Offset(0f, r.top), r.size, blendMode = BlendMode.DstIn)
             })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.56f to Color.Transparent, 0.66f to Color.Black.copy(alpha = 0.13f), 0.77f to Color.Black.copy(alpha = 0.4f), 0.88f to Color.Black.copy(alpha = 0.73f), 0.95f to Color.Black.copy(alpha = 0.93f), 1f to Color.Black)))
@@ -144,7 +136,6 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
         }
         PageView(p, top, bottom, clear = true) { Lead(p, f, name, with(density) { (from + mark.height).toDp() } + 14.dp) }
         Box(Modifier.fillMaxWidth().height(top + 84.dp).graphicsLayer { alpha = ((t() - 0.7f) * 3.4f).coerceIn(0f, 1f) }.background(Brush.verticalGradient(0f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent)))
-        // Scrolling carries the logo up to the back button's height, getting smaller as it goes.
         Box(Modifier.graphicsLayer {
             val h = mark.height; val small = min(1f, min((if (logo == null) (if (h > 70 * g) 44 else 32) else 28) * g / h, (window.width - 148 * g) / mark.width)); val e = ease(t()); val z = mix(1f, small, e)
             transformOrigin = TransformOrigin(0f, 0f); scaleX = z; scaleY = z; translationX = (window.width - mark.width * z) / 2; translationY = max(mid, from + h / 2 - y()) - h * z / 2; alpha = f.words.value
@@ -156,7 +147,6 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
     }
 }
 
-/** What's under the logo: where they're from, their bio and Play. */
 @Composable private fun Lead(p: Page, f: Facts, name: String, top: Dp) {
     val a = p.facts; val albums = p.shelves.firstOrNull { it.shape == Shape.Grid }?.entries.orEmpty(); val density = LocalDensity.current; val measure = rememberTextMeasurer(); val wide = LocalWindowInfo.current.containerSize.width - with(density) { 40.dp.roundToPx() }
     val style = round(16, align = TextAlign.Center).copy(lineHeight = 24.sp); val bio = a?.bio ?: ""
@@ -171,7 +161,7 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
         }
         Row(Modifier.padding(top = 18.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp)) {
             val can = albums.isNotEmpty(); val tall = 22.dp + Type.tall(22, 17)
-            Pill("Play", true, icon = R.drawable.ic_play_arrow, enabled = can) { Touch.tap(); albums.firstNotNullOfOrNull { (it.go as? Go.Play)?.it }?.let { r -> music.start(r); albums.drop(1).mapNotNull { (it.go as? Go.Play)?.it }.let { l -> music.add(l, false) } } }
+            Pill("Play", true, icon = R.drawable.ic_play_arrow, enabled = can) { Touch.tap(); music.start(albums.mapNotNull { (it.go as? Go.Play)?.it }) }
             Row(Modifier.graphicsLayer { alpha = if (can) 1f else 0.4f }.background(Color.White.copy(alpha = 0.17f), CircleShape).height(tall), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.press("$name radio", enabled = can) { deck.radio(name) }.height(tall).padding(start = 16.dp, end = 12.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Icon(R.drawable.ic_graphic_eq, 22.dp); Words("Radio", round(17, 600)) }
                 RadioKeep(name, tall)
@@ -180,9 +170,8 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
     }
 }
 
-/** The other half of the Radio button. It downloads the radio, and a ring fills as its songs arrive. */
 @Composable private fun RadioKeep(name: String, high: Dp) {
-    val d = music.downloads; val k = d.state(name).state; if (k == Keep.None && music.offline) return
+    val d = music.downloads; val k = d.state(name).state; if (k == Keep.None && !music.canGetSongs) return
     val busy = k != Keep.None && k != Keep.Done; val p by animateFloatAsState(if (k == Keep.None) 0f else d.progress(name), tween(300), label = "radio"); val spot = "radio keep"
     Box(Modifier.width(48.dp).height(high).drawBehind { drawRect(Color.White, Offset(0f, size.height * 0.25f), Size(1.dp.toPx(), size.height * 0.5f), alpha = 0.22f) }.press("Download $name radio", 0.86f) { if (k == Keep.None) deck.download(name) else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(name, tile = true) }, null) } }
         .semantics { k.words()?.let { stateDescription = it } }.spot(spot), Alignment.Center) {

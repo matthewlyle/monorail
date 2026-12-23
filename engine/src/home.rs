@@ -1,9 +1,7 @@
-//! What Home shows: records to pick up again, and records that are new.
 use crate::{Album, Library};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// The last thing played from a record in this app.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Heard {
     pub at: u64,
@@ -16,30 +14,25 @@ pub struct Heard {
 /// A radio played something from this record. That isn't choosing the record, so Home goes by what came before.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Aired {
-    /// When the radio last did.
     pub at: u64,
     /// The last play Plex had that wasn't a radio's.
     pub before: Option<u64>,
 }
 
 impl Aired {
-    /// Whether a play Plex has is one of the radio's.
     fn covers(&self, played: u64) -> bool { Some(played) > self.before && played <= self.at + 60 }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Again {
     pub album: String,
-    /// Where it was left, when that's partway through.
     pub track: Option<usize>,
     pub title: Option<String>,
-    /// The second that song was left at, when it's known.
     pub from: f64,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct New {
-    /// Several records by one artist that arrived together share one entry.
     pub albums: Vec<String>,
     pub artist: Option<String>,
 }
@@ -56,7 +49,6 @@ pub fn last_played(a: &Album, heard: &HashMap<String, Heard>) -> Option<u64> {
     a.played.max(heard.get(&a.id).map(|h| h.at))
 }
 
-/// The last play Plex has that wasn't a radio's.
 pub(crate) fn chosen(a: &Album, aired: &HashMap<String, Aired>) -> Option<u64> {
     match aired.get(&a.id) {
         Some(x) if a.played.is_some_and(|p| x.covers(p)) => x.before,

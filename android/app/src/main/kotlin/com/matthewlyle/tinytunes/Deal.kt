@@ -58,14 +58,12 @@ object Landing {
     private fun since(k: String) = times?.get(k)?.let { now - it }
     fun hides(k: String) = since(k)?.let { it < 0 } == true
     fun words(k: String) = since(k)?.let { ease((it + 0.26f) / 0.3f) } ?: 1f
-    /** The large tile's colours open out from its cover. */
     fun opens(k: String) = since(k)?.let { easeOut.transform(((it + 0.26f) / 0.45f).coerceIn(0f, 1f)) } ?: 1f
     /** Until its cover has landed, in seconds. */
     fun left(k: String) = times?.get(k)?.let { it - now } ?: 0f
     val names get() = if (times == null) 1f else ease((now - 0.7f) / 0.3f)
 }
 
-/** A place on Home that a cover can land on. */
 class Seat(val key: String, val e: Entry, val r: Rect)
 /** The ones that can be seen, one from each row in turn. */
 fun seats(d: Deck, window: IntSize): List<Seat> {
@@ -126,12 +124,10 @@ fun seats(d: Deck, window: IntSize): List<Seat> {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = page.value }.drawBehind { drawImage(p, IntOffset.Zero, IntSize(p.width, top), IntOffset.Zero, IntSize(p.width, top)) })
             Box(Modifier.graphicsLayer { translationY = s.top + drop.value * (s.height + 40 * g) }.size((window.width / g).dp, (s.height / g).dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).drawBehind {
                 drawImage(p, IntOffset(0, top), IntSize(p.width, p.height - top), IntOffset.Zero, IntSize(p.width, p.height - top))
-                // The pile is in the air now.
                 if (l != null && x.from != null) { val r = x.from.translate(0f, -s.top).inflate((if (x.from.width > 60 * g) 20 else 8) * g); drawRoundRect(rowColour, r.topLeft, r.size, CornerRadius(12 * g)) }
             })
         }
         if (l == null) return@Box
-        // Covers that Home doesn't show first sink back with the sheet.
         if (x.from != null) for (c in x.cards) if (l.none { it.mine === c }) Image(c.image, null, Modifier.graphicsLayer {
             translationX = x.from.left; translationY = x.from.top; rotationZ = Piles.angle(c.lean); alpha = 1 - ease(Landing.now / 0.1f)
         }.size((x.from.width / g).dp).clip(RoundedCornerShape((x.from.width / g * 0.045f).dp)), contentScale = ContentScale.Crop)
@@ -147,7 +143,6 @@ fun seats(d: Deck, window: IntSize): List<Seat> {
                     val w = mix(mix(x.from?.width ?: (90 * g), 150 * g, a), r.width, b)
                     translationX = mix(mix(start.x, mid.x, a), r.center.x, b) - r.width / 2; translationY = mix(mix(start.y, mid.y, a), r.center.y, b) - r.height / 2
                     scaleX = w / r.width; scaleY = scaleX; rotationZ = lean * mix(1f, 0.6f, a) * (1 - b)
-                    // The page's own cover takes over, behind the bar if that's where it is.
                     alpha = (if (mine != null && x.from != null) 1f else ease((Landing.now - 0.08f) / 0.14f)) * (1 - ease((Landing.now - lands(i)) / 0.12f))
                 }.size((r.width / g).dp, (r.height / g).dp).then(if (e.look == Look.Stack) Modifier else Modifier.dropShadow(shape) { radius = 12 * g; offset = Offset(0f, 8 * g); alpha = 0.45f * (1 - ease((Landing.now - leaves(i) - 0.2f) / 0.36f)) })) {
                     if (mine != null) Image(mine.image, null, Modifier.fillMaxSize().clip(shape), contentScale = ContentScale.Crop)

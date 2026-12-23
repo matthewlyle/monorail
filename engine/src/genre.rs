@@ -1,5 +1,3 @@
-//! Plex has dozens of genre names, many with one or two records. Each is filed under one of a few that are worth choosing from.
-
 pub fn file(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
     let has = |l: &[&str]| l.iter().any(|w| n.contains(w));
@@ -23,7 +21,6 @@ pub fn file(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Every genre a record is filed under, once each, in Plex's order.
 pub fn all<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut l: Vec<String> = Vec::new();
     for g in names.filter_map(file) {

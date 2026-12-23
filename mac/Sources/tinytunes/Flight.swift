@@ -5,7 +5,6 @@ import AppKit
 final class Flight {
     /// A cover on its way out. Its place is in the main window, from the top left.
     struct Loose { let contents: Any?, colour: CGColor?, rect: CGRect, corner: CGFloat }
-    /// Where a cover lands.
     struct Seat { let album: Album, rect: CGRect, hero: Bool, order: Int, wait: (CFTimeInterval, Double) -> Void }
     struct Departure { let loose: [Loose], title: TitleFlight.Shown?, from: Shelfmark?, to: Shelfmark, cards: [Piles.Card] }
 
@@ -50,14 +49,12 @@ final class Flight {
         after(0.56 + 0.042 * Double(max(0, seats.count - 1)) + 0.66) { [weak self] in self?.end() }
     }
 
-    /// A pile's place in Settings, unless it's scrolled out of view.
     private func place(_ m: Shelfmark) -> CGRect? {
         guard let r = settings.places[m], r.midY > 30, r.midY < settings.frame.height - 10 else { return nil }
         let main = settings.parentFrame ?? settings.frame
         return r.offsetBy(dx: settings.frame.minX - main.minX + origin.x, dy: main.maxY - settings.frame.maxY + origin.y)
     }
 
-    /// Where a pile that's scrolled out of view would be: just past that end of the list.
     private func edge(_ m: Shelfmark) -> CGRect? {
         guard let r = settings.places[m] else { return nil }
         let main = settings.parentFrame ?? settings.frame, y = r.midY < settings.frame.height / 2 ? -r.height : settings.frame.height
@@ -99,7 +96,6 @@ final class Flight {
             move(l, "transform.rotation.z", 0, Piles.angle(i) * .pi / 180, at: at, 0.4, Self.home)
         }
         move(l, "transform.scale", 1, k, at: at, 0.4, Self.home)
-        // It sharpens out of the blur behind Settings.
         move(l, "opacity", 0, 1, at: 0, 0.1, Self.plain)
         move(l, "opacity", 1, 0, at: at + (to == nil ? 0.12 : 0.32), to == nil ? 0.2 : 0.1, Self.plain, first: false)
     }
@@ -137,7 +133,6 @@ final class Flight {
     }
     private var boxes: [CoverBox] = []
 
-    /// Everything is where it belongs. A click or a key gets here early.
     func end() {
         guard !isOver else { return }
         isOver = true

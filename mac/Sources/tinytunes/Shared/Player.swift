@@ -8,7 +8,6 @@ import SwiftUI
     private(set) var song: Queued? { didSet { if song?.id != oldValue?.id { told = false } } }
     private(set) var playing = false
     private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue); if song != nil, abs(seconds - noted) >= 10 { note(); tell() } } }
-    /// Which way the last change went, so digits roll the right way.
     private(set) var forward = true
     /// Milliseconds from asking for a song to hearing it.
     @ObservationIgnored private(set) var startTimes: [Double] = []
@@ -22,12 +21,10 @@ import SwiftUI
     @ObservationIgnored var ahead: () -> [Queued] = { [] }
     /// The room went to a song in the list by itself. It returns that song, and whether it was further on.
     @ObservationIgnored var reached: (Int) -> (Queued, Bool)? = { _ in nil }
-    /// The room came to the end of the list by itself, with all of these.
-    @ObservationIgnored var over: ([Queued]) -> Void = { _ in }
-    /// Something changed that has to be remembered, in case the app is closed while a room plays.
+    /// The room came to the end of the list by itself.
+    @ObservationIgnored var over: () -> Void = {}
     @ObservationIgnored var kept: () -> Void = {}
     @ObservationIgnored var heard: (Queued, Double) -> Void = { _, _ in }
-    /// Where the song has got to, for picking it up again later.
     @ObservationIgnored var noting: (Queued, Double) -> Void = { _, _ in }
     @ObservationIgnored private var noted = 0.0
     /// Enough of a song has been heard for Plex to count it as played.
@@ -50,9 +47,7 @@ import SwiftUI
     /// Where the song's own clock starts, when it can only be played through. To jump in it, it's asked for again.
     @ObservationIgnored private var base: Double?
     @ObservationIgnored private var nextBase: Double?
-    /// Songs that couldn't be made smaller.
     @ObservationIgnored private var plain: Set<String> = []
-    /// This device's own volume. A room has its own.
     @ObservationIgnored var volume: Float { didSet { now.volume = volume; after.volume = volume; settings.set(volume, forKey: "volume") } }
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let art: ArtStore
@@ -66,11 +61,8 @@ import SwiftUI
     @ObservationIgnored private var ending: (any NSObjectProtocol)?
     @ObservationIgnored private var asked: ContinuousClock.Instant?
     private enum Place: Equatable { case here, room(Room) }
-    /// Where the music still plays while the new place gets ready.
     @ObservationIgnored private var old: Place?
-    /// A room that's handing the song on to another.
     @ObservationIgnored private var giving: Room?
-    /// Sound is coming out of this device.
     var isHere: Bool { now.timeControlStatus == .playing }
     /// Goes up with each new song or place, so an answer about an old one is ignored.
     @ObservationIgnored private var turn = 0
@@ -85,7 +77,6 @@ import SwiftUI
     @ObservationIgnored private var given: [Int]?
     /// The room was sent a song and hasn't been seen playing it.
     @ObservationIgnored private var fresh = false
-    /// When the room last answered.
     @ObservationIgnored private var word = ContinuousClock.now
     @ObservationIgnored private var listener: Task<Void, Never>?
     @ObservationIgnored private var awake: (any NSObjectProtocol)?
@@ -157,7 +148,6 @@ import SwiftUI
     func skip(_ by: Int) {
         guard song != nil else { return }
         if by > 0 { if let n = next() { play(n) } else { stop() }; return }
-        // Previous goes to the song's start first, as everywhere else on the Mac.
         if seconds <= 3, let p = previous() { play(p, forward: false) } else { seek(0) }
     }
 
@@ -252,7 +242,6 @@ import SwiftUI
         }
     }
 
-    /// The server couldn't make this song smaller, so its own file plays instead.
     private func unmake() {
         guard let s = song, plain.insert(s.track.id).inserted else { return skip(1) }
         load(s, at: seconds)
@@ -300,8 +289,6 @@ import SwiftUI
         nextID = t?.id
     }
 
-    // MARK: Rooms
-
     /// Gives the room everything that follows. A long list goes in parts, with other orders in between.
     private func fill() {
         kept()
@@ -322,7 +309,6 @@ import SwiftUI
         guard r != room else { return }
         let was = playing, over = was && r != nil && (old != nil || room == nil || !cold && !waiting) && aim == nil && left > 15
         if let o = old {
-            // Changed your mind on the way.
             let tried = room!
             Task { [engine] in let _: Done? = try? await engine.call("room_leave", ["room": tried.id]) }
             drop(tried)
@@ -357,7 +343,6 @@ import SwiftUI
         if r != nil { listen() }
     }
 
-    /// Silences the place the music came from.
     private func settle() {
         switch old {
         case .here:
@@ -369,7 +354,6 @@ import SwiftUI
         old = nil
     }
 
-    /// The move didn't happen, and the music never stopped.
     private func stay(_ o: Place) {
         old = nil
         if case .room(let r) = o { enter(r) } else { enter(nil) }
@@ -389,7 +373,6 @@ import SwiftUI
         prepare()
     }
 
-    /// The server is at another address now.
     func moved() {
         nextID = nil
         if room == nil, playing, let s = song, now.timeControlStatus != .playing { load(s, at: seconds) } else { prepare() }
@@ -413,7 +396,6 @@ import SwiftUI
         while ContinuousClock.now < end, (try? engine.now("room_fill", ["room": room.id, "songs": l.map(payload)]) as Bool) == true {}
     }
 
-    /// A room that was left playing when the app was closed.
     func pickUp(_ r: Room, _ s: Queued, at: Double, ago: Double, told: Bool, playing on: Bool, _ now: RoomState) {
         enter(r)
         song = s
@@ -517,7 +499,6 @@ import SwiftUI
             busy -= 1
             giving = nil
             if mine != turn {
-                // Something else was chosen meanwhile.
                 if !ok { release(o) }
                 return true
             }
@@ -571,7 +552,6 @@ import SwiftUI
         lost(why)
     }
 
-    /// Keeps up with the room: the time, the next song, and anything done from the Sonos app.
     private func listen() {
         listener = Task { [weak self] in
             var missed = 0, last = ContinuousClock.now, n = 0, tick = last, patient = last
@@ -604,7 +584,6 @@ import SwiftUI
     }
 
     nonisolated struct RoomState: Decodable, Sendable { let state: String, track: String?, item: Int?, place: Int, other: Bool, at: Double, lead: String?
-        /// The last song is over. Stopped by a person, it stays where it was.
         var ended: Bool { state == "stopped" && place == 1 }
     }
 
@@ -620,21 +599,18 @@ import SwiftUI
         return true
     }
 
-    /// The same, for a room that came to the end of everything while the app was closed.
     func finished(_ l: [Queued], at: Double, ago: Double, told: Bool) {
         mark = (at, .now - .seconds(ago))
         self.told = told
         finished(l, then: 0)
     }
 
-    /// Waits for the room's own word on what it's doing, for when the app was asleep.
     func catchUp() async {
         guard room != nil, !cold else { return }
         let asked = ContinuousClock.now
         while word < asked, .now - asked < .seconds(6) { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
-    /// Waits until the room has been told everything.
     func done() async { await orders?.value }
 
     private func heard(_ s: RoomState, after gap: Duration) {
@@ -688,7 +664,7 @@ import SwiftUI
             // It came to the end while nobody was following it.
             let all = [now] + ahead()
             if playing, gap >= .seconds(20), s.ended, finished(all, then: 0) {
-                over(all)
+                over()
                 return stop()
             }
             playing = false
@@ -699,7 +675,6 @@ import SwiftUI
         if moved { prepare() }
     }
 
-    /// Seconds until the next song.
     var left: Double { song.map { max(0, Double($0.track.ms) / 1000 - seconds) } ?? 0 }
 
     /// Keeps the server's dashboard up to date. Stopped from there, the music pauses.

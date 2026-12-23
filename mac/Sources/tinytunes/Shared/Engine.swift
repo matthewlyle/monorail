@@ -32,13 +32,11 @@ nonisolated struct HomeList: Decodable, Sendable {
 
 nonisolated struct Server: Codable, Sendable {
     let id: String, name: String, url: String, token: String, section: String
-    /// Other addresses that have worked.
     var others: [String]?
 
     var sendable: [String: any Sendable] { ["id": id, "name": name, "url": url, "token": token, "section": section, "others": others ?? []] }
 }
 
-/// Every music library the account can reach.
 nonisolated struct Listing: Decodable, Equatable, Sendable {
     struct Library: Decodable, Equatable, Sendable { let section: String, title: String, albums: Int }
     /// `reached` is false for a server that's switched off. Its libraries are the ones it had last time.
@@ -48,7 +46,6 @@ nonisolated struct Listing: Decodable, Equatable, Sendable {
     var silent: [String] = []
 }
 
-/// One library on one server.
 nonisolated struct Shelfmark: Hashable, Sendable { let server: String, section: String }
 
 nonisolated struct EngineError: Error { let code: String }
@@ -58,7 +55,6 @@ nonisolated final class Engine: @unchecked Sendable {
     private let raw: OpaquePointer
     private let queue = DispatchQueue(label: "engine", qos: .userInitiated, attributes: .concurrent)
 
-    /// For the checks.
     nonisolated(unsafe) static weak var shared: Engine!
 
     init(folder: URL, clientID: String) {

@@ -8,7 +8,6 @@ extension UIFont {
         let f = systemFont(ofSize: size, weight: weight)
         return f.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? f
     }
-    /// Digits that don't jump about.
     static func digits(_ size: CGFloat, _ weight: Weight = .regular) -> UIFont {
         let f = round(size, weight)
         return UIFont(descriptor: f.fontDescriptor.addingAttributes([.featureSettings: [[UIFontDescriptor.FeatureKey.type: kNumberSpacingType, .selector: kMonospacedNumbersSelector]]]), size: f.pointSize)
@@ -28,18 +27,15 @@ func clock(_ s: Double) -> String {
     return n >= 3600 ? String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) : String(format: "%d:%02d", n / 60, n % 60)
 }
 
-/// Springs from the mockups, for UIKit.
 func spring(_ time: Double, _ bounce: CGFloat = 0, after: Double = 0, _ f: @escaping () -> Void, done: @escaping () -> Void = {}) {
     if model.calm { return UIView.animate(withDuration: 0.16, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: f) { _ in done() } }
     UIView.animate(springDuration: time * slow, bounce: bounce, delay: after, options: [.beginFromCurrentState, .allowUserInteraction], animations: f) { _ in done() }
 }
 
-/// One cover. Until it loads, its own main colour holds the space.
 final class CoverView: UIImageView {
     private(set) var album: Album?
     private var loading: Task<Void, Never>?
     private lazy var name = label(.round(14), grey, lines: 4)
-    /// How dark it is, for the ones behind in a stack.
     var shade: CGFloat = 0 { didSet { dark.opacity = Float(shade) } }
     private let dark = CALayer()
     /// The holding colour. As the view's own background, Apple's zoom would stretch it down the whole page.
@@ -86,7 +82,6 @@ final class CoverView: UIImageView {
         }
     }
 
-    /// An artist's photo instead.
     func show(photo p: String) {
         loading?.cancel()
         (album, name.isHidden) = (nil, true)
@@ -118,7 +113,6 @@ final class CoverView: UIImageView {
     }
 }
 
-/// A gradient that can be a mask, and moves with UIKit's own animations.
 final class Fade: UIView {
     override class var layerClass: AnyClass { CAGradientLayer.self }
     var gradient: CAGradientLayer { layer as! CAGradientLayer }
@@ -132,7 +126,6 @@ final class Fade: UIView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-/// Three bars that move while a song plays.
 final class Bars: UIView {
     private let bars = (0..<3).map { _ in CALayer() }
     var colour = UIColor.white { didSet { for b in bars { b.backgroundColor = colour.cgColor } } }

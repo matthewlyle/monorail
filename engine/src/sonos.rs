@@ -10,7 +10,6 @@ pub struct Room {
     pub id: String,
     pub name: String,
     pub volume: Option<u8>,
-    /// The room it plays along with.
     pub lead: Option<String>,
     #[serde(skip)]
     base: String,
@@ -23,13 +22,11 @@ pub struct Room {
 pub struct State {
     /// playing, paused, stopped, or moving while it's getting ready.
     pub state: &'static str,
-    /// The song, when it's one that was sent from here.
     pub track: Option<String>,
     /// Which one in the app's list it is, since a song can be in it twice.
     pub item: Option<u64>,
     /// Where it is in its own queue, from 1. After the last song a speaker stops and goes back to 1.
     pub place: usize,
-    /// Something is loaded that wasn't sent from here.
     pub other: bool,
     pub at: f64,
     /// The first room was taken out in the Sonos app, and this one carries on for it.
@@ -73,12 +70,10 @@ impl Mark {
     }
 }
 
-/// What a speaker is on. `place` is where that is in its own queue, from 1.
 struct Now { state: &'static str, at: f64, link: String, place: usize }
 
 fn converts(link: &str) -> bool { link.contains("/transcode/") }
 
-/// How many songs at the start and at the end are already right. Whatever is between them has to change.
 fn same(have: &[u64], want: &[u64]) -> (usize, usize) {
     let a = have.iter().zip(want).take_while(|(x, y)| x == y).count();
     let b = have[a..].iter().rev().zip(want[a..].iter().rev()).take_while(|(x, y)| x == y).count();
@@ -89,9 +84,7 @@ pub struct Speakers {
     agent: Agent,
     rooms: RwLock<HashMap<String, Room>>,
     owner: String,
-    /// The last song each room was asked to play.
     asked: Mutex<HashMap<String, String>>,
-    /// Whether Sonos can play a song's own file. It's asked once for each song.
     plays: Mutex<HashMap<String, bool>>,
     /// How a room's own queue was set to play, for putting back. It's kept in a file, because the app may be closed in between.
     modes: Mutex<HashMap<String, String>>,
@@ -100,7 +93,6 @@ pub struct Speakers {
     editing: Mutex<()>,
     key: Mutex<Option<(Instant, String, String)>>,
     count: AtomicU64,
-    /// Rooms that were joined to another from here.
     along: Mutex<HashMap<String, Vec<String>>>,
     /// Goes up when that changes, so an answer from before it isn't believed.
     changes: AtomicU64,
@@ -151,7 +143,6 @@ fn base(location: &str) -> Option<String> {
     ok.then(|| format!("http://{host}"))
 }
 
-/// Every room in the household. One speaker knows about all of them.
 fn rooms(x: &str) -> Vec<Room> {
     let x = plain(tag(x, "ZoneGroupState").unwrap_or(""));
     let mut all = Vec::new();
@@ -171,7 +162,6 @@ fn rooms(x: &str) -> Vec<Room> {
     all
 }
 
-/// Asks the network for speakers and waits a moment for answers.
 fn listen() -> Vec<String> {
     const ASK: &[u8] = b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: urn:schemas-upnp-org:device:ZonePlayer:1\r\n\r\n";
     let Ok(s) = UdpSocket::bind("0.0.0.0:0") else { return vec![] };
@@ -214,7 +204,6 @@ impl Speakers {
         *self.key.lock().unwrap() = None;
     }
 
-    /// The song this is the address of, when it was sent from here.
     fn mine(&self, link: &str) -> Option<Mark> { Mark::read(link).filter(|m| m.owner == self.owner) }
 
     fn ask(&self, base: &str, service: &str, action: &str, args: &str) -> Result<String> {
@@ -245,7 +234,6 @@ impl Speakers {
         self.ask(&self.room(id)?.base, SOUND, "SetVolume", &format!("{MAIN}<DesiredVolume>{}</DesiredVolume>", to.min(100))).map(drop)
     }
 
-    /// Looks for rooms. The ones already known are asked first, and the network only when none of them answers.
     pub fn find(&self, at: Option<&[String]>) -> Vec<Room> {
         let from = |l: &[String]| l.iter().find_map(|b| self.ask(b, "ZoneGroupTopology", "GetZoneGroupState", "").ok().map(|x| rooms(&x)).filter(|r| !r.is_empty()));
         let change = self.changes.load(Ordering::SeqCst);
@@ -275,7 +263,6 @@ impl Speakers {
         Ok(new)
     }
 
-    /// A song's address and description.
     fn link(&self, c: &Client, s: &Server, song: &Song, at: f64, own: bool) -> Result<(String, String, Mark)> {
         if !(s.url.starts_with("https://") || s.url.starts_with("http://127.0.0.1:") && stand_ins().is_some()) { return Err("no-key".into()) }
         if !song.fits() { return Err("bad part".into()) }
@@ -304,7 +291,6 @@ impl Speakers {
 
     // The queue on the speaker. Songs go after whatever is in it already, and only ours are ever taken out.
 
-    /// The songs in it from a place on, counted from 0: ours, or None for someone else's. It stops after `most`.
     fn listed(&self, b: &str, from: usize, most: usize) -> Result<Vec<Option<Mark>>> {
         let mut l = Vec::new();
         while l.len() < most {
@@ -326,7 +312,6 @@ impl Speakers {
 
     fn remember(&self) { let _ = crate::save(&self.file, &*self.modes.lock().unwrap()); }
 
-    /// Takes every song of ours out, and puts back how the room's queue was set to play.
     fn purge(&self, id: &str, b: &str) -> Result<()> {
         let _one = self.editing.lock().unwrap();
         let l = self.listed(b, 0, usize::MAX)?;
@@ -343,7 +328,6 @@ impl Speakers {
         Ok(())
     }
 
-    /// Puts a song right after the one of ours that's on, or at the end of the queue, and goes to it.
     fn place(&self, id: &str, b: &str, link: &str, about: &str) -> Result<()> {
         let _one = self.editing.lock().unwrap();
         let queue = format!("x-rincon-queue:{id}#0");
@@ -396,7 +380,6 @@ impl Speakers {
         Ok(false)
     }
 
-    /// A second room plays along with the first. Sonos keeps them in step, and the first carries on without a break.
     pub fn join(&self, id: &str, with: &str) -> Result<()> {
         let r = self.room(with)?;
         if r.joined { let _ = self.alone(&r.base); }
@@ -408,7 +391,6 @@ impl Speakers {
         Ok(())
     }
 
-    /// Takes a room out again. It goes quiet, and the others carry on.
     pub fn part(&self, id: &str, with: &str) -> Result<()> {
         let b = self.room(with)?.base;
         self.alone(&b)?;
@@ -446,7 +428,6 @@ impl Speakers {
         Ok(())
     }
 
-    /// The songs and the other rooms belong to another first room now.
     fn pass(&self, id: &str, to: &str, along: Vec<String>) {
         let mut asked = self.asked.lock().unwrap();
         let song = asked.remove(id).unwrap_or_default();
@@ -464,13 +445,11 @@ impl Speakers {
     /// so the room is loaded in silence and only heard once it's level with it.
     pub fn play(&self, c: &Client, s: &Server, id: &str, song: &Song, at: f64, moving: bool) -> Result<()> {
         let begun = Instant::now();
-        // Where the song is by now, or will be a little later.
         let due = |ahead: f64| if moving { at + begun.elapsed().as_secs_f64() + ahead } else { at };
         let room = self.room(id)?;
         let own = self.own(c, s, &song.id)?;
         let (link, about, mark) = self.link(c, s, song, due(2.5), own)?;
         let b = &room.base;
-        // A room that was playing along starts out on its own.
         let lead = self.along.lock().unwrap().iter().find(|(l, w)| *l != id && w.iter().any(|m| m == id)).map(|(l, _)| l.clone());
         if let Some(l) = &lead { self.part(l, id)? } else if room.joined && !self.asked.lock().unwrap().contains_key(id) {
             self.alone(b)?;
@@ -478,7 +457,6 @@ impl Speakers {
         }
         let mark = mark.text();
         self.asked.lock().unwrap().insert(id.into(), mark.clone());
-        // A converted song already starts where it should.
         if !moving && (!own || at < 1.0) { return self.place(id, b, &link, &about).and_then(|()| self.resume(id)) }
         // Some speakers only jump once they're playing. It stays quiet until it's there, so the song's start isn't heard.
         let mut all = vec![b.clone()];
@@ -502,7 +480,6 @@ impl Speakers {
     fn arrive(&self, id: &str, b: &str, mark: &str, converted: bool, moving: bool, due: impl Fn(f64) -> f64) -> Result<()> {
         let (start, mut jumps) = (Instant::now(), 0);
         while start.elapsed() < Duration::from_secs(10) {
-            // It was let go of while it was getting ready.
             if self.asked.lock().unwrap().get(id).is_none_or(|m| m != mark) { return Err("refused".into()) }
             let Now { state, at, link, .. } = self.raw(id)?;
             if state == "playing" && link.contains(mark) {
@@ -519,7 +496,6 @@ impl Speakers {
             }
             thread::sleep(Duration::from_millis(100));
         }
-        // It never started, or never got there.
         if moving { Err("refused".into()) } else { Ok(()) }
     }
 
@@ -532,7 +508,6 @@ impl Speakers {
         self.jump(&self.room(id)?.base, to)
     }
 
-    /// Stops the room, and those that joined it, if it's still playing something from here. Takes the address with the key off it.
     pub fn leave(&self, id: &str) -> Result<()> {
         let s = self.state(id)?;
         if let Some(m) = s.lead { return self.leave(&m) }
@@ -547,7 +522,6 @@ impl Speakers {
         done
     }
 
-    /// A room that's still on a song from here, from before the app was closed. The ones playing along are remembered again.
     pub fn found(&self) -> Option<Found> {
         let all: Vec<Room> = self.rooms.read().unwrap().values().cloned().collect();
         let (r, n, m) = all.iter().filter(|r| r.lead.is_none()).filter_map(|r| {
@@ -581,7 +555,6 @@ impl Speakers {
         State { state: n.state, place: n.place, other: m.is_none() && !n.link.is_empty(), at: n.at + m.as_ref().map_or(0.0, |m| m.from as f64), item: m.as_ref().map(|m| m.item), track: m.map(|m| m.track), lead: None }
     }
 
-    /// A room that joined this one and now plays its song by itself. It takes over the songs and the others.
     fn heir(&self, id: &str) -> Option<String> {
         let along = self.along.lock().unwrap().get(id).cloned().filter(|w| !w.is_empty())?;
         let find = || along.iter().find(|m| self.raw(m).is_ok_and(|n| self.mine(&n.link).is_some())).cloned();
@@ -596,7 +569,6 @@ impl Speakers {
     }
 }
 
-/// Addresses already tried, without repeats.
 pub fn once(l: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen = HashSet::new();
     l.into_iter().filter(|u| seen.insert(u.clone())).collect()

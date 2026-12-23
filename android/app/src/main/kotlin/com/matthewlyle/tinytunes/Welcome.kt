@@ -84,7 +84,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What the welcome shows, until there's a library. */
 sealed interface Welcome {
     data object Hello : Welcome
     data object Waiting : Welcome
@@ -103,9 +102,7 @@ private class Pour {
     val covers = mutableStateListOf<Cover>()
     /** Places on Home that none of the covers belong to. */
     var others by mutableStateOf<List<Seat>>(emptyList())
-    /** How much of the library has arrived. */
     var arrived by mutableFloatStateOf(0f)
-    /** Enough covers are out, or you didn't want to wait for them. */
     var enough by mutableStateOf(false)
     var landing by mutableStateOf(false)
     var cut by mutableStateOf(false)
@@ -132,11 +129,9 @@ private class Pour {
         enough = true
     }
 
-    /** One big thump throws them all onto their places on Home. */
     suspend fun land(d: Deck, window: androidx.compose.ui.unit.IntSize, s: Speaker, light: suspend () -> Unit) = coroutineScope {
         val seats = seats(d, window).toMutableList()
         for (c in covers) c.seat = seats.find { s -> s.e.look in lands && s.e.covers[0].id == c.id && covers.none { it.seat === s } }?.also {
-            // A stack fades in behind the cover on top of it.
             if (it.e.look != Look.Stack) seats -= it
             val w = it.r.width; c.end = if (it.e.look == Look.Stack) Rect(it.r.topLeft + Offset(w * 0.1f, w * 0.18f), androidx.compose.ui.geometry.Size(w * 0.8f, w * 0.8f)) else it.r
         }
@@ -163,7 +158,6 @@ private class Pour {
     companion object { private const val LEAD = 0.45f; private val lands = listOf(Look.Cover, Look.Hero, Look.Stack); private val throwing = CubicBezierEasing(0.22f, 1.15f, 0.36f, 1f); private val homing = CubicBezierEasing(0.3f, 0.05f, 0.1f, 1f) }
 }
 
-/** How many of a library's albums have arrived. */
 fun getting(albums: Int, share: Float): String {
     val n = count(albums, "album"); val got = (albums * share).toInt()
     return if (got == 0) "Getting $n" else if (got >= albums) n else "Getting ${"%,d".format(got)} of $n"
@@ -191,7 +185,6 @@ fun getting(albums: Int, share: Float): String {
         } finally { Landing.times = null; pour.covers.clear(); pour.others = emptyList(); gone() }
     }
 
-    // The speaker makes room for the words. When they still don't fit, the page scrolls.
     val needs = remember { mutableStateMapOf<Any, Float>() }
     fun gap(w: Welcome) = if (w == Welcome.None || w is Welcome.Away) 40f else if (w == Welcome.Hello) 12f else 26f
     fun place(w: Welcome): Rect {
@@ -256,7 +249,6 @@ fun getting(albums: Int, share: Float): String {
                             Name(x?.title ?: "")
                             Words(getting(x?.albums ?: 0, pour.arrived), round(17, digits = true, align = TextAlign.Center), soft, Modifier.padding(top = 2.dp), 2)
                         }
-                        // It fits between the covers at the bottom.
                         val seen by animateFloatAsState(if (slow && more) 1f else 0f, tween(300), label = "another")
                         if (seen > 0) Does("Choose another", false, Modifier.padding(top = under(p).dp).graphicsLayer { alpha = seen }, full = false) { Touch.tap(); music.chooseAgain() }
                     }
@@ -272,12 +264,10 @@ fun getting(albums: Int, share: Float): String {
 }
 
 private const val BASE = 480f
-/** A cover's side, and how wide it is while it rests by the speaker. */
 private const val SIDE = 112f
 private const val REST = SIDE * 0.72f
 private val soft = Color.White.copy(alpha = 0.8f)
 
-/** Comes up into place a moment after the page. */
 @Composable private fun Modifier.rise(after: Int): Modifier {
     val t = remember { Animatable(0f) }; val still = calm
     LaunchedEffect(Unit) { delay((after * Checks.slow).toLong()); t.to(1f, tween(500, easing = easeOut)) }
@@ -287,13 +277,11 @@ private val soft = Color.White.copy(alpha = 0.8f)
 @Composable private fun Name(t: String) = Words(t, round(22, 700, align = TextAlign.Center), modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, lines = 3)
 @Composable private fun Says(t: String, modifier: Modifier = Modifier, colour: Color = soft) = Words(t, round(17, align = TextAlign.Center).copy(lineBreak = LineBreak.Heading), colour, modifier.padding(top = 8.dp).widthIn(max = 400.dp), 12)
 
-/** A wide button. White is the one that does the thing. */
 @Composable private fun Does(t: String, on: Boolean, modifier: Modifier = Modifier, full: Boolean = true, tap: () -> Unit) =
     Box(modifier.then(if (full) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier).press(tap = tap).background(if (on) Color.White else Color.White.copy(alpha = 0.14f), CircleShape).heightIn(min = if (full) 54.dp else 48.dp).padding(horizontal = 24.dp, vertical = 8.dp), Alignment.Center) {
         Words(t, round(17, 600, align = TextAlign.Center), if (on) Color.Black else Color.White, lines = 2)
     }
 
-/** Nothing to play, and what to do about it. */
 @Composable private fun Bare(t: String, why: String, again: String) {
     Words(t, round(28, 700, align = TextAlign.Center), modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, lines = 4)
     Says(why, colour = grey)
@@ -302,7 +290,6 @@ private val soft = Color.White.copy(alpha = 0.8f)
     if (music.listing.who.isNotEmpty()) Words("Signed in as ${music.listing.who}", round(15, align = TextAlign.Center), grey, Modifier.padding(top = 16.dp), 3)
 }
 
-/** The same list as in Settings. */
 @Composable private fun Choose(clock: Dp, foot: Dp) {
     val l = music.listing; val all = l.servers.filter { it.reached }.flatMap { s -> s.libraries.map { Shelfmark(s.id, it.section) } }
     LaunchedEffect(all) { Piles.show(all, true) }
@@ -323,10 +310,8 @@ private val soft = Color.White.copy(alpha = 0.8f)
     }
 }
 
-/** Covers in the air. They come out of the large cone, rest around the speaker and rock with it, and then land where they live. */
 @Composable private fun Thrown(pour: Pour, s: Speaker, window: androidx.compose.ui.unit.IntSize, mouth: () -> Offset) {
     val g = LocalDensity.current.density; val side = SIDE * g; val shape = RoundedCornerShape(coverCorner)
-    // The bar stays in front of covers landing under it.
     val bar = remember(pour.landing) { Path().apply { if (pour.landing) for (k in listOf("tabs", "search")) Spots.of(k)?.let { addRoundRect(RoundRect(it, CornerRadius(it.height / 2))) } } }
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }.drawWithContent { if (pour.landing && Landing.now > 0.8f) clipPath(bar, ClipOp.Difference) { this@drawWithContent.drawContent() } else drawContent() }) {
         for (x in pour.others) key(x.key) {

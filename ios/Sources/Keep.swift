@@ -1,18 +1,14 @@
 import UIKit
 
-/// Downloads what Room shows. It says how far it is and fills as songs arrive, and stays full once they're all here.
 final class KeepButton: UIButton {
     static let high: CGFloat = 32
     private let pill = UIView(), under = Words(), fill = UIView(), over = Words()
     private var record: Record?, seen: Downloads.State?, settled = false, settling: Task<Void, Never>?
     private var amount: CGFloat = 0 { didSet { if amount != oldValue { setNeedsLayout() } } }
-    /// How wide it is with its words.
     private(set) var wide = KeepButton.high
     /// From 0, with its words, to 1, only its icon.
     var small: CGFloat = 0 { didSet { if small != oldValue { setNeedsLayout() } } }
-    /// It needs another width.
     var grew: () -> Void = {}
-    /// Everything has just arrived.
     var arrived: () -> Void = {}
 
     init() {
@@ -54,6 +50,7 @@ final class KeepButton: UIButton {
         guard let r = record else { return }
         let s = model.downloads.state(r), first = seen == nil, new = seen != s, was = seen
         seen = s
+        isHidden = s == .none && !model.mayDownload
         let p: CGFloat = switch s { case .none: 0; case .done: 1; default: model.downloads.progress(r) }
         if first { UIView.performWithoutAnimation { amount = p; layoutIfNeeded() } } else if p != amount {
             UIView.animate(withDuration: p < amount || model.calm ? 0.2 : 0.3, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) { self.amount = p; self.layoutIfNeeded() }
@@ -114,7 +111,6 @@ final class KeepButton: UIButton {
 
     override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { bounds.insetBy(dx: -6, dy: -2).contains(p) }
 
-    /// An icon and what's beside it. There are two: one on the button, and one on the part that's filled.
     private final class Words: UIView {
         /// It keeps its size, like the buttons around it. Holding it with large text shows it larger.
         private static let font = UIFont(descriptor: UIFont.digits(15, .semibold).fontDescriptor, size: 15)
@@ -142,7 +138,6 @@ final class KeepButton: UIButton {
                 if moving { UIView.transition(with: text, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction], animations: f) } else { f() }
                 return setNeedsLayout()
             }
-            // The new ones start where they belong, so only the button's width moves them.
             let old: [UIView] = [icon, text]
             (icon, text) = (UIImageView(image: image), label(Words.font))
             text.text = t
@@ -160,7 +155,6 @@ final class KeepButton: UIButton {
             super.layoutSubviews()
             let t = text.text ?? "", w = t.isEmpty ? 0 : Words.width(t), all = w == 0 ? 16 : 22 + w, h = bounds.height
             row.frame = bounds
-            // Shrinking, the icon ends up in the middle and the words are gone.
             let x = (bounds.width - all) / 2 * (1 - small) + (bounds.width - 16) / 2 * small, size = icon.image?.size ?? .zero
             icon.bounds.size = size
             icon.center = CGPoint(x: x + 8, y: h / 2)
@@ -170,7 +164,6 @@ final class KeepButton: UIButton {
     }
 }
 
-/// The small heart on a song you like.
 final class LikeMark: UIView {
     static let side: CGFloat = 16
     private let icon = UIImageView(image: UIImage(systemName: "heart.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)))
@@ -201,11 +194,9 @@ final class LikeMark: UIView {
     }
 }
 
-/// Whether one song is on this phone, or on its way.
 final class SongMark: UIView {
     static let side: CGFloat = 17
     private let icon = UIImageView(), spinner = Spinner()
-    /// Nil when there's nothing to say about it.
     var track: Track? { didSet { if track != oldValue { update(); setNeedsUpdateProperties() } } }
     var colour = UIColor.white { didSet { icon.tintColor = colour; spinner.colour = colour } }
     /// The row shows that it's coming in its own way.
@@ -213,7 +204,6 @@ final class SongMark: UIView {
     /// Off where everything is a download anyway.
     var saysHere = true { didSet { if saysHere != oldValue { update() } } }
     private(set) var now = Downloads.Mark.none
-    /// It takes up room, or stopped doing so.
     var changed: () -> Void = {}
 
     init() {
@@ -242,7 +232,6 @@ final class SongMark: UIView {
         if hide != isHidden { isHidden = hide; changed() }
     }
 
-    /// For VoiceOver.
     var words: String? {
         switch now {
         case .none: nil
@@ -255,7 +244,6 @@ final class SongMark: UIView {
     }
 }
 
-/// A small ring that turns while a song arrives.
 final class Spinner: UIView {
     private let ring = CAShapeLayer(), arc = CAShapeLayer()
     var colour = UIColor.white { didSet { ring.strokeColor = colour.withAlphaComponent(0.25).cgColor; arc.strokeColor = colour.cgColor } }
@@ -291,7 +279,6 @@ final class Spinner: UIView {
 }
 
 extension UIView {
-    /// A ring of light that spreads out from a point, under `above`.
     func ripple(from p: CGPoint, _ ink: UIColor, under above: UIView) {
         guard !model.calm else { return }
         let g = CAGradientLayer()
@@ -316,7 +303,6 @@ extension UIView {
         CATransaction.commit()
     }
 
-    /// A shine that crosses it once.
     func shine() {
         guard !model.calm else { return }
         let g = CAGradientLayer(), w = bounds.width, move = CABasicAnimation(keyPath: "position.x")
@@ -337,13 +323,12 @@ extension UIView {
     }
 }
 
-/// The end of the Radio button. It downloads the radio, with a ring that fills as songs arrive, and turns solid once they're all here.
 final class RadioKeepButton: UIButton {
     static let wide: CGFloat = 48
     private static let side: CGFloat = 26
     private let disc = UIView(), icon = UIImageView(), ring = CAShapeLayer(), arc = CAShapeLayer(), line = UIView()
     private var artist: String?, seen: Downloads.State?, name = ""
-    /// There's nothing it can do: it isn't downloaded, and there's no connection.
+    /// There's nothing it can do: it isn't downloaded, and can't be just now.
     private(set) var idle = false
     var changed: () -> Void = {}
 
@@ -422,7 +407,7 @@ final class RadioKeepButton: UIButton {
         }
         accessibilityValue = if case .going(let n, let all) = s { "\(n) of \(all) songs" } else { nil }
         largeContentTitle = accessibilityLabel
-        let none = s == .none && !begins && model.offline
+        let none = s == .none && !begins && !model.canGetSongs
         if none != idle { idle = none; changed() }
         guard !first, was != s else { return }
         if s == .stuck || s == .full { Touch.no() }

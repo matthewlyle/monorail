@@ -1,4 +1,3 @@
-//! The order of every list, and what filters leave in it. The reply is ids, because the app already has the library.
 use crate::{Album, Library, likes, search};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,13 +19,11 @@ pub(crate) struct Filter { genres: HashSet<String>, decades: HashSet<u32>, unpla
 #[derive(Deserialize)]
 pub(crate) struct Ask {
     of: Of,
-    /// The collection, or the artist.
     #[serde(default)]
     id: String,
     sort: Sort,
     #[serde(default)]
     filter: Filter,
-    /// Albums that are wholly downloaded.
     #[serde(default)]
     have: HashSet<String>,
     /// Without a connection, the only albums there are.
@@ -58,12 +55,10 @@ fn key(s: &str) -> (Vec<Bit>, String) {
     (out, s.into())
 }
 
-/// The letter something is under while scrolling quickly.
-fn letter(s: &str) -> String { s.chars().next().filter(|c| c.is_alphabetic()).map_or("#".into(), |c| c.to_uppercase().collect()) }
+fn letter(s: &str) -> String { search::plain(s).trim_start().chars().next().filter(|c| c.is_alphabetic()).map_or("#".into(), |c| c.to_uppercase().collect()) }
 
 fn decade(a: &Album) -> u32 { a.year.unwrap_or(0) / 10 * 10 }
 
-/// Numbers first to last by `at`, largest first, and ties stay as they were.
 fn latest<T>(l: &mut [T], at: impl Fn(&T) -> u64) { l.sort_by_key(|x| Reverse(at(x))) }
 
 pub(crate) fn list(l: &Library, played: &dyn Fn(&Album) -> Option<u64>, q: &Ask) -> Value {
@@ -91,12 +86,12 @@ pub(crate) fn list(l: &Library, played: &dyn Fn(&Album) -> Option<u64>, q: &Ask)
                 && (but == Part::Unplayed || !f.unplayed || played(a).is_none())
                 && (but == Part::Lossless || !f.lossless || a.lossless)
                 && (but == Part::Downloaded || !f.downloaded || q.have.contains(&a.id));
-            // Each choice, how many have it, and how many it would leave.
-            let (mut genres, mut decades) = (BTreeMap::<&str, (usize, usize)>::new(), BTreeMap::<u32, usize>::new());
+            // Each choice, how many it would leave, and how many have it.
+            let (mut genres, mut decades) = (BTreeMap::<&str, (usize, usize)>::new(), BTreeMap::<u32, (usize, usize)>::new());
             let (mut unplayed, mut lossless, mut downloaded) = (0, 0, 0);
             for a in &all {
                 for g in &a.genres { let e = genres.entry(g).or_default(); e.0 += 1; e.1 += fits(a, Part::Genre) as usize }
-                if decade(a) > 0 { *decades.entry(decade(a)).or_default() += fits(a, Part::Decade) as usize }
+                if decade(a) > 0 { let e = decades.entry(decade(a)).or_default(); e.0 += 1; e.1 += fits(a, Part::Decade) as usize }
                 unplayed += (played(a).is_none() && fits(a, Part::Unplayed)) as usize;
                 lossless += (a.lossless && fits(a, Part::Lossless)) as usize;
                 downloaded += (q.have.contains(&a.id) && fits(a, Part::Downloaded)) as usize;
@@ -112,7 +107,7 @@ pub(crate) fn list(l: &Library, played: &dyn Fn(&Album) -> Option<u64>, q: &Ask)
                 Sort::Played => when(played(a).unwrap_or(0)),
             }).collect();
             json!({ "ids": all.iter().map(|a| &a.id).collect::<Vec<_>>(), "marks": marks, "whole": whole,
-                "genres": genres.iter().map(|g| (g.0, g.1.1)).collect::<Vec<_>>(), "decades": decades.iter().rev().collect::<Vec<_>>(), "unplayed": unplayed, "lossless": lossless, "downloaded": downloaded })
+                "genres": genres.iter().map(|g| (g.0, g.1.1, g.1.0)).collect::<Vec<_>>(), "decades": decades.iter().rev().map(|d| (d.0, d.1.1, d.1.0)).collect::<Vec<_>>(), "unplayed": unplayed, "lossless": lossless, "downloaded": downloaded })
         }
         Of::Artists => {
             let (mut names, mut by): (Vec<&str>, HashMap<&str, Vec<&Album>>) = (Vec::new(), HashMap::new());
@@ -128,7 +123,6 @@ pub(crate) fn list(l: &Library, played: &dyn Fn(&Album) -> Option<u64>, q: &Ask)
             let mut all: Vec<(&str, &str, u64)> = if q.of == Of::Playlists {
                 l.playlists.iter().map(|p| (p.id.as_str(), p.title.as_str(), if q.sort == Sort::Added { p.added } else { p.played.max(q.heard.get(&p.id).copied()).unwrap_or(0) })).collect()
             } else {
-                // A collection was last played when any of its albums was.
                 l.collections.iter().filter(|c| c.albums.iter().any(here)).map(|c| (c.id.as_str(), c.title.as_str(), if q.sort == Sort::Added { c.added } else { c.albums.iter().filter_map(|a| played(known.get(a.as_str())?)).max().unwrap_or(0) })).collect()
             };
             all.sort_by_cached_key(|x| key(x.1));
@@ -164,6 +158,11 @@ mod tests {
     }
 
     #[test]
+    fn a_title_is_under_the_letter_it_sorts_by() {
+        assert_eq!(["!Wow!", "Émile", "$ome", "1999", ""].map(letter), ["W", "E", "S", "#", "#"]);
+    }
+
+    #[test]
     fn newest_and_last_played_come_first() {
         assert_eq!(ids(r#"{"of":"albums","sort":"year"}"#), "2 3 1 4");
         assert_eq!(ids(r#"{"of":"albums","sort":"played"}"#), "3 1 2 4");
@@ -176,8 +175,8 @@ mod tests {
     fn choices_say_what_they_would_leave() {
         let v = ask(r#"{"of":"albums","sort":"artist","filter":{"genres":["Rock"],"lossless":true}}"#);
         assert_eq!(v["ids"], json!(["1", "4"]));
-        assert_eq!(v["genres"], json!([["Rock", 2], ["Pop", 1]]));
-        assert_eq!(v["decades"], json!([[2000, 0], [1990, 1], [1970, 1]]));
+        assert_eq!(v["genres"], json!([["Rock", 2, 3], ["Pop", 1, 2]]));
+        assert_eq!(v["decades"], json!([[2000, 0, 2], [1990, 1, 1], [1970, 1, 1]]));
         assert_eq!((&v["unplayed"], &v["lossless"], &v["whole"]), (&json!(2), &json!(2), &json!(4)));
     }
 

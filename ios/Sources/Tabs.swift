@@ -5,7 +5,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     private let pages: [Page], items: [UITab], find: UISearchTab
     let bar = Bar(), flight = TitleFlight()
     private var titleWas: TitleFlight.Shown?
-    /// A picture of the page you're leaving, for the next one to fade in over.
     private var pageWas: UIView?
     private let notice = label(.round(13, .semibold, upTo: 17), grey)
     private var said = false, wasOff = model.offline
@@ -38,7 +37,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Puts the tabs you've chosen in the bar. Losing the one you're on takes you Home.
     func retab() {
         let l = model.bar.map { items[$0.rawValue] } + [find]
         guard l.map(\.identifier) != tabs.map(\.identifier) else { return }
@@ -66,7 +64,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         notice.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top - 5.5)
     }
 
-    /// Lights up why something can't be opened.
     func point() {
         UIView.transition(with: notice, duration: 0.1, options: .transitionCrossDissolve) { self.notice.textColor = .white } completion: { _ in
             UIView.transition(with: self.notice, duration: 0.6, options: .transitionCrossDissolve) { self.notice.textColor = grey }
@@ -76,7 +73,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
 
     private weak var saying: UIView?
 
-    /// A few words that drop in at the top and leave by themselves.
     func say(_ t: String) {
         announce(t)
         saying?.removeFromSuperview()
@@ -103,7 +99,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         }
     }
 
-    /// Something was downloaded or removed. A filter may care, and without a connection every page does.
     func kept() {
         for case let n as UINavigationController in tabs.compactMap(\.viewController) { for case let p as SongsPage in n.viewControllers { p.settle() } }
         if model.offline { return regather() }
@@ -113,7 +108,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     private static let fresh = "Newly added"
     private var saved: Page.Shelf { .init(name: "Downloaded", shape: .row, entries: model.saved, keeps: true) }
 
-    /// The connection came or went, so there's more or less to show.
     private func regather() {
         pages[0].refill { self.fillHome() }
         for p in pages.dropFirst() { p.regather() }
@@ -122,7 +116,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
 
     override func updateProperties() {
         super.updateProperties()
-        // With no library at all, the page itself says so.
         let off = model.offline
         if off != wasOff { wasOff = off; regather() }
         let t = off ? "Offline" : model.lists.library.albums.isEmpty ? nil : model.trouble
@@ -132,7 +125,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
             notice.attributedText = s
             notice.accessibilityLabel = t
         }
-        // It drops out from under the clock.
         guard (t != nil) != said else { return }
         said = t != nil
         if said, let t { announce(t) }
@@ -141,14 +133,11 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         spring(0.5, said ? 0.25 : 0) { [notice, said] in notice.alpha = said ? 1 : 0; notice.transform = said ? .identity : away }
     }
 
-    /// Home is called what the library is.
     func renamed() { pages[0].heading = model.libraryName }
     var home: Page { pages[0] }
 
-    /// Goes to the tab another one of these is on.
     func select(_ o: Tabs) { if let t = tabs.first(where: { $0.identifier == o.selectedTab?.identifier }) { selectedTab = t } }
 
-    /// The page you're looking at.
     var page: Page? { covers as? Page }
     var covers: (any Covers)? { (selectedViewController as? UINavigationController)?.topViewController as? any Covers }
 
@@ -156,8 +145,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         guard isViewLoaded, on != (bottomAccessory != nil) else { return }
         setBottomAccessory(on ? UITabAccessory(contentView: bar) : nil, animated: view.window != nil)
     }
-
-    // MARK: Pages
 
     func fill() {
         fillHome()
@@ -176,21 +163,12 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), saved] + (model.offline ? [] : [.init(name: Self.fresh, shape: .row, entries: l.new)]) + rows)
     }
 
-    /// The lists without a tab, the latest you played first.
     private var rows: [Page.Shelf] {
         model.filledTabs.filter { !model.bar.contains($0) }.map { t in
-            let l = switch t {
-            case .home: [Entry]()
-            case .albums: model.lists.albums(.played)
-            case .artists: model.lists.artists(.played)
-            case .playlists: model.lists.playlists(.played, heard: model.heardPlaylists)
-            case .collections: model.lists.collections(.played)
-            }
-            return Page.Shelf(name: t.name, shape: .row, entries: Array(model.here(l).prefix(20)), list: t)
+            Page.Shelf(name: t.name, shape: .row, entries: Array(model.here(model.entries(t.listing!, .played)).prefix(20)), list: t)
         }
     }
 
-    /// Liked Songs came, went or has another number of songs.
     func liked() {
         retab()
         pages[Tab.playlists.rawValue].regather()
@@ -199,13 +177,12 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     /// Home changes when you go to it, never under your finger.
     func freshen() { fillHome(); kept() }
 
-    func push(_ name: String, _ e: [Entry], from: UIView?) {
-        let p = Page(name, deep: true, sift: Sift { _ in e })
+    func push(_ c: Collection, from: UIView?) {
+        let p = Page(c.title, deep: true, sift: Sift(of: .inside(c)))
         p.fill()
         push(p, from: from)
     }
 
-    /// A list without a tab, over Home.
     func push(list t: Tab) {
         let p = Page(t.name, deep: true, sift: .of(t))
         p.fill()
@@ -214,7 +191,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
 
     /// Opens out of a pile of covers. From anywhere else, it fades in.
     func push(artist name: String, from: UIView? = nil, photo: UIImage? = nil, moving: Bool = true) {
-        let e = model.lists.by(name)
+        let e = model.entries(.by(name), .year)
         guard !e.isEmpty else { return }
         let p = ArtistPage(name, photo: photo)
         p.fades = from == nil
@@ -223,7 +200,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     }
 
     private var finder: SearchPage? { (find.viewController as? UINavigationController)?.viewControllers.first as? SearchPage }
-    /// What's typed in search, while you're on it.
     var words: String? { selectedTab === find ? finder?.words : nil }
     func search(_ words: String) {
         selectedTab = find
@@ -278,7 +254,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     }
 }
 
-/// The small player: cover, song, artist, play or pause, and next.
 final class Bar: UIView {
     let cover = CoverView()
     private let words = UIView(), title = label(.round(15, .semibold, upTo: 23)), artist = label(.round(14, upTo: 17), UIColor(white: 0.77, alpha: 1)), play = UIButton(type: .system), ahead = UIButton(type: .system)
@@ -314,7 +289,6 @@ final class Bar: UIView {
         play.accessibilityLabel = p.playing ? "Pause" : "Play"
         ahead.isHidden = traitCollection.tabAccessoryEnvironment == .inline || p.song == nil
         setNeedsLayout()
-        // With nothing playing, it shows what Play would start.
         guard let s = p.song ?? model.queue.first, s.id != id else { return }
         let first = id == nil
         id = s.id

@@ -10,7 +10,6 @@ func quietly(_ f: () -> Void) {
     CATransaction.commit()
 }
 
-/// How long going from one page or record to another takes.
 nonisolated let pace = 0.3
 
 /// A spring whose place and speed are known at any moment, so it can turn around without a jump.
@@ -40,7 +39,6 @@ extension CALayer {
         add(a, forKey: "opacity")
     }
 
-    /// Moves a value along a curve, from wherever it is right now.
     func glide(_ key: String, to: Any, _ time: Double, after: Double = 0, from: Any? = nil, _ curve: (Float, Float, Float, Float) = (0.25, 0.1, 0.25, 1)) {
         let a = CABasicAnimation(keyPath: key)
         a.fromValue = animation(forKey: key) != nil ? presentation()?.value(forKeyPath: key) : from ?? value(forKeyPath: key)

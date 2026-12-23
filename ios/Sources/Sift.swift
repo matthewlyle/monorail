@@ -1,21 +1,18 @@
 import UIKit
 
-/// How a page's albums are ordered and filtered, with the round buttons that change it.
 final class Sift {
     let filter: Filter
     var changed: () -> Void = {}
-    private let source: (Sort) -> [Entry], sorts: [Sort], kept: String?, least: Int
+    private let of: PageList, sorts: [Sort], kept: String?, least: Int
     private(set) var sort: Sort
     private var whole = 0
     private let filterButton = MenuButton.round("line.3.horizontal.decrease", "Filter"), sortButton = MenuButton.round("arrow.up.arrow.down", "Sort")
 
     /// `kept` is the name the order is remembered under for next time. Filters always start off.
-    init(_ sorts: [Sort] = [], first: Sort = .artist, kept: String? = nil, least: Int = 12, _ source: @escaping (Sort) -> [Entry]) {
-        (self.sorts, self.kept, self.least, self.source) = (sorts, kept, least, source)
+    init(_ sorts: [Sort] = [], first: Sort = .artist, kept: String? = nil, least: Int = 12, of: PageList) {
+        (self.sorts, self.kept, self.least, self.of) = (sorts, kept, least, of)
         filter = Filter(least: least)
         sort = kept.flatMap(settings.string).flatMap(Sort.init) ?? first
-        filter.isPlayed = { model.isPlayed($0) }
-        filter.isDownloaded = { model.downloads.whole.contains($0.id) }
         filter.changed = { [weak self] in self?.changed() }
         for b in [filterButton, sortButton] { b.showsMenuAsPrimaryAction = true }
     }
@@ -24,27 +21,22 @@ final class Sift {
         let three = [Sort.artist, .added, .played]
         return switch t {
         case .home: nil
-        case .albums: Sift(Sort.allCases, kept: "sort") { model.lists.albums($0) }
-        case .artists: Sift(three, kept: "artistsSort", least: .max) { model.lists.artists($0) }
-        case .playlists: Sift(three, first: .played, kept: "playlistsSort", least: .max) { model.lists.playlists($0, heard: model.heardPlaylists) }
-        case .collections: Sift(three, kept: "collectionsSort", least: .max) { model.lists.collections($0) }
+        case .albums: Sift(Sort.allCases, kept: "sort", of: .albums)
+        case .artists: Sift(three, kept: "artistsSort", least: .max, of: .artists)
+        case .playlists: Sift(three, first: .played, kept: "playlistsSort", least: .max, of: .playlists)
+        case .collections: Sift(three, kept: "collectionsSort", least: .max, of: .collections)
         }
     }
 
-    /// What the page shows now.
     func entries() -> [Entry] {
-        let all = model.here(source(sort))
-        whole = max(whole, all.count)
-        filter.all = all.compactMap(\.covers.first)
-        filter.count()
+        let l = model.here(model.entries(of, sort, filter))
+        whole = max(whole, filter.total)
         refresh()
-        return filter.isOn ? all.filter { $0.covers.first.map(filter.passes) ?? false } : all
+        return l
     }
 
-    /// A page you can see at a glance doesn't need them.
     var buttons: [UIButton] { (filter.isWorthIt ? [filterButton] : []) + (!sorts.isEmpty && whole >= min(least, 4) ? [sortButton] : []) }
 
-    /// Something may be left out.
     var isNarrow: Bool { filter.isOn }
 
     func clear() { filter.clear() }
@@ -54,8 +46,6 @@ final class Sift {
         if let kept { settings.set(s.rawValue, forKey: kept) }
         changed()
     }
-
-    // MARK: Menus
 
     private func refresh() {
         filterButton.lit = filter.isOn
@@ -113,7 +103,6 @@ final class MenuButton: UIButton {
 }
 
 extension UIButton {
-    /// A round glass button with a symbol in it.
     static func round(_ icon: String, _ name: String) -> Self {
         let b = Self(type: .system)
         b.configuration = .glass()
@@ -127,7 +116,6 @@ extension UIButton {
         return b
     }
 
-    /// White while something is chosen.
     var lit: Bool {
         get { configuration?.baseBackgroundColor == .white }
         set {
@@ -141,7 +129,6 @@ extension UIButton {
     }
 }
 
-/// What's there when nothing passes.
 final class NoneCell: UICollectionViewCell {
     private let words = label(.round(20, .semibold)), clear = UIButton(type: .system)
     var onClear: () -> Void = {}
@@ -167,7 +154,6 @@ final class NoneCell: UICollectionViewCell {
     }
 }
 
-/// Counts to its new number, as it does when you change tab.
 final class Count: UILabel {
     private var running: Task<Void, Never>?, shown: Int?
 

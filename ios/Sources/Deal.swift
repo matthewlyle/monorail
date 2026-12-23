@@ -3,11 +3,9 @@ import UIKit
 /// The first library, thrown out of the welcome's speaker into Home. And changing library: the new one's pile lifts out of Settings, the sheet drops away, and the covers are dealt into Home.
 /// It's drawn in a clear window over everything, because the whole app underneath is replaced.
 final class Deal {
-    /// Marks where a library's pile is.
     final class Spot: UIView { var mark: Shelfmark? }
     private final class Sky: UIWindow {
         var touched: () -> Void = {}
-        // A touch finishes it early.
         override func hitTest(_ p: CGPoint, with e: UIEvent?) -> UIView? { self }
         override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) { touched() }
     }
@@ -27,7 +25,6 @@ final class Deal {
         let at = s.view.convert(s.view.bounds, to: window)
         if let v = Self.spot(to, in: s.view) {
             let r = v.convert(v.bounds, to: window)
-            // Scrolled out of view, or on the page that isn't showing, it has nowhere to lift from.
             if r.midY > at.minY + 60, r.midY < window.bounds.height, at.contains(CGPoint(x: r.midX, y: r.midY)) { from = r }
         }
         for c in piles.cards[to] ?? [] {
@@ -76,7 +73,6 @@ final class Deal {
         DispatchQueue.main.async { [weak self] in if let self, !gone { end() } }
     }
 
-    /// Every cover goes straight from where it rests to its own place on Home. The ones that weren't out yet come from the speaker.
     private func pour(_ w: WelcomeController, to tabs: Tabs) {
         gone = true
         sky.touched = { [weak self] in self?.end() }
@@ -121,7 +117,6 @@ final class Deal {
                 box.center = CGPoint(x: s.rect.midX, y: s.rect.midY)
                 box.transform = .identity
             }
-            // The page's own cover takes over, which may be under the tab bar.
             fly.addCompletion { [weak self] _ in
                 guard let self, !isOver else { return }
                 s.cell.front.isHidden = false
@@ -154,7 +149,6 @@ final class Deal {
         let mid = CGPoint(x: sky.bounds.midX, y: sky.bounds.height * 0.4), side: CGFloat = 150, used = Set(seats.compactMap { $0.cell.entry?.covers.first?.id })
         tabs.view.layoutIfNeeded()
         tabs.flight.go(from: title, to: tabs.home.title(in: tabs.view))
-        // The large album takes the top one.
         for (up, s) in seats.enumerated().reversed() {
             guard let a = s.cell.entry?.covers.first else { continue }
             let mine = cards.first { $0.id == a.id }, lean = mine?.lean ?? Piles.angle(up) * .pi / 180, box = UIView(), v: UIView
@@ -178,7 +172,6 @@ final class Deal {
             box.layer.fadeShadow(after: go + 0.2)
             s.cell.wait(go + 0.3)
         }
-        // Covers Home doesn't show first sink back with the sheet.
         for c in cards where !used.contains(c.id) { UIView.animate(withDuration: 0.1 * slow) { c.view.alpha = 0 } }
         tabs.home.hold(0.7)
         UIView.animate(withDuration: 0.25 * slow, delay: 0.1 * slow) { self.page?.alpha = 0 }
@@ -187,7 +180,6 @@ final class Deal {
         DispatchQueue.main.asyncAfter(deadline: .now() + (0.5 + 0.045 * Double(seats.count) + 0.65) * slow) { [weak self] in self?.end() }
     }
 
-    /// Everything is where it belongs.
     private func end() {
         guard !isOver else { return }
         isOver = true

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A cover. Until it loads, its own main colour holds the space.
 struct Cover: View {
     let album: Album
     var large = false

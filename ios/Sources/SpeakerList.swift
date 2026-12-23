@@ -54,7 +54,6 @@ final class SpeakerPanel: UIView {
     override func accessibilityPerformEscape() -> Bool { model.speakers.show(false); return true }
 }
 
-/// The button in Room, once there are speakers. It's filled while one of them plays.
 struct SpeakerKey: View {
     let c: Colours
 
@@ -71,7 +70,6 @@ struct SpeakerKey: View {
     }
 }
 
-/// The list the button turns into.
 struct SpeakerList: View {
     static let gap: CGFloat = 6
     static var row: CGFloat { max(60, 38 + Type.tall(22, 17)) }
@@ -126,7 +124,6 @@ private struct SpeakerRow: View {
                 face(.black).background(.white).mask(alignment: .leading) { Rectangle().frame(width: w * v) }
             }
             .background(.white.opacity(0.08)).clipShape(.rect(cornerRadius: 20))
-            // Under a finger it follows exactly. Moving to another room fills with a spring.
             .animation(model.calm ? nil : .snappy46, value: on)
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 6).onChanged { d in
@@ -155,7 +152,6 @@ private struct SpeakerRow: View {
             Spacer(minLength: 48)
         }
         .foregroundStyle(ink).padding(.leading, 18).frame(maxWidth: .infinity).frame(height: SpeakerList.row)
-        // The plus turns into the minus. The volume takes its place while you drag.
         .overlay(alignment: .trailing) {
             ZStack {
                 Text("\(Int(((s.volumes[id] ?? 0) * 100).rounded()))").font(.system(size: Type.points(17), weight: .semibold, design: .rounded)).monospacedDigit().fixedSize().opacity(from == nil ? 0 : 1)

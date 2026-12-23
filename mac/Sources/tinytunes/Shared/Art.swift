@@ -1,13 +1,11 @@
 import ImageIO
 import Foundation
 
-/// Covers, decoded off the main thread and kept while there's room.
 final class ArtStore {
     static let small = 320, large = 800
     let engine: Engine
     private let cache = NSCache<NSString, CGImage>()
     private var turn = 0
-    /// The last few pictures from the top of an artist's page, and the ones on their way.
     private let scenes = NSCache<NSString, Kept>()
     private var making: [String: Task<Backdrop?, Never>] = [:]
     private final class Kept { let it: Backdrop; init(_ b: Backdrop) { it = b } }
@@ -40,7 +38,6 @@ final class ArtStore {
 
     func ready(photo: String) -> CGImage? { cache.object(forKey: photo as NSString) }
 
-    /// An artist's photo, for a tile.
     func load(photo: String) async -> CGImage? {
         if let i = ready(photo: photo) { return i }
         let mine = turn

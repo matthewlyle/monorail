@@ -12,7 +12,6 @@ struct SearchPlace {
     }
 }
 
-/// Covers the whole window while you search. What was there is still underneath, and comes back when you leave.
 final class SearchView: NSView {
     private final class Host: NSHostingView<AnyView> {
         override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }

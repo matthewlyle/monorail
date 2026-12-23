@@ -3,17 +3,14 @@ import SwiftUI
 /// Liked Songs, a playlist the engine makes from the songs you like.
 nonisolated enum Liked {
     static let id = "liked"
-    /// Its picture goes everywhere a cover does.
     static let cover = Album(id: id, title: "Liked Songs", artist: "", year: nil, added: 0, played: nil, thumb: id, tracks: 0, letter: "", genres: [], lossless: true)
 
-    /// A heart in the icon's speaker.
     static let picture: CGImage = {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!, n = 800
         let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         func rgb(_ x: Int) -> CGColor { CGColor(srgbRed: CGFloat(x >> 16) / 255, green: CGFloat(x >> 8 & 255) / 255, blue: CGFloat(x & 255) / 255, alpha: 1) }
         func blend(_ l: [Int], _ at: [CGFloat]) -> CGGradient { CGGradient(colorsSpace: space, colors: l.map(rgb) as CFArray, locations: at)! }
         func circle(_ r: CGFloat) -> CGRect { CGRect(x: 50 - r, y: 50 - r, width: 2 * r, height: 2 * r) }
-        // A hundred across, from the top.
         c.translateBy(x: 0, y: CGFloat(n))
         c.scaleBy(x: CGFloat(n) / 100, y: -CGFloat(n) / 100)
         let all: CGGradientDrawingOptions = [.drawsBeforeStartLocation, .drawsAfterEndLocation]
@@ -37,7 +34,6 @@ nonisolated enum Liked {
         return c.makeImage()!
     }()
 
-    /// Today, Yesterday or Dec 21, with the year when it's another one.
     static func day(_ t: Int, now: Date = .now) -> String {
         guard t > 0 else { return "" }
         let d = Date(timeIntervalSince1970: Double(t)), c = Calendar.current
@@ -50,10 +46,8 @@ nonisolated enum Liked {
 
 extension Record { var isLiked: Bool { kind == .playlist && id == Liked.id } }
 
-/// A song you just liked or stopped liking, so its heart can beat.
 struct Beat: Equatable { let track: String, on: Bool, n: Int }
 
-/// A song's heart. It fills and beats twice, like the speaker in the icon.
 struct Heart: View {
     let music: Music, track: Track, size: CGFloat, calm: Bool
     @State private var beats = 0

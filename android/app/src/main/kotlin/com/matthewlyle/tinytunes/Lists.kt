@@ -21,7 +21,6 @@ data class Filter(val genres: Set<String> = emptySet(), val decades: Set<Int> = 
 }
 fun decade(d: Int) = if (d >= 2000) "${d}s" else "${d % 100}s"
 
-/** Turns the library into tiles. The engine decides the order. */
 object Lists {
     private val month = DateTimeFormatter.ofPattern("MMMM yyyy")
 
@@ -86,10 +85,8 @@ class Sift(private val of: String, private val id: String = "", val sorts: List<
 
     fun name(s: Sort) = if (s == Sort.Artist && Sort.Title !in sorts) "Name" else s.title
     fun entries(): List<Entry> { val (l, c) = Lists.ask(of, sort, id, filter); choices = c; return l }
-    /** A page you can see at a glance doesn't need them. */
     val canFilter get() = filters && (filter.isOn || choices.whole >= least)
     val canSort get() = sorts.isNotEmpty() && choices.whole >= minOf(least, 4)
-    /** Something may be left out. */
     val isNarrow get() = filter.isOn
 
     fun pick(s: Sort) { sort = s; kept?.let { settings.edit().putString(it, s.name).apply() }; turn++ }

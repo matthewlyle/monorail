@@ -47,7 +47,6 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** A small ring that turns while a song arrives. */
 @Composable fun Spinner(colour: Color, modifier: Modifier = Modifier, side: Dp = 17.dp) {
     val turn = remember { Animatable(0f) }
     LaunchedEffect(Unit) { if (!calm) while (true) { turn.snapTo(0f); turn.to(360f, tween(900, easing = LinearEasing)) } }
@@ -58,7 +57,6 @@ import kotlin.math.sin
     })
 }
 
-/** The bars beside the playing song. They stop where they are when it's paused. */
 @Composable fun Bars(colour: Color, moving: Boolean, modifier: Modifier = Modifier) {
     val time = remember { floatArrayOf(0f) }
     val lift by animateFloatAsState(if (moving) 1f else 0f, spring(0.35f), label = "bars")
@@ -75,7 +73,6 @@ import kotlin.math.sin
     })
 }
 
-/** What TalkBack says about a song's download. */
 fun Keep.words(here: Boolean = true): String? = when (this) {
     Keep.None -> null
     Keep.Going -> "Downloading"
@@ -85,7 +82,6 @@ fun Keep.words(here: Boolean = true): String? = when (this) {
     Keep.Done -> if (here) "Downloaded" else null
 }
 
-/** Whether one song is on this phone, or on its way. */
 @Composable fun SongMark(k: Keep, colour: Color, modifier: Modifier = Modifier, spins: Boolean = true, saysHere: Boolean = true) {
     when (k) {
         Keep.None -> {}
@@ -129,7 +125,7 @@ fun Keep.words(here: Boolean = true): String? = when (this) {
     val wide by animateFloatAsState(words + with(density) { 48.dp.toPx() }, spring(0.42f, 0.16f), label = "wide")
     val spot = "keep"
     Box(modifier.height(44.dp).press(when (k.state) { Keep.None -> "Download"; Keep.Done -> "Downloaded"; Keep.Going -> "Downloading"; Keep.Stuck -> "Some songs couldn't be downloaded"; else -> text }, 0.9f) {
-        if (k.state == Keep.None) { Touch.tap(); Permits.ask(); d.keep(r); announce("Downloading") } else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(r) }, null) }
+        if (k.state == Keep.None) { Touch.tap(); Permits.ask(); d.keep(r); announce("Downloading") } else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(r) }) }
     }.semantics { if (k.state == Keep.Going) stateDescription = "${(p * 100).roundToInt()} percent" }.spot(spot), Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.layout { m, _ ->
             val w = mix(wide, 32.dp.toPx(), small()).roundToInt(); val x = m.measure(Constraints.fixed(w, 32.dp.roundToPx())); layout(w, x.height) { x.place(0, 0) }

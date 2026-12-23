@@ -15,7 +15,6 @@ final class LockScreen {
         watch()
     }
 
-    /// Follows which rooms play. Everything else is told to `changed` by the player.
     private func watch() {
         withObservationTracking { _ = (model.speakers.playing, model.player.room) } onChange: { [weak self] in
             Task { @MainActor in self?.changed(); self?.watch() }
@@ -60,7 +59,6 @@ final class LockScreen {
         }
     }
 
-    /// As sharp as it can be in the space there is.
     private static func small(_ i: CGImage) -> Data? {
         let side = 120.0, f = UIGraphicsImageRendererFormat()
         f.scale = 1
@@ -75,7 +73,6 @@ final class LockScreen {
         return nil
     }
 
-    /// A little longer after leaving the app, so the speaker gets its whole list.
     private func linger() {
         guard model.player.room != nil, resting == .invalid else { return }
         resting = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.rest() } }

@@ -88,6 +88,9 @@ class H(BaseHTTPRequestHandler):
         if u.path not in ('/identity','/rates','/plays','/shows','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
         if u.path=='/plextv/api/v2/users/signout' and s.command=='DELETE':HOW['outs']=HOW.get('outs',0)+1;return s.out(b'','text/plain',204)
         # A stand-in for plex.tv, with this server and the second one.
+        # nopass=1 takes the Plex Pass away, and nosync=1 is a server that doesn't allow downloads.
+        if u.path=='/plextv/api/v2/home/users':return s.out(json.dumps({'subscription':not HOW.get('nopass'),'users':[]}).encode(),'application/json')
+        if u.path=='/':return j({'allowSync':not HOW.get('nosync')})
         if u.path=='/plextv/api/v2/user':return s.out(json.dumps({'email':'sam@example.com'}).encode(),'application/json')
         # For the first time someone signs in: alone is one library, empty is none, mine is a server of their own that's off, and theirs is someone else's.
         if u.path=='/plextv/api/v2/resources':
@@ -100,7 +103,7 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/shows':return j({'shows':SHOWS,'on':list(ON.values())})
         if u.path=='/do':
-            for k in('allow','empty','alone','mine','theirs','plexoff','late','broken','busy','nodb','dark','slow','noparts','nosmall','end','moved'):
+            for k in('allow','empty','alone','mine','theirs','plexoff','late','broken','busy','nodb','dark','slow','noparts','nosmall','nopass','nosync','end','moved'):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})

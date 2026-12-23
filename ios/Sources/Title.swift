@@ -4,7 +4,6 @@ import UIKit
 /// The page's title while you change tab. Letters both names share travel to their new places, and the rest blur out and in around them.
 /// It sits above the pages, so it doesn't fade with them. At rest, the page's own words take over again.
 final class TitleFlight {
-    /// What a page says at its top, and where its words start.
     struct Shown { let text: String, count: Int?, at: CGPoint, countAt: CGPoint; var size = TitleFlight.big.pointSize }
     /// One letter as a picture, from sharp to very soft. `mid` is its middle, measured from where the words start.
     private struct Glyph { let c: Character, steps: [CGImage], mid: CGPoint, size: CGSize, points: CGFloat }
@@ -22,14 +21,12 @@ final class TitleFlight {
     }
 
     let layer = CALayer()
-    /// Hides or shows the page's own title.
     var hides: (Bool) -> Void = { _ in }
     private(set) var flying = false
     private var letters: [Letter] = [], number: Letter?, count: Int?, turn = 0
     private static var kept: [String: [Glyph]] = [:]
     private static var numbers: [Int: Glyph] = [:]
 
-    /// Draws what changing tab will need, a little at a time after launch, so the first change is as quick as the rest.
     static func warm(_ all: [(String, Int?)]) {
         Task {
             for (text, n) in all {
@@ -90,7 +87,7 @@ final class TitleFlight {
     }
 
     private func spell(_ s: Shown?) {
-        let was = letters, glyphs = s.map { Self.set($0.text, $0.size) } ?? [], keep = Self.shared(was.map(\.c), glyphs.map(\.c))
+        let was = letters, glyphs = s.map { Self.set($0.text, $0.size) } ?? [], keep = was.map(\.c).shared(with: glyphs.map(\.c))
         letters = glyphs.enumerated().map { j, g in
             if let i = keep[j] {
                 let l = was[i]
@@ -98,7 +95,6 @@ final class TitleFlight {
                 l.layer.contents = g.steps[0]
                 move(l, to: CGPoint(x: s!.at.x + g.mid.x, y: s!.at.y + g.mid.y), time: 0.36, bounce: 0.28)
                 appear(l)
-                // A long name is smaller, so its letters change size on the way.
                 if l.points != g.points {
                     l.layer.bounds.size = g.size
                     l.layer.spring("transform.scale", l.points / g.points, 1, time: 0.36)
@@ -114,7 +110,6 @@ final class TitleFlight {
         for (i, l) in was.enumerated() where !stay.contains(i) { leave(l, after: 0.007 * Double(i)) }
     }
 
-    /// The number of records slides along with the end of the title, and counts to its new value on the way.
     private func tell(_ s: Shown?) {
         let old = count
         count = s?.count
@@ -140,8 +135,6 @@ final class TitleFlight {
         l.layer.add(a, forKey: "contents")
     }
 
-    // MARK: Movement
-
     private func move(_ l: Letter, to p: CGPoint, time: Double, bounce: Double = 0, after: Double = 0) {
         let now = CACurrentMediaTime()
         func go(_ m: inout Motion, _ to: CGFloat, _ key: String) {
@@ -165,7 +158,6 @@ final class TitleFlight {
         soften(l, l.steps.reversed(), 0.26, after: after)
     }
 
-    /// One that was still arriving goes on from where it is.
     private func appear(_ l: Letter) {
         let o = l.layer.presentation()?.opacity ?? 1
         guard o < 0.99, l.layer.animation(forKey: "opacity") != nil else { return }
@@ -193,25 +185,10 @@ final class TitleFlight {
         l.layer.add(a, forKey: "contents")
     }
 
-    // MARK: Letters
-
-    /// The longest run of letters both words have, in order, so none of them cross. From a place in the new word to one in the old.
-    static func shared(_ a: [Character], _ b: [Character]) -> [Int: Int] {
-        var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1), out: [Int: Int] = [:], i = 0, j = 0
-        for i in a.indices.reversed() { for j in b.indices.reversed() { d[i][j] = a[i] == b[j] ? d[i + 1][j + 1] + 1 : max(d[i + 1][j], d[i][j + 1]) } }
-        while i < a.count, j < b.count {
-            if a[i] == b[j] { out[j] = i; i += 1; j += 1 } else if d[i + 1][j] >= d[i][j + 1] { i += 1 } else { j += 1 }
-        }
-        return out
-    }
-
-    /// The fonts the page's own title and number use.
     private(set) static var big = UIFont.round(34, .bold), small = UIFont.digits(20)
-    /// The iPhone's text size changed, so every letter is drawn again.
     static func resize() { (big, small, kept, numbers) = (.round(34, .bold), .digits(20), [:], [:]) }
     private static let pad: CGFloat = 14, dots: CGFloat = 3
 
-    /// Every letter of a title, where the font itself puts it.
     private static func set(_ word: String, _ size: CGFloat = big.pointSize) -> [Glyph] {
         let key = "\(size) \(word)", big = big.withSize(size)
         if let k = kept[key] { return k }
@@ -228,7 +205,6 @@ final class TitleFlight {
 
     private static func digits(_ n: Int, soft: Bool = false) -> Glyph {
         if let g = numbers[n], !soft || g.steps.count > 1 { return g }
-        // As wide for every number, so counting doesn't move it.
         let g = picture(n.formatted(), small, grey, x: 0, wide: Type.tall(60, 20), soft: soft)
         if numbers.count > 80 { numbers = [:] }
         numbers[n] = g

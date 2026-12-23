@@ -7,7 +7,7 @@ Status: agreed by Matt, 22 December 2026, who asked for it to be built the same 
 ## In short
 
 - It's the iPhone app's twin: the same Room, black pages, covers, springs and words. The bar, menus, going back, typeface, icons and touch feedback become Android's.
-- It uses the same Rust engine. The queue and radio rules move into it, so there's one set of rules.
+- It uses the same Rust engine. The queue, radio, sorting and download rules are in it, so there's one set of rules.
 - It's drawn with Jetpack Compose, Android's own modern way to build screens. The cover growing into Room is our own movement, because Android's ready-made one doesn't yet reliably follow your finger.
 - It needs Android 14 or newer, and is made for a recent Pixel first.
 - The biggest gap: a simulator can't show whether it's smooth or how it feels to touch. A real Pixel is needed early, even if only borrowed.
@@ -56,7 +56,7 @@ White is still the only highlight. Material You, which colours apps from your wa
 | Screen | Same as iPhone | Android's | Why |
 |---|---|---|---|
 | **Bar** | Floats. Home and up to three more, a round search button, the small player above. It shrinks as you scroll and takes the player in beside it. | Solid dark grey, not glass. **Decided.** The highlight is a pill behind the icon, and it slides between tabs. | Glass is Apple's look. A solid floating pill is what Google's newest apps use, and it costs nothing while scrolling. |
-| **Home, Albums and the other lists** | Everything: rows, titles, counts, pinching for two to four across. | The edges stretch when you pull past the end. | Android's own habit. |
+| **Home, Albums and the other lists** | Everything: rows, titles, counts, pinching for two to four across, which follows your fingers as on the iPhone. | The edges stretch when you pull past the end. | Android's own habit. |
 | **Room** | Layout, colours, glow, swiping to the next album, one Play button until it plays. | Back from the edge closes it too, with the cover following your finger to its place in the grid. The AirPlay button becomes Android's list of outputs. | Swiping down stays, because it's ours. Back is what an Android hand tries first. |
 | **Queue** | The black shape, times, covers once per album, dragging, the switch and refresh. | Back shrinks it into its button. | |
 | **Holding a cover** | The same choices. The cover lifts. | A menu in Material's shape grows out of the cover. The page behind dims but doesn't blur. | |
@@ -90,21 +90,9 @@ White is still the only highlight. Material You, which colours apps from your wa
 
 Finding speakers doesn't need a change: the engine already takes addresses from the app, because of the iPhone.
 
-### The rules that move into Rust
+### What the engine decides
 
-`app.md` already says the queue rules move into Rust when Android starts. **Decided.** Today they're in Swift, in `mac/Sources/tinytunes/Shared/`:
-
-| File | What happens |
-|---|---|
-| `Music` | Its queue, similar and radio rules go into the engine. Signing in, changing library and watching the network are rewritten in Kotlin. |
-| `Lists`, `Filter` | Go into the engine |
-| `Pictures` | The colour picture goes into the engine. The blurs are Android's own. |
-| `Player` | Rewritten, because playing sound is each system's own. The rules for handing a song between speakers should go into the engine when Sonos is built. |
-| `Speakers`, `Piles`, `Motion`, `Colours`, `Art`, `Account`, `Device`, `Types`, `Artist`, `Engine` | Rewritten in Kotlin. Mostly small. |
-
-**How to do it without risk to the apps you use:** the new rules are added to the engine beside what's there, so the Mac and iPhone don't notice. Android uses them first. Each Apple app changes over later, in its own session, once they've proved themselves. Until then there are two copies of the rules, and a change to one has to be made in the other.
-
-Names have to sort the same everywhere, and Apple's sorting is its own ("Album 2" before "Album 10", and accents). The Rust version is checked against the Swift one on a whole library.
+The queue, similar songs, radio, sorting, filters, the letter shown while scrolling, and which files a phone keeps are in the engine, for all three apps. **Decided.** Playing sound, fetching downloads, signing in, changing library, watching the network, blurs and movement are written in Kotlin.
 
 ## How it's drawn
 
@@ -218,7 +206,6 @@ Each step ends with something to try.
 - **Smoothness can't be judged without a real phone.** This is the largest risk, because the whole look depends on movement.
 - **The engine's https part** might not build for Android. If so, it has a replacement that does the same job.
 - **Friends' phones.** Each maker changes Android a little. We fix what a tester finds.
-- **Two copies of the queue rules** until the Mac and iPhone change over.
 - **iPhone is still changing.** The two should be compared at each step, so they don't drift.
 
 ## Later

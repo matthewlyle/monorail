@@ -43,6 +43,7 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Shows on the server's dashboard while it plays | Yes | Yes | Yes |
 | **Away from home** | | | |
 | Downloads, downloaded radios and Offline | Ask | Yes | Yes |
+| Only with a Plex Pass: new downloads, and Plex's own matching for similar songs and radio | Untested: against a real account without one | Untested: against a real account without one | Untested: against a real account without one |
 | Smaller songs on mobile data | No: a Mac has no mobile data | Yes | Yes |
 | **The system** | | | |
 | The system's own player controls | Yes | Yes | Yes |

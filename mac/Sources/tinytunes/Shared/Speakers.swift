@@ -6,22 +6,16 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
     static func == (a: Room, b: Room) -> Bool { a.id == b.id && a.name == b.name }
 }
 
-/// The rooms music can play in, and the list of them.
 @Observable final class Speakers {
-    /// This device, among the rooms.
     static let here = "here"
 
     private(set) var rooms: [Room] = []
     private(set) var open = false
-    /// One plain line under the rooms, for when something went wrong.
     private(set) var message: String?
     /// How loud each one is, from 0 to 1.
     private(set) var volumes: [String: Double] = [:]
-    /// The rooms that play along with each first one.
     private var along: [String: Set<String>] = [:]
-    /// Rooms being joined or taken out right now.
     @ObservationIgnored private var joining = 0
-    /// The row the arrow keys are on.
     private(set) var chosen: Int?
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let player: Player
@@ -54,7 +48,6 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
     var ids: [String] { [Self.here] + rooms.map(\.id) }
     var current: String { player.room?.id ?? Self.here }
     func name(_ id: String) -> String { rooms.first { $0.id == id }?.name ?? "This \(Device.name)" }
-    /// Whether music is playing there, or paused.
     func plays(_ id: String) -> Bool { id == current || along[current]?.contains(id) == true }
     var playing: [String] { ids.filter(plays) }
     enum Extra { case join, part }
@@ -105,7 +98,6 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
         watch?.cancel()
         guard on else { return }
         find()
-        // Someone can turn a speaker up by hand, or change things in the Sonos app.
         watch = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1.5))
@@ -120,7 +112,6 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
         volumes[id] = Double(v) / 100
     }
 
-    /// Plus and minus.
     func press(_ e: Extra, _ id: String) {
         guard extra(id) == e, let r = rooms.first(where: { $0.id == id }) else { return }
         message = nil
@@ -183,13 +174,10 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
         }
     }
 
-    // MARK: Keys
-
     func choose(_ by: Int) {
         let now = chosen ?? ids.firstIndex(of: current) ?? 0
         chosen = min(max(chosen == nil ? now : now + by, 0), ids.count - 1)
     }
-    /// The room the arrow keys are on, when it's playing.
     func louder(_ by: Double) { let id = chosen.map { ids[$0] }.flatMap { plays($0) ? $0 : nil } ?? current; volume(id, (volumes[id] ?? 0) + by) }
     func extra(by key: Extra) { if let c = chosen, ids.indices.contains(c) { press(key, ids[c]) } }
     func press() { if let c = chosen, ids.indices.contains(c) { move(to: ids[c]) } }

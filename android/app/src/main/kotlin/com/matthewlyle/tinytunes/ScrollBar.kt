@@ -43,7 +43,6 @@ private fun LazyGridState.far(k: Int): Float {
     return (row / (i.totalItemsCount - seen.size).coerceAtLeast(1)).coerceIn(0f, 1f)
 }
 
-/** Shows while a long page scrolls, and drags through it. */
 @Composable fun BoxScope.ScrollBar(grid: LazyGridState, k: Int, top: Dp, bottom: Dp) {
     val long by remember(grid) { derivedStateOf { grid.layoutInfo.totalItemsCount > grid.layoutInfo.visibleItemsInfo.size * 3 } }
     if (!long) return

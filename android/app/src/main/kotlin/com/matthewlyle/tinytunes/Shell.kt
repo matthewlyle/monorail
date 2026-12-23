@@ -90,13 +90,11 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
-/** A rounded rectangle somewhere in a view, to cut it to. */
 class Cut(private val r: Rect, private val corner: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rounded(RoundRect(r, CornerRadius(corner)))
 }
 fun mix(a: Rect, b: Rect, t: Float) = Rect(mix(a.left, b.left, t), mix(a.top, b.top, t), mix(a.right, b.right, t), mix(a.bottom, b.bottom, t))
 
-/** The clock's height, and the gesture line's. */
 @OptIn(ExperimentalLayoutApi::class) @Composable fun insets(): Pair<Dp, Dp> {
     val d = LocalDensity.current
     return WindowInsets.statusBarsIgnoringVisibility.getTop(d).let { with(d) { it.toDp() } } to WindowInsets.navigationBarsIgnoringVisibility.getBottom(d).let { with(d) { it.toDp() } }
@@ -141,7 +139,6 @@ var wantsRoom by mutableStateOf(false)
             when { q -> r!!.queue.shut(); r != null -> r.leave(); d.stack.size > 1 -> d.pop(); d.tab == null -> d.select(d.last); else -> d.select(Tab.Home) }
         } catch (e: CancellationException) { if (q) r!!.queue.unback() else if (r != null) r.unlean() else d.motion.launch { androidx.compose.animation.core.animate(d.back, 0f, animationSpec = spring(0.3f)) { v, _ -> d.back = v } } }
     }
-    // The bar gets out of the way as you scroll down.
     val scroll = remember { object : NestedScrollConnection { var run = 0f
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             val y = consumed.y; if (y != 0f) { if (y < 0 != run < 0) run = 0f; run += y; if (run < -48) d.slim = true else if (run > 48) d.slim = false }
@@ -155,7 +152,6 @@ var wantsRoom by mutableStateOf(false)
 
     val film = androidx.compose.ui.graphics.rememberGraphicsLayer(); SideEffect { d.layer = film }
     Box(Modifier.fillMaxSize().drawWithContent { if (d.filming) { film.record { this@drawWithContent.drawContent() }; drawLayer(film) } else drawContent() }) {
-        // The page waits a little smaller and darker behind Room.
         Box(Modifier.fillMaxSize().graphicsLayer { val o = r?.open?.value ?: 0f; if (!calm) { val s = 1 - 0.07f * o; scaleX = s; scaleY = s } }.then(if (r != null && r.settled) Modifier.clearAndSetSemantics { } else Modifier)) {
             Box(Modifier.fillMaxSize().nestedScroll(scroll)) {
                 d.was?.let { p -> key(p) { Show(p, top, bottom) } }
@@ -168,7 +164,6 @@ var wantsRoom by mutableStateOf(false)
                         if (p !== t) return@graphicsLayer
                         val v = p.open.value; val b = d.back; val o = p.origin
                         if (calm || o == null) { alpha = v; if (!calm) translationY = (1 - v) * 28.dp.toPx() } else {
-                            // It grows out of the pile it was in.
                             val w = mix(o, all, v); val s = w.width / all.width
                             transformOrigin = TransformOrigin(0f, 0f); scaleX = s; scaleY = s; translationX = w.left; translationY = w.top
                             alpha = (v * 2.4f).coerceIn(0f, 1f); clip = v < 1f; shape = Cut(Rect(0f, 0f, all.width, w.height / s), mix(6.dp.toPx() / s, 30.dp.toPx(), v))
@@ -201,13 +196,10 @@ var wantsRoom by mutableStateOf(false)
     }
 }
 
-// The bar
-
 /** Puts something in a place that moves, without composing it again. */
 private fun Modifier.put(r: () -> Rect) = layout { m, c -> val x = r(); val p = m.measure(Constraints.fixed(x.width.roundToInt().coerceAtLeast(0), x.height.roundToInt().coerceAtLeast(0))); layout(c.maxWidth, c.maxHeight) { p.place(x.left.roundToInt(), x.top.roundToInt()) } }
 private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), alpha = 0.5f)
 
-/** Tabs, search and the small player, floating. As you scroll it shrinks to one line. */
 @Composable private fun Bar(d: Deck, has: Boolean, foot: Dp, modifier: Modifier) {
     val real = LocalDensity.current; val tabs = music.bar
     // It never gets taller, so large text gets only a little larger here.
@@ -246,7 +238,6 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
     }
 }
 
-/** The small player. With nothing playing, it shows what Play would start. */
 @Composable private fun Small(d: Deck, slim: () -> Float) {
     val q = music.song ?: music.queue.firstOrNull() ?: return; val on = music.player.playing
     val pop = remember { Animatable(1f) }
@@ -261,16 +252,12 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
     }
 }
 
-/** One icon turning into another. */
 @Composable fun Swap(icon: Int, side: Dp, colour: Color) {
     AnimatedContent(icon, transitionSpec = {
         if (calm) fadeIn(tween(160)) togetherWith fadeOut(tween(160)) else (fadeIn(tween(120)) + androidx.compose.animation.scaleIn(spring(0.3f, 0.2f), 0.5f)) togetherWith (fadeOut(tween(90)) + androidx.compose.animation.scaleOut(tween(120), 0.5f))
     }, label = "icon") { Icon(it, side, colour) }
 }
 
-// Words at the top
-
-/** Why there's less to show. It drops out from under the clock. */
 @Composable private fun Notice(d: Deck, top: Dp) {
     val off = music.offline; val t = if (off) "Offline" else if (music.library.albums.isEmpty()) null else music.trouble
     var said by remember { mutableStateOf(t ?: "") }; if (t != null) said = t
@@ -282,7 +269,6 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
     }
 }
 
-/** A few words that drop in at the top and leave by themselves. */
 @Composable private fun Saying(d: Deck, top: Dp) {
     var said by remember { mutableStateOf("") }; d.saying?.let { said = it }
     val p by animateFloatAsState(if (d.saying != null) 1f else 0f, if (d.saying != null) spring(0.45f, 0.25f) else tween(250), label = "say")
@@ -291,7 +277,6 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
     }
 }
 
-/** Something you added, on its way to the queue. */
 @Composable private fun FlightView(d: Deck) {
     val f = d.flight ?: return; val p = remember(f) { Animatable(0f) }; var to by remember(f) { mutableStateOf<Rect?>(null) }
     LaunchedEffect(f) {

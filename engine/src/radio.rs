@@ -1,4 +1,3 @@
-//! Which songs a radio plays. An artist's comes back to them every few songs. A song's wanders further.
 use crate::{Album, Library, Track};
 use std::{cmp::Reverse, collections::{HashMap, HashSet, VecDeque}};
 
@@ -18,7 +17,6 @@ type Song<'a> = (&'a Album, &'a Track);
 /// Skits and other bits under a minute don't belong. Some songs have no length.
 fn whole(t: &Track) -> bool { t.ms == 0 || t.ms >= 60_000 }
 
-/// An artist's songs, most played first, and in no order among the ones played equally. With `only`, just the ones in it.
 pub(crate) fn by<'a>(l: &'a Library, artist: &str, only: Option<&HashSet<String>>, dice: &mut Dice) -> Vec<Song<'a>> {
     let mut all: Vec<(usize, Song)> = l.albums.iter().filter(|a| a.artist == artist)
         .flat_map(|a| l.tracks.get(&a.id).into_iter().flatten().map(move |t| (a, t)))
@@ -28,27 +26,21 @@ pub(crate) fn by<'a>(l: &'a Library, artist: &str, only: Option<&HashSet<String>
     all.into_iter().map(|s| s.1).collect()
 }
 
-/// One near the front of the list, but not always the same one.
 pub(crate) fn early<'a>(songs: &[Song<'a>], dice: &mut Dice) -> Option<Song<'a>> {
     songs.get(dice.below(songs.len().min(12))).copied()
 }
 
 pub(crate) struct Ask<'a> {
     pub artist: &'a str,
-    /// A song's radio, not an artist's.
     pub song: bool,
-    /// Songs that sound alike, closest first.
     pub near: &'a [String],
-    /// Songs it has had already.
     pub not: &'a HashSet<String>,
     /// Who the songs before these are by, latest last.
     pub last: &'a [String],
     pub count: usize,
-    /// The only songs it may pick, for playing without a connection.
     pub only: Option<&'a HashSet<String>>,
 }
 
-/// The next songs, as album and song. Never the same song twice, and never two in a row by one artist while there's anyone else.
 pub(crate) fn choose(l: &Library, q: &Ask, dice: &mut Dice) -> Vec<(String, String)> {
     let mut had = q.not.clone();
     let mut mine = by(l, q.artist, q.only, dice);
@@ -59,11 +51,9 @@ pub(crate) fn choose(l: &Library, q: &Ask, dice: &mut Dice) -> Vec<(String, Stri
     let fits = |(a, t): &Song| a.artist != q.artist && whole(t) && !q.not.contains(&t.id) && q.only.is_none_or(|o| o.contains(&t.id));
     let mut others: Vec<Song> = q.near.iter().filter_map(|id| known.get(id.as_str()).copied()).filter(fits).collect();
     if others.len() < q.count {
-        // Too few sound alike, or the server can't say, so songs from the same genres fill it up.
         let genres: HashSet<&String> = l.albums.iter().filter(|a| a.artist == q.artist).flat_map(|a| &a.genres).collect();
         let mut alike: Vec<(Reverse<usize>, usize, Song)> = l.albums.iter().filter_map(|a| {
             let shared = a.genres.iter().filter(|g| genres.contains(g)).count();
-            // Without a connection, anything that's here is better than silence.
             if shared == 0 && q.only.is_none() { return None }
             let t: Vec<&Track> = l.tracks.get(&a.id)?.iter().filter(|t| q.only.is_none_or(|o| o.contains(&t.id))).collect();
             let t = t.get(dice.below(t.len()))?;

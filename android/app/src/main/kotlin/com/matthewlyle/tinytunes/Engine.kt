@@ -40,10 +40,10 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
 
 @Serializable data class Album(
     val id: String, val title: String, val artist: String, val year: Int? = null, val added: Long = 0, val played: Long? = null, val thumb: String? = null,
-    val tracks: Int = 0, val letter: String = "", val genres: List<String> = emptyList(), val lossless: Boolean = false,
+    val tracks: Int = 0, val genres: List<String> = emptyList(), val lossless: Boolean = false,
 )
 @Serializable data class Track(
-    val id: String, val album: String, val title: String, val artist: String? = null, val disc: Int = 0, val number: Int = 0, val ms: Long = 0, val part: String = "",
+    val id: String, val album: String, val title: String, val artist: String? = null, val number: Int = 0, val ms: Long = 0, val part: String = "",
     val kbps: Int? = null, val bytes: Long? = null,
 )
 @Serializable data class Playlist(val id: String, val title: String, val count: Int, val covers: List<String>, val added: Long = 0, val played: Long? = null)
@@ -61,7 +61,6 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
 @Serializable data class Server(val id: String, val name: String, val url: String, val token: String, val section: String, val others: List<String> = emptyList())
 @Serializable data class Account(val token: String, val library: Server? = null)
 
-/** Every music library the account can reach. */
 @Serializable data class Listing(
     val who: String = "", val servers: List<Place> = emptyList(),
     /** Other people's servers that didn't answer and never have. They may have music. */
@@ -71,7 +70,6 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
     /** `reached` is false for a server that's switched off. Its libraries are the ones it had last time. */
     @Serializable data class Place(val id: String, val name: String, val owned: Boolean, val reached: Boolean, val libraries: List<Shelf>)
 }
-/** One library on one server. */
 data class Shelfmark(val server: String, val section: String)
 
 @Serializable data class Palette(val tone: String, val key: String, @SerialName("key_ink") val keyInk: String, val ink: String, val dim: String, val wash: List<String>)
@@ -103,7 +101,6 @@ data class Shelfmark(val server: String, val section: String)
 @Serializable data class Hit(val kind: String, val id: String, val title: String, val album: String, val n: Int)
 @Serializable data class Card(val id: String, val thumb: String)
 
-/** What an artist's page says and shows. */
 @Serializable data class Artist(
     val name: String, val bio: String = "", val kind: String = "", val from: String = "", val similar: List<Person> = emptyList(), val top: List<Track> = emptyList(),
     val logo: String? = null, val back: String? = null, val photo: String? = null, val art: String? = null, val known: Boolean = false,

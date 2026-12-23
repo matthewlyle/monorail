@@ -2,7 +2,6 @@ import ActivityKit
 import AppIntents
 import Foundation
 
-/// What the Lock Screen shows while a speaker plays.
 nonisolated struct Remote: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var title: String, artist: String, room: String

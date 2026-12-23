@@ -1,7 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-/// Keeps the widgets up to date: what's playing, or what was, and the albums before it.
 final class Widgets {
     private var sending: Task<Void, Never>?, sent: Shelf?, library: String?
 
@@ -71,7 +70,6 @@ final class Widgets {
     /// Letters and numbers only, and another library's album never has the same one.
     private static func name(_ s: String) -> String { String(s.utf8.reduce(UInt64(5381)) { ($0 << 5) &+ $0 &+ UInt64($1) }, radix: 36) }
 
-    /// As large as it's ever shown.
     private static func small(_ i: CGImage) -> Data? {
         let side = 510.0, f = UIGraphicsImageRendererFormat()
         f.scale = 1

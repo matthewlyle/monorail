@@ -3,7 +3,6 @@ import UIKit
 /// Somewhere a cover can grow out of and go back to.
 protocol Covers: UIViewController {
     func cover(_ r: Record) -> UIView?
-    /// The record beside this one, for swiping in Room.
     func beside(_ r: Record, _ by: Int) -> Record?
 }
 
@@ -67,7 +66,6 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         find()
     }
 
-    /// Without a connection, only what's on this phone.
     private func find() {
         let t = text, l: [Hit] = t.isEmpty ? [] : (try? model.engine.now("search", ["text": t, "limit": 30])) ?? []
         hits = l.filter { model.lists.byID[$0.album] != nil && can($0) }
@@ -94,8 +92,6 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         case nil: false
         }
     }
-
-    // MARK: Results
 
     func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { hits.count }
     func tableView(_ t: UITableView, cellForRowAt p: IndexPath) -> UITableViewCell {
@@ -128,7 +124,7 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         case .song(let r, let i): Touch.tap(); model.begin([r], at: i); model.open(r, from: self)
         case .go(.record(let r)): model.open(r, from: self)
         case .go(.artist(let a)): tabs?.push(artist: a, photo: cell?.photo)
-        case .go(.collection(let c)): tabs?.push(c.title, model.lists.inside(c), from: cover)
+        case .go(.collection(let c)): tabs?.push(c, from: cover)
         }
     }
 
@@ -146,8 +142,8 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
                 }
             } add: { next in
                 let l = switch f {
-                case .go(let g): model.records(g).flatMap(model.waiting)
-                case .song(let r, let i): model.waiting(r).filter { $0.index == i }
+                case .go(let g): model.records(g).map { Portion(record: $0) }
+                case .song(let r, let i): [Portion(record: r, at: i)]
                 }
                 model.add(l, next: next, from: (self?.list.cellForRow(at: p) as? HitCell)?.cover)
             }
@@ -164,8 +160,6 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         return UITargetedPreview(view: v, parameters: q)
     }
 
-    // MARK: Room
-
     /// The row you tapped, because a song and its album share a cover.
     private var chosen: IndexPath?
     func cover(_ r: Record) -> UIView? {
@@ -181,11 +175,9 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
     func beside(_ r: Record, _ by: Int) -> Record? { nil }
 }
 
-/// One result: its cover, its name, what it's from, and what it is.
 private final class HitCell: UITableViewCell {
     static var high: CGFloat { 22 + Type.tall(22, 17) + Type.tall(20, 15) }
     let cover = CoverView()
-    /// The artist's photo, once it's here.
     var photo: UIImage? { hasPhoto ? cover.image : nil }
     private var hasPhoto = false
     private let title = label(.round(17, .semibold)), sub = label(.round(15), grey), kind = label(.round(15), grey), mark = SongMark()
@@ -230,7 +222,6 @@ private final class HitCell: UITableViewCell {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // Large text needs the width more than it needs to say what kind of thing it is.
         kind.isHidden = Type.isLarge
         let w = contentView.bounds.width, h = contentView.bounds.height, k = kind.isHidden ? -14 : kind.intrinsicContentSize.width, x: CGFloat = 82, m = mark.isHidden ? 0 : SongMark.side + 8, room = w - 20 - k - 14 - m - x, one = Type.tall(22, 17), two = Type.tall(20, 15)
         mark.center = CGPoint(x: w - 20 - max(0, k) - (k > 0 ? 8 : 0) - SongMark.side / 2, y: h / 2)

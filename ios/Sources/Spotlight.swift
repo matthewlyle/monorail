@@ -1,7 +1,6 @@
 import CoreSpotlight
 import SwiftUI
 
-/// Tells iOS what's in the library, so searching from the Home Screen finds it.
 final class Spotlight: NSObject, CSSearchableIndexDelegate {
     /// What iOS has been told, from each one's name to what was said about it. A dash at the end means its picture is still to come.
     private struct Told: Codable { var library = "", all: [String: String] = [:] }
@@ -101,8 +100,6 @@ final class Spotlight: NSObject, CSSearchableIndexDelegate {
             return (id == nil ? nil : await cover(id!), false)
         }
     }
-
-    // MARK: iOS
 
     @concurrent private nonisolated static func small(_ path: String) async -> Data? {
         let o = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 240] as CFDictionary

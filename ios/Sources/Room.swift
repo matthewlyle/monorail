@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// What Room is showing.
 @Observable final class RoomState {
     var record: Record
     var tracks: [Track] = []
     /// The album whose cover and colours fill Room. In a playlist it changes with the song.
     var face: Album?
-    /// The song Play starts with.
     var pick = 0
     /// Where the song starts, when it was left partway.
     var from: Double { pick == record.start ? record.from : 0 }
@@ -15,7 +13,6 @@ import SwiftUI
     var queue = false
     /// The queue is open as a card, with nothing in it. Room stays as it was.
     var card = false
-    /// How many songs you just added.
     var added: Int?
     init(_ r: Record) { record = r }
 }
@@ -28,24 +25,20 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private var fromBar: Bool
     private let washes = UIView(), songs = UIView(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
     private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton()
-    /// The songs of this record that are arriving, to light up the ones that land.
     private var arriving: Set<String> = []
     /// The record as a whole isn't downloaded, so each song says whether it is.
     private var apart = false
     private let veil = Fade([.clear, .black, .black, .clear], [0, 0.1, 0.8, 1])
     private var controls: UIHostingController<Controls>!
     private let shade = UIView()
-    /// Dragged far enough down that the clock is over the page behind.
     private var clear = false { didSet { if clear != oldValue { setNeedsStatusBarAppearanceUpdate() } } }
     private let swipe = UIPanGestureRecognizer(), pull = UIPanGestureRecognizer(), queue = QueueView(), foot = Foot()
     private var front: Front?, coming: Front?, comingTo: Record?, way = 0
     /// The space at the top when a drag began. It would shrink as the page moves down.
     private var held: CGFloat?
     private var titleHeight: CGFloat = 34, travel: CGFloat = 1, laid = CGSize.zero, laidTop: CGFloat = 0
-    /// There are more songs than fit.
     private var long = false
 
-    /// A cover and the colours behind it.
     private struct Front { let album: Album, art: Slab, wash: Wash }
 
     init(model: Model, record r: Record, page: (any Covers)?, fromBar: Bool) {
@@ -53,7 +46,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         self.page = page
         self.fromBar = fromBar
         super.init(nibName: nil, bundle: nil)
-        // Before the transition, which loads the view.
         read()
         // The page stays on screen underneath, to be seen as this is dragged away.
         modalPresentationStyle = .overFullScreen
@@ -69,7 +61,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The cover in the page or the small player that this one goes back to.
     private var source: UIView? {
         if fromBar, state.here { return model.barCover }
         return page?.cover(state.record) ?? (state.here ? model.barCover : nil)
@@ -89,7 +80,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         list.backgroundColor = .clear
         list.separatorStyle = .none
         list.showsVerticalScrollIndicator = false
-        list.rowHeight = SongCell.high
         list.contentInsetAdjustmentBehavior = .never
         list.dataSource = self
         list.delegate = self
@@ -109,7 +99,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         pill.tag = 1
         grab.addSubview(pill)
         name.accessibilityTraits = .header
-        // Swiping the cover, for VoiceOver.
         name.accessibilityCustomActions = [("Next album", 1), ("Previous album", -1)].map { n, d in
             UIAccessibilityCustomAction(name: n) { [weak self] _ in
                 guard let self, let r = page?.beside(state.record, d) else { return false }
@@ -133,7 +122,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         addChild(controls)
         foot.addSubview(controls.view)
         controls.didMove(toParent: self)
-        // Dragging anywhere scrolls the songs, the cover included.
         view.addGestureRecognizer(list.panGestureRecognizer)
         swipe.addTarget(self, action: #selector(swiped))
         swipe.delegate = self
@@ -162,7 +150,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private var tone: Colours { state.face.map { model.colours($0) } ?? .plain }
     override var preferredStatusBarStyle: UIStatusBarStyle { tone.tone == "light" && !queue.overTop && !clear ? .darkContent : .lightContent }
 
-    /// The player's state reaches the songs and the cover from here.
     override func updateProperties() {
         super.updateProperties()
         let resting = state.here && !model.player.playing
@@ -184,18 +171,12 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         }
     }
 
-    // MARK: Places
-
-    /// Small enough that five or so songs show under it.
     private var big: CGFloat { (view.bounds.width * (Type.isLarge ? 0.5 : 0.68)).rounded() }
     private var wide: CGFloat { view.bounds.width - 40 }
-    /// How far the cover has shrunk.
     private var now: CGFloat { min(1, max(0, list.contentOffset.y / travel)) }
     private var top: CGFloat { max(held ?? view.safeAreaInsets.top, 20) + 10 }
     private var head: CGFloat { top + big + 16 + titleHeight + 12 + line }
-    /// The artist's line.
     private var line: CGFloat { Type.tall(24, 18) }
-    /// How tall the words are beside the small cover.
     private var smallWords: CGFloat { titleHeight * 0.62 + line * 0.75 }
 
     /// Where the cover and words are once the songs have been scrolled this far, from 0 to 1.
@@ -235,16 +216,15 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         guard view.bounds.width > 0 else { return }
         name.numberOfLines = 2
         titleHeight = ceil(name.sizeThatFits(CGSize(width: wide, height: 200)).height)
-        // One line stays one line when it has less room beside the buttons.
         name.numberOfLines = titleHeight > name.font.lineHeight * 1.5 ? 2 : 1
         name.bounds = CGRect(x: 0, y: 0, width: wide, height: titleHeight)
         whoLabel.bounds = CGRect(x: 0, y: 0, width: min(wide, whoLabel.intrinsicContentSize.width + 2), height: line)
-        // The first song ends up 18 under the small cover.
         travel = head - top - (Type.isLarge ? max(78, smallWords + 18) : 78)
         // The spacer is a header view, so the top of the scroll is always 0.
         let h = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: head))
         if list.tableHeaderView?.frame.height != head { list.tableHeaderView = h }
-        let rows = CGFloat(state.tracks.count) * SongCell.high, foot = Controls.high + 27, space = view.bounds.height - head - foot
+        let row = SongCell.high(state.record), rows = CGFloat(state.tracks.count) * row, foot = Controls.high + 27, space = view.bounds.height - head - foot
+        list.rowHeight = row
         list.contentInset.bottom = rows <= space ? 0 : max(foot, view.bounds.height + travel - head - rows)
         long = rows > space
         list.isScrollEnabled = long && !state.queue
@@ -257,20 +237,17 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         for v in box.subviews { (v as? Slab)?.corner = coverCorner / k }
         name.layer.position = p.name
         name.transform = CGAffineTransform(scaleX: p.nameScale, y: p.nameScale)
-        // The download button is on the artist's line, then a circle in the corner.
         let u = min(1, max(0, (now - 0.55) / 0.45)), go = u * u * (3 - 2 * u), w = view.bounds.width
         func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * go }
         keep.small = go
         let kw = lerp(keep.wide, KeepButton.high)
         keep.bounds.size = CGSize(width: kw, height: 44)
         keep.center = CGPoint(x: w - 20 - kw / 2, y: lerp(p.who.y + 5 + line / 2, top + 30))
-        // Long names end before the buttons.
         name.bounds.size.width = go > 0 ? min(wide, (lerp(w - 20, w - 76) - p.name.x) / p.nameScale) : wide
-        whoLabel.bounds.size.width = max(0, min(whoLabel.intrinsicContentSize.width + 2, (lerp(w - 32 - keep.wide, w - 76) - p.who.x) / p.whoScale))
+        whoLabel.bounds.size.width = max(0, min(whoLabel.intrinsicContentSize.width + 2, (lerp(keep.isHidden ? w - 20 : w - 32 - keep.wide, w - 76) - p.who.x) / p.whoScale))
         who.frame = CGRect(x: p.who.x, y: p.who.y - 8, width: whoLabel.bounds.width * p.whoScale, height: 16 + line)
         whoLabel.layer.position = CGPoint(x: 0, y: 8)
         whoLabel.transform = CGAffineTransform(scaleX: p.whoScale, y: p.whoScale)
-        // Songs fade away just under the cover and words, and above the controls.
         let a = max(p.cover.maxY, p.who.y + line * p.whoScale) + 8, h = max(1, view.bounds.height)
         quietly { veil.gradient.locations = [a / h, (a + 22) / h, (h - Controls.high - 52) / h, (h - Controls.high - 17) / h].map { NSNumber(value: $0) } }
     }
@@ -333,10 +310,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         s.insertSubview(shade, at: 0)
     }
 
-    /// The time bar has its own dragging.
     private func inTime(_ p: CGPoint) -> Bool { let y = view.bounds.height - p.y; return y > 95 + Controls.time && y < 150 + Controls.time }
-
-    // MARK: Words
 
     private func fill() {
         let r = state.record, c = tone, ink = UIColor(c.ink)
@@ -367,7 +341,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     private func dress(_ c: SongCell, _ i: Int) {
         guard let t = state.tracks[safe: i] else { return }
-        c.show(t, i + 1, of: state.tracks.count, on: i == state.pick, here: state.here, playing: model.player.playing, coming: arriving.contains(t.id), apart: apart, can: !model.offline || model.downloads.has(t), inLikes: state.record.isLiked, tone)
+        c.show(t, i + 1, of: state.tracks.count, on: i == state.pick, here: state.here, playing: model.player.playing, coming: arriving.contains(t.id), apart: apart, can: !model.offline || model.downloads.has(t), inLikes: state.record.isLiked, cover: state.record.kind == .playlist ? model.lists.byID[t.album] : nil, tone)
     }
 
     func tableView(_ t: UITableView, didSelectRowAt p: IndexPath) {
@@ -390,7 +364,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
             Model.menu(song: song) { self?.play(song, i) } add: { next in
                 let (from, at) = model.place(song, i, in: r)
-                model.add(model.waiting(from).filter { $0.index == at }, next: next, from: self?.front?.art)
+                model.add([Portion(record: from, at: at)], next: next, from: self?.front?.art)
             }
         }
     }
@@ -405,8 +379,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         q.visiblePath = UIBezierPath(roundedRect: cell.contentView.bounds.insetBy(dx: 8, dy: 0), cornerRadius: 14)
         return UITargetedPreview(view: cell.contentView, parameters: q)
     }
-
-    // MARK: Queue
 
     private func toggleQueue() {
         let on = !queue.open
@@ -426,7 +398,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     func queueChanged(turning: Bool) { if state.card, !queue.bare { toggleQueue() } else { queue.sync(turning: turning) } }
 
-    /// Where something you add lands: the queue button.
     var landing: UIView { foot.target }
 
     func added(_ n: Int) {
@@ -436,8 +407,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         counting = Task { try? await Task.sleep(for: .seconds(1.1)); if !Task.isCancelled { state.added = nil } }
     }
     private var counting: Task<Void, Never>?
-
-    // MARK: Changing records
 
     private func make(_ a: Album) -> Front {
         let s = Slab(), w = Wash(a)
@@ -462,7 +431,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         shift(0)
     }
 
-    /// From 0, this cover, to 1, the next one.
     private func shift(_ p: CGFloat) {
         let x = big / 2, d = CGFloat(way)
         front?.art.center.x = x - d * p * step
@@ -520,7 +488,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         lay()
     }
 
-    /// The player moved to another song.
     func follow(from was: Record?) {
         guard let s = model.player.song else { return }
         let d = model.player.forward ? 1 : -1
@@ -583,7 +550,6 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 /// Holds the controls. With the queue open, the space above the time bar belongs to the list.
 private final class Foot: UIView {
     var open = false
-    /// The middle of the queue button.
     let target = UIView()
     init() {
         super.init(frame: .zero)
@@ -596,7 +562,6 @@ private final class Foot: UIView {
     override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { p.y >= (open ? Controls.words + 4 : 0) && super.point(inside: p, with: e) }
 }
 
-/// Room's cover, with its shadow and, in Room, its own light behind it.
 final class Slab: UIView {
     let cover = CoverView()
     private let halo = UIImageView()
@@ -614,18 +579,15 @@ final class Slab: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Paused, it sits back a little and its light goes down.
     func rest(_ on: Bool) {
         transform = on ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity
         resting = on
         halo.alpha = strength * (on ? 0.45 : 1)
     }
 
-    /// The cover's own colours, spilling out from behind it.
     func glow(_ a: Album) {
         insertSubview(halo, belowSubview: cover)
         let c = model.colours(a), key = UIColor(c.key).cgColor
-        // Light doesn't show on a pale background, where other colours would only look like a smudge.
         strength = c.tone == "light" ? 0.4 : 1
         halo.alpha = strength * (resting ? 0.45 : 1)
         lighting = Task { [weak self] in
@@ -646,7 +608,6 @@ final class Slab: UIView {
 
 /// A cover blurred past its own edges. Made once and small, so nothing blurs while it moves.
 nonisolated enum Halo {
-    /// How far it reaches past each side, as a part of the cover.
     static let spill: CGFloat = 0.35
     private static let side: CGFloat = 96
 
@@ -670,7 +631,6 @@ nonisolated enum Halo {
     }
 }
 
-/// A record's colours, filling the screen. They sweep in from the side.
 private final class Wash: UIImageView {
     private var veil: Fade?
 
@@ -688,14 +648,15 @@ private final class Wash: UIImageView {
     }
 }
 
-/// A song in Room.
 final class SongCell: UITableViewCell {
-    private let number = label(.digits(17), .white), title = label(.round(17)), time = label(.digits(15)), bars = Bars(), spinner = Spinner(), lamp = UIView(), mark = SongMark(), heart = LikeMark()
+    private let number = label(.digits(17), .white), title = label(.round(17)), sub = label(.round(15)), cover = CoverView(), time = label(.digits(15)), bars = Bars(), spinner = Spinner(), lamp = UIView(), mark = SongMark(), heart = LikeMark()
 
-    /// Where the song names start, past the longest number.
     private var names: CGFloat = 54
     /// Large text gets two lines, and leaves out how long the song is.
-    static var high: CGFloat { Type.isLarge ? 14 + 2 * Type.tall(21, 17) : Type.tall(46, 17) }
+    static func high(_ r: Record) -> CGFloat { r.kind == .playlist ? 18 + one + two : Type.isLarge ? 14 + 2 * Type.tall(21, 17) : Type.tall(46, 17) }
+    private static var one: CGFloat { Type.tall(22, 17) }
+    private static var two: CGFloat { Type.tall(20, 15) }
+    private static let side: CGFloat = 44
 
     override init(style: CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -703,12 +664,11 @@ final class SongCell: UITableViewCell {
         selectionStyle = .none
         time.textAlignment = .right
         time.isHidden = Type.isLarge
-        title.numberOfLines = Type.isLarge ? 2 : 1
         lamp.alpha = 0
         lamp.layer.cornerRadius = 12
         lamp.layer.cornerCurve = .continuous
         spinner.isHidden = true
-        for v in [lamp, number, title, time, bars, spinner, mark, heart] { contentView.addSubview(v) }
+        for v in [lamp, cover, number, title, sub, time, bars, spinner, mark, heart] { contentView.addSubview(v) }
         mark.spins = false
         mark.changed = { [weak self] in self?.setNeedsLayout() }
         heart.changed = { [weak self] in self?.setNeedsLayout() }
@@ -717,21 +677,29 @@ final class SongCell: UITableViewCell {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ t: Track, _ n: Int, of all: Int, on: Bool, here: Bool, playing: Bool, coming: Bool, apart: Bool, can: Bool, inLikes: Bool, _ c: Colours) {
+    func show(_ t: Track, _ n: Int, of all: Int, on: Bool, here: Bool, playing: Bool, coming: Bool, apart: Bool, can: Bool, inLikes: Bool, cover a: Album?, _ c: Colours) {
         let ink = UIColor(on ? c.ink : c.dim)
         number.text = String(n)
-        names = 20 + CGFloat(max(2, String(all).count)) * 10.5 * Type.scale(17) + 13
-        title.text = t.artist.map { "\(t.title), \($0)" } ?? t.title
+        names = 20 + (a == nil ? CGFloat(max(2, String(all).count)) * 10.5 * Type.scale(17) : Self.side) + 13
+        let who = a == nil ? t.artist : t.artist ?? a!.artist, name = who.map { "\(t.title), \($0)" } ?? t.title
+        title.text = a == nil ? name : t.title
+        title.numberOfLines = a == nil && Type.isLarge ? 2 : 1
+        sub.text = a == nil ? nil : who
+        (cover.isHidden, sub.isHidden) = (a == nil, a == nil)
+        if let a { cover.show(a) }
         // In Liked Songs, when you liked it matters more than how long it is.
         time.text = inLikes ? Liked.day(model.liked(t) ?? 0) : clock(Double(t.ms) / 1000)
         title.font = .round(17, on ? .semibold : .regular)
-        for l in [number, title, time] { l.textColor = ink }
-        bars.colour = ink
+        for l in [number, title, sub, time] { l.textColor = ink }
+        if a != nil { title.textColor = UIColor(c.ink) }
+        let over = a == nil ? ink : .white
+        bars.colour = over
         bars.isHidden = !(on && here)
         let ring = coming && !(on && here)
-        number.isHidden = on && here || ring
+        number.isHidden = on && here || ring || a != nil
+        cover.shade = on && here || ring ? 0.5 : 0
         spinner.isHidden = !ring
-        spinner.colour = ink
+        spinner.colour = over
         mark.track = apart ? t : nil
         mark.colour = ink
         heart.track = inLikes ? nil : t
@@ -739,15 +707,14 @@ final class SongCell: UITableViewCell {
         lamp.backgroundColor = UIColor(c.ink)
         // One you stop liking stays until you leave, so a wrong tap is easy to undo.
         let liked = model.isLiked(t)
-        for v in [number, title, time] { v.alpha = !can ? 0.4 : inLikes && !liked ? 0.45 : 1 }
+        for v in [number, cover, title, sub, time] { v.alpha = !can ? 0.4 : inLikes && !liked ? 0.45 : 1 }
         bars.moving = on && here && playing
-        accessibilityLabel = "\(n), \(title.text!), \(time.text!)"
+        accessibilityLabel = "\(n), \(name), \(time.text!)"
         accessibilityValue = [liked ? "Liked" : nil, coming ? "Downloading" : can ? mark.words : "Not downloaded"].compactMap(\.self).joined(separator: ", ")
         setNeedsLayout()
         accessibilityTraits = on ? [.button, .selected] : .button
     }
 
-    /// It has just arrived.
     func light() { lamp.layer.fade(from: 0.2, to: 0, 0.7) }
 
     override func setHighlighted(_ h: Bool, animated: Bool) { contentView.alpha = h ? 0.6 : 1 }
@@ -756,17 +723,20 @@ final class SongCell: UITableViewCell {
         super.layoutSubviews()
         let w = contentView.bounds.width, h = contentView.bounds.height
         lamp.frame = CGRect(x: 12, y: 4, width: w - 24, height: h - 8)
-        spinner.center = CGPoint(x: 27, y: h / 2)
-        // Numbers start where the title and the controls do.
+        let side = Self.side, art = !cover.isHidden
+        cover.frame = CGRect(x: 20, y: (h - side) / 2, width: side, height: side)
+        spinner.center = CGPoint(x: art ? cover.center.x : 27, y: h / 2)
         number.frame = CGRect(x: 20, y: 0, width: names - 20, height: h)
-        bars.frame.origin = CGPoint(x: 20, y: (h - 16) / 2)
+        bars.frame.origin = CGPoint(x: art ? cover.center.x - bars.bounds.width / 2 : 20, y: (h - 16) / 2)
         let tw = time.isHidden ? 0 : max(Type.tall(60, 15), time.intrinsicContentSize.width + 6)
         time.frame = CGRect(x: w - 20 - tw, y: 0, width: tw, height: h)
-        // In one column, whatever the times are.
         let end = w - 20 - (time.isHidden ? 0 : max(Type.tall(42, 15), time.intrinsicContentSize.width + 6))
         heart.center = CGPoint(x: end - 4 - LikeMark.side / 2, y: h / 2)
         let marks = heart.isHidden ? end : end - LikeMark.side - 10
         mark.center = CGPoint(x: marks - SongMark.side / 2, y: h / 2)
         title.frame = CGRect(x: names, y: 0, width: (!mark.isHidden ? marks - SongMark.side - 10 : !heart.isHidden ? marks : w - 24 - tw) - names, height: h)
+        guard art else { return }
+        title.frame = CGRect(x: names, y: 9, width: title.frame.width, height: Self.one)
+        sub.frame = CGRect(x: names, y: 9 + Self.one, width: title.frame.width, height: Self.two)
     }
 }

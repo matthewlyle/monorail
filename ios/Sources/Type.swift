@@ -3,11 +3,9 @@ import UIKit
 /// How text follows the iPhone's text size. It grows to about twice as large, like Apple's own music app, and the layouts grow with it.
 enum Type {
     static var size: UIContentSizeCategory { min(UIApplication.shared.preferredContentSizeCategory, .accessibilityLarge) }
-    /// The largest sizes, where words need the space more than covers do.
     static var isLarge: Bool { size.isAccessibilityCategory }
     private static var known: (UIContentSizeCategory, [CGFloat: CGFloat]) = (.large, [:])
 
-    /// How much larger than usual text of this size is.
     static func scale(_ points: CGFloat) -> CGFloat {
         let now = size
         if known.0 != now { known = (now, [:]) }
@@ -25,15 +23,11 @@ enum Type {
 
 /// What you feel when you touch something. The iPhone's own setting for this is followed.
 enum Touch {
-    /// Something started, stopped or landed.
     static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    /// Something large opened or closed.
     static func soft() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-    /// Something moved one step, or would happen if you let go now.
     static func step() { UISelectionFeedbackGenerator().selectionChanged() }
     static func done() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     static func no() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
 }
 
-/// For VoiceOver, when something changes away from what you're on.
 func announce(_ s: String) { UIAccessibility.post(notification: .announcement, argument: s) }

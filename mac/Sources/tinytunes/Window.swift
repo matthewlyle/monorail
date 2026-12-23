@@ -13,7 +13,6 @@ struct Contents: View {
                 if model.lists.library.albums.isEmpty || model.trouble != nil && !model.isOpen { Note(size: s) }
                 Bar()
                 SpeakerList()
-            // The welcome lies over everything.
             case .signedOut, .waiting, .choosing: EmptyView()
             }
         }
@@ -40,7 +39,6 @@ struct Still: ButtonStyle {
 /// Controls light up a little under the pointer, and dip when pressed.
 struct Dip<S: Shape>: ButtonStyle {
     var shape: S
-    /// The colour of the words or icon. The light is a little of it.
     var ink: Color
     var lights = true
 
@@ -56,7 +54,6 @@ struct Dip<S: Shape>: ButtonStyle {
                 .onHover { over = $0 }
                 .scaleEffect(pressed ? 0.95 : 1).animation(.snappy(duration: 0.2), value: pressed)
         }
-        /// Lights everything, for pictures in checks.
         private static var shown: Bool { ProcessInfo.processInfo.environment["TINYTUNES_LIT"] != nil }
     }
 }

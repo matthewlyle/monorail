@@ -1,27 +1,22 @@
 import AppKit
 import SwiftUI
 
-/// Where things go on an artist's page, at one window size.
 struct ArtistPlace {
     static let mid: CGFloat = 66, wide: CGFloat = 500, line: CGFloat = 24, song: CGFloat = 58, inset: CGFloat = 118
     let margin: CGFloat, hero: CGFloat, mark: CGSize, from: CGFloat, columns: Int, bio: CGFloat, top: CGFloat
-    /// The top of the row with the word Records and its buttons.
     var row: CGFloat { top - 46 }
 
     init(_ size: CGSize, logo: CGSize?, name: CGSize, lines: Int, open: Bool, songs: Int, bare: Bool = false) {
         margin = (size.width * 0.05).rounded()
-        // As tall as it can be with Play still above the bar.
         hero = bare ? 250 : max(230, min(size.width * 0.5, size.height - 330, 700)).rounded()
         let room = size.width - 2 * margin
         if let l = logo, l.height > 0 {
-            // Every logo gets the same area, so a wide one and a tall one look the same size.
             let a = l.width / l.height, w = min((34_000 * a).squareRoot(), room, 430, 132 * a)
             mark = CGSize(width: w, height: w / a)
         } else {
             let fit = min(1, room / max(1, name.width))
             mark = CGSize(width: name.width * fit, height: name.height * fit)
         }
-        // The logo sits across the picture's bottom edge, and everything under it is on black. Without a picture it's nearer the top.
         from = bare ? 100 : max(96, hero - mark.height * 0.6).rounded()
         columns = max(1, min(3, Int((room + 24) / 274)))
         bio = lines == 0 ? 0 : 10 + Self.line * CGFloat(open ? lines : min(2, lines))
@@ -36,39 +31,32 @@ struct ArtistPlace {
     var lines = 0
     var open = false
     var place = ArtistPlace(.zero, logo: nil, name: .zero, lines: 0, open: false, songs: 0)
-    /// How the records are ordered here. Every artist's page starts with the newest.
     var sort = Sort.year { didSet { if sort != oldValue { resort() } } }
     let filter = Filter(least: 4)
-    /// The similar artists' photos.
     @ObservationIgnored var faces: [String: CGImage] = [:]
     @ObservationIgnored var visit: (String) -> Void = { _ in }
     @ObservationIgnored var toggle: () -> Void = {}
     @ObservationIgnored var play: () -> Void = {}
     @ObservationIgnored var resort: () -> Void = {}
 
-    /// Three records or fewer don't need sorting.
     var sorts: Bool { records >= 4 }
     func isSorting(_ m: Model) -> Bool { m.menu == .records(filter.id) }
     func hasMenu(_ m: Model) -> Bool { isSorting(m) || filter.isOpen(m) }
     var isNarrow: Bool { filter.isOn }
-    /// How many are left.
     var left: Int { filter.isOn ? filter.left : filter.total }
 }
 
-/// An artist: their picture and logo, a little about them, the songs you've played most, and all their records.
 final class ArtistPage: Page {
     let name: String
     let shelf: Shelf
     private let words = ArtistWords(), stage = Clear(), above = Clear(), sides = CALayer(), soft = CALayer(), pic = CALayer(), scene = CALayer(), glow = CALayer(), mark = CALayer(), lettering: CATextLayer
     private let fades = [CAGradientLayer(), CAGradientLayer()], dim = CAGradientLayer(), join = CAGradientLayer()
     private var foot: NSHostingView<AnyView>!, back: NSHostingView<AnyView>!
-    private var backdrop: Backdrop?, all: [Entry] = [], hadMenu = false, logo: CGImage?, nameSize = CGSize.zero, settled = false, task: Task<Void, Never>?
-    /// Whether it opens out of a photo.
+    private var backdrop: Backdrop?, hadMenu = false, logo: CGImage?, nameSize = CGSize.zero, settled = false, task: Task<Void, Never>?
     var came = false
     override var shelves: [Shelf] { [shelf] }
     override var inset: CGFloat { ArtistPlace.inset }
 
-    /// Only draws. Clicks go through it.
     private final class Clear: NSView {
         override var isFlipped: Bool { true }
         override func hitTest(_ p: NSPoint) -> NSView? { nil }
@@ -82,8 +70,7 @@ final class ArtistPage: Page {
         words.play = play
         words.visit = { [weak self, model] n in model.openArtist(n, face: self?.face(n)) }
         words.toggle = { [weak self] in self?.toggle() }
-        words.resort = { [weak self] in self?.resort() }
-        words.filter.isPlayed = { [model] in model.isPlayed($0) }
+        words.resort = { [weak self] in self?.sift() }
         words.filter.changed = { [weak self] in self?.sift() }
 
         addSubview(stage, positioned: .below, relativeTo: contentView)
@@ -104,7 +91,6 @@ final class ArtistPage: Page {
         for f in [dim] + fades { scene.addSublayer(f) }
         // The page is black, so darkening the picture is the same as fading it out.
         fades[1].colors = Self.black([0.4, 0])
-        // A picture melts into its soft sides, which get darker towards the window's edges.
         let curve = Self.curve
         for l in [dim, join] { (l.startPoint, l.endPoint) = (CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5)) }
         join.colors = Self.black(curve + curve.reversed())
@@ -147,14 +133,11 @@ final class ArtistPage: Page {
         return h
     }
 
-    // MARK: From a round photo
-
     override func face(_ name: String) -> CGImage? { words.faces[name] }
 
     private var filled: CGRect { let b = scene.bounds; return CGRect(x: 0, y: (b.height - b.width) * 0.22, width: b.width, height: b.width) }
     private var left = 0.0
 
-    /// Until the picture is here, a soft copy of the photo you clicked stands in for it.
     func comes(from f: CGImage) {
         came = true
         quietly {
@@ -164,13 +147,11 @@ final class ArtistPage: Page {
         }
     }
 
-    /// The picture fades in, soft at first, while the page with the photo fades out.
     func arrive() {
         quietly {
             left = CACurrentMediaTime()
             stage.layer!.glide("opacity", to: 1, 0.3, after: 0.03, from: 0)
             if sides.contents != nil { pic.glide("opacity", to: 1, 0.34, after: 0.1, from: 0) }
-            // Words that are still being looked up come in by themselves.
             for (v, at, up) in [(head!, 0.12, 14), (above, 0.12, 14), (shelf, 0.17, 18), (foot!, 0.17, 18)] as [(NSView, Double, CGFloat)] where v.alphaValue > 0 {
                 v.layer!.glide("opacity", to: 1, 0.34, after: at, from: 0, (0.2, 0.7, 0.2, 1))
                 v.layer!.glide("transform.translation.y", to: 0, 0.34, after: at, from: up, (0.2, 0.7, 0.2, 1))
@@ -179,19 +160,16 @@ final class ArtistPage: Page {
         }
     }
 
-    // MARK: What it shows
+    private var entries: [Entry] { model.entries(.by(name), self.words.sort, self.words.filter) }
 
-    func show(_ e: [Entry]) {
-        all = e
+    func show() {
+        let e = entries
         shelf.show(e)
         words.records = e.count
-        words.filter.all = e.compactMap(\.covers.first)
-        words.filter.count()
         let now: Artist? = try? model.engine.now("artist", ["name": name, "ask": false])
         words.artist = now
         // Room for a bio is kept until it's clear there isn't one.
         words.lines = 2
-        // A picture that's already here is there from the start.
         if let now, now.known || now.art != nil, let b = model.art.ready(now) {
             put(b)
             quietly { soft.opacity = 0 }
@@ -201,7 +179,6 @@ final class ArtistPage: Page {
         hold()
         hide(true)
         task = Task { [weak self, model, name] in
-            // A first visit waits a moment for the logo, and then goes without it.
             let late = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1.5))
                 if let self, !settled, let now { settle(now) }
@@ -217,7 +194,6 @@ final class ArtistPage: Page {
         for v in [head!, foot!, above] as [NSView] {
             if on { v.alphaValue = 0 } else if v.alphaValue < 1 {
                 v.alphaValue = 1
-                // Never before the picture has opened.
                 quietly { v.layer!.glide("opacity", to: 1, 0.24, after: max(0, (left + 0.2 * slow - CACurrentMediaTime()) / slow), from: 0) }
             }
         }
@@ -243,12 +219,10 @@ final class ArtistPage: Page {
             put(b)
             pic.fade(from: 0, to: pic.opacity, 0.32)
             sides.fade(from: 0, to: 1, 0.32)
-            // The stand-in goes once it's covered.
             if soft.contents != nil { soft.fade(from: soft.presentation()?.opacity ?? soft.opacity, to: 0, 0.3, after: b.kind == .wash ? 0 : 0.4) }
         }
     }
 
-    /// Until the picture is here, the newest cover's colours hold its place.
     private func hold() {
         guard !came, backdrop == nil, soft.contents == nil else { return }
         let newest = shelf.entries.first?.covers.first
@@ -264,7 +238,6 @@ final class ArtistPage: Page {
             pic.contents = b.image
             pic.opacity = b.kind == .wash ? 0.6 : 1
             sides.contents = b.sides
-            // The middle of the soft copy, or the colours.
             glow.contents = b.sides ?? b.image
             glow.contentsRect = b.sides == nil ? CGRect(x: 0, y: 0, width: 1, height: 1) : CGRect(x: 1.0 / 3, y: 0.2, width: 1.0 / 3, height: 0.4)
             scenery()
@@ -283,7 +256,6 @@ final class ArtistPage: Page {
         return max(1, Int((h / ArtistPlace.line).rounded(.up)))
     }
 
-    /// Opens and closes the whole bio. What's under it moves along.
     private func toggle() {
         guard words.lines > 2 else { return }
         let was = [shelf, foot!].map { $0.layer!.position }
@@ -295,29 +267,16 @@ final class ArtistPage: Page {
         quietly { for (v, from) in zip([shelf, foot!], was) { v.layer!.spring("position", from, v.layer!.position, time: 0.42) } }
     }
 
-    // MARK: Filter and sort
-
-    private func resort() {
-        all = model.lists.albums(words.sort, by: name)
-        words.filter.all = all.compactMap(\.covers.first)
-        withAnimation(.snappy46) { words.filter.count() }
-        sift()
-    }
-
-    /// Where the page is scrolled to when the row with the buttons sits right under the logo.
     private var high: CGFloat { place.row - inset }
 
-    /// Shows what the filters let through. The row with the buttons stays where it is, unless you were further down.
     private func sift() {
-        let f = words.filter, l = f.isOn ? all.filter { $0.covers.first.map(f.passes) ?? false } : all
-        let y = contentView.bounds.minY, to = min(y, max(0, high)), was = foot.layer!.position
+        let l = entries, y = contentView.bounds.minY, to = min(y, max(0, high)), was = foot.layer!.position
         shelf.selected = nil
         shelf.change(to: l, scrolled: y - to, height: bounds.height - 140) { arrange(); scroll(to: to) }
         if !model.calm { quietly { foot.layer!.spring("position", was, foot.layer!.position, time: 0.42) } }
         CATransaction.flush()
     }
 
-    /// A menu needs room under it, so the page moves up when there isn't enough.
     private func makeRoom() {
         let y = contentView.bounds.minY, low = place.row - y
         guard words.filter.isOpen(model) ? low > inset : low + 250 > bounds.height - 86, high > y else { return }
@@ -328,8 +287,6 @@ final class ArtistPage: Page {
             contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: high))
         }
     }
-
-    // MARK: Layout
 
     private var place: ArtistPlace { words.place }
 
@@ -397,7 +354,6 @@ final class ArtistPage: Page {
 
     private static func soft(_ x: CGFloat) -> CGFloat { let u = max(0, min(1, x)); return u * u * (3 - 2 * u) }
 
-    /// Scrolling carries the logo up level with the back button, getting smaller as it goes. The picture falls back behind it, going a little soft, and is gone before the logo lands. Only then does the top turn solid, with a trace of the picture's colours.
     override func moved() {
         super.moved()
         let y = contentView.bounds.minY, p = place, box = p.mark
@@ -409,7 +365,6 @@ final class ArtistPage: Page {
         quietly {
             mark.transform = CATransform3DMakeScale(z, z, 1)
             mark.position = CGPoint(x: (bounds.width - box.width * z) / 2, y: max(ArtistPlace.mid, p.from + box.height / 2 - y) - box.height * z / 2)
-            // Pulled down past the top, the picture grows to fill the gap.
             let near = model.calm ? 0 : 0.06 * min(1, max(0, y / max(1, end * 1.4)))
             scene.position = CGPoint(x: bounds.width / 2, y: y > 0 ? -y * (model.calm ? 0.55 : 0.415) - p.hero * near : 0)
             let grow = 1 + near + max(0, -y) / max(1, p.hero)
@@ -448,12 +403,9 @@ final class ArtistPage: Page {
         edge.isHidden = true
     }
 
-    /// For the checks.
     var rowAt: CGFloat { place.row + 18 - contentView.bounds.minY }
     var look: (settled: Bool, logo: Bool, kind: Backdrop.Kind?, mark: CGRect, pic: CGRect, words: ArtistWords, photo: Float, top: CGFloat) { (settled, logo != nil, backdrop?.kind, mark.frame, pic.frame, words, scene.opacity, edge.isHidden ? 0 : edge.alphaValue) }
 }
-
-// MARK: Words and buttons
 
 private struct BackButton: View {
     let act: () -> Void
@@ -522,7 +474,6 @@ private struct ArtistLead: View {
     }
 }
 
-/// The word, how many, what's chosen, and the same two buttons as on Albums.
 private struct Records: View {
     @Environment(Model.self) private var model
     let words: ArtistWords
@@ -605,7 +556,6 @@ private struct SongRow: View {
     }
 }
 
-/// Similar artists, as many as fit in one row.
 private struct ArtistFoot: View {
     static let side: CGFloat = 112, gap: CGFloat = 22
     @Environment(Model.self) private var model

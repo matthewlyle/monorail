@@ -8,7 +8,8 @@ What Matt asks for is meant for the Mac, iPhone and Android apps, unless they na
 
 1. **Before starting,** read `docs/platforms.md`. It lists every feature and which apps have it.
 2. **Put it in the engine** (`engine/`) when it isn't about looks, touch or the system: rules, order, words sent to Plex, anything all three must agree on. The Mac and iPhone also share `mac/Sources/tinytunes/Shared`. Never fix a shared rule in one app only.
-   **The queue, similar songs, radio, sorting and filters have their rules in two places for now:** Swift for the Mac and iPhone (`Music`, `Lists` and `Filter` in `Shared`), and the engine for Android (`desk.rs`, `lists.rs`). A change to one goes into the other too, until the Mac and iPhone use the engine's.
+   The queue, similar songs, radio, sorting, filters and which files a phone keeps are all decided in the engine (`desk.rs`, `similar.rs`, `radio.rs`, `lists.rs`, `keep.rs`). Playing sound and fetching downloads stay with each app.
+   **Plex Pass features need a Plex Pass.** Plex asks this of other people's apps. Anything Plex sells with it (downloads, its analysis of how music sounds) goes through `perks` in the engine, or `mayDownload` in an app.
 3. **Build it on every platform in the same piece of work.** If one can't be done now, mark it `To do`. If another session has that app's files open, send it a message and still mark it `To do`: a message isn't a feature.
 4. **Update `docs/platforms.md` in the same commit.** `Yes` means built and checked, and `Untested` says what wasn't. Never write `No` or `Later` for Matt: those are their decisions. Until they've decided, it's `Ask`.
 5. **Run `tools/check.sh` before committing.** It builds every app here and tests the engine.
@@ -22,3 +23,4 @@ What Matt asks for is meant for the Mac, iPhone and Android apps, unless they na
 - Never print or commit `fanart-key.txt`, tokens or server addresses.
 - Never quit a copy of tinytunes that Matt has open.
 - Users read "album", never "record".
+- Comments say only what someone would break something without knowing: a limit, a quirk, a trap. Not what the code does, and no history.

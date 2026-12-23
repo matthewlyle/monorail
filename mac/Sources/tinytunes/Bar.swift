@@ -4,14 +4,11 @@ import SwiftUI
 struct BarPlace {
     static let pill: CGFloat = 290, tall: CGFloat = 58, gap: CGFloat = 10, low: CGFloat = 16
     let size: CGSize, count: Int, pill: Bool, small: Bool
-    /// There are speakers, so there's a button for them at the end.
     var speakers = false
 
-    /// One tab. All five are a little narrower in a small window.
     var tab: CGFloat { size.width < 800 && count > 4 ? 70 : 82 }
     var tabs: CGFloat { tab * CGFloat(count) + 10 }
     private var tabsWide: CGFloat { small ? Self.tall : tabs }
-    /// A little narrower in the smallest window, to leave room for the speaker button.
     var pillWide: CGFloat { min(Self.pill, size.width - 32 - tabsWide - Self.gap - (speakers ? Self.gap + Self.tall : 0)) }
     var frame: CGRect {
         let w = tabsWide + (pill ? Self.gap + pillWide : 0) + (speakers ? Self.gap + Self.tall : 0)
@@ -22,7 +19,6 @@ struct BarPlace {
     var cover: CGRect { CGRect(x: pillFrame.minX + 10, y: pillFrame.minY + 8, width: 42, height: 42) }
 }
 
-/// Four tabs in glass, with the playing record beside them. In that record's Room it's one round button.
 struct Bar: View {
     @Environment(Model.self) private var model
 
@@ -71,7 +67,6 @@ private struct Tabs: View {
             }
         }
         .padding(5)
-        // The round button is a window onto the tab you came from.
         .offset(x: small ? (BarPlace.tall - tab) / 2 - 5 - at * tab : 0)
         .frame(width: small ? BarPlace.tall : model.bar.tabs, height: BarPlace.tall, alignment: .leading)
         .clipShape(.capsule).contentShape(.capsule)
@@ -79,7 +74,6 @@ private struct Tabs: View {
     }
 }
 
-/// The record that's playing. It leaves when that record fills the window.
 private struct Playing: View {
     @Environment(Model.self) private var model
     let song: Queued

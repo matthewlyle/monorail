@@ -70,12 +70,9 @@ import kotlin.math.max
 import kotlin.math.pow
 
 val grey = Color(0xFFABABAB)
-/** The bar, menus and sheets. */
 val panel = Color(0xFF1E1E1F)
 val raised = Color(0xFF2A2A2C)
 val coverCorner = 6.dp
-
-// Type
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun face(w: Int, size: Float) = Font(R.font.google_sans_flex, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w), FontVariation.Setting("ROND", 100f), FontVariation.Setting("opsz", size)))
@@ -87,9 +84,7 @@ fun round(size: Number, weight: Int = 400, digits: Boolean = false, align: TextA
     platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
 
-/** How the layouts follow the phone's text size. */
 object Type {
-    /** The largest sizes, where words need the space more than covers do. */
     val isLarge: Boolean @Composable get() = LocalConfiguration.current.fontScale >= 1.45f
     /** A height that holds text of this size, and never gets smaller than usual. */
     @Composable fun tall(h: Number, points: Number): Dp { val k = with(LocalDensity.current) { points.toFloat().sp.toDp().value } / points.toFloat(); return ceil(h.toFloat() * max(1f, k)).dp }
@@ -100,8 +95,6 @@ object Type {
 
 @Composable fun Icon(@DrawableRes id: Int, size: Dp, colour: Color = Color.White, modifier: Modifier = Modifier) =
     Image(painterResource(id), null, modifier.size(size), colorFilter = ColorFilter.tint(colour))
-
-// Movement
 
 /** With Remove animations on, movement becomes a short fade. Compose would make it nothing at all, so ours keeps its own pace. */
 val calm get() = !ValueAnimator.areAnimatorsEnabled()
@@ -116,27 +109,21 @@ suspend fun Moving.to(v: Float, spec: AnimationSpec<Float>, speed: Float = veloc
 fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 fun ease(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
-// Touch
-
 /** What you feel when you touch something. The phone's own setting for this is followed. */
 object Touch {
     var view: View? = null
     private fun give(c: Int) { view?.performHapticFeedback(c) }
-    /** Something started, stopped or landed. */
     fun tap() = give(HapticFeedbackConstants.CONTEXT_CLICK)
-    /** Something moved one step. */
     fun step() = give(HapticFeedbackConstants.SEGMENT_TICK)
     /** It would happen if you let go now, or not any more. */
     fun armed(on: Boolean) = give(if (on) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE)
     fun switch(on: Boolean) = give(if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF)
-    /** Something large opened or closed. */
     fun soft() = give(HapticFeedbackConstants.GESTURE_END)
     fun lift() = give(HapticFeedbackConstants.LONG_PRESS)
     fun done() = give(HapticFeedbackConstants.CONFIRM)
     fun no() = give(HapticFeedbackConstants.REJECT)
 }
 
-/** Shrinks under your finger instead of rippling. */
 fun Modifier.press(label: String? = null, small: Float = 0.96f, enabled: Boolean = true, role: Role = Role.Button, hint: String? = null, held: (() -> Unit)? = null, tap: () -> Unit): Modifier = composed {
     val s = remember { MutableInteractionSource() }
     val on by s.collectIsPressedAsState()
@@ -152,7 +139,6 @@ fun Modifier.press(label: String? = null, small: Float = 0.96f, enabled: Boolean
     }
 }
 
-/** One cover. Until it loads, its own main colour holds the space. */
 @Composable fun CoverArt(a: Album, modifier: Modifier = Modifier, size: Int = Art.SMALL, shape: Shape = RoundedCornerShape(coverCorner), shade: Float = 0f) =
     Pictured(a.id to size, { music.art.ready(a, size) ?: if (size != Art.SMALL) music.art.ready(a, Art.SMALL) else null }, { music.art.cover(a, size) }, music.colours(a).key, a.title.takeIf { a.thumb == null }, modifier, shape, shade)
 

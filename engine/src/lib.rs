@@ -5,6 +5,7 @@ pub mod colour;
 mod desk;
 mod genre;
 pub mod home;
+mod keep;
 mod likes;
 mod libraries;
 mod lists;
@@ -36,12 +37,10 @@ pub struct Album {
     pub added: u64,
     pub played: Option<u64>,
     pub thumb: Option<String>,
-    /// The letter its artist is filed under, or # for anything else.
     #[serde(default)]
     pub letter: String,
     #[serde(default)]
     pub genres: Vec<String>,
-    /// Every song on it is in a lossless format.
     #[serde(default)]
     pub lossless: bool,
 }
@@ -60,7 +59,6 @@ pub struct Track {
     pub part: String,
     #[serde(default)]
     pub played: Option<u64>,
-    /// How many times.
     #[serde(default)]
     pub plays: u32,
     /// How much a second of its own file takes, and all of it.
@@ -70,7 +68,6 @@ pub struct Track {
     pub bytes: Option<u64>,
 }
 
-/// A song's own file: where it is, and how large.
 fn file(media: Vec<plex::Media>) -> Option<(String, Option<u32>, Option<u64>)> {
     media.into_iter().flat_map(|m| m.parts.into_iter().map(move |p| (p.key, m.bitrate, p.size))).find(|p| !p.0.is_empty())
 }
@@ -116,6 +113,14 @@ struct Palettes {
     all: HashMap<String, Palette>,
 }
 
+/// Plex wants apps like this one to keep Plex Pass features for people who have it. Until Plex has answered, nobody does.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+struct Perks {
+    pass: bool,
+    sync: bool,
+}
+impl Perks { fn downloads(self) -> bool { self.pass && self.sync } }
+
 pub struct Engine {
     dir: PathBuf,
     client: Client,
@@ -133,19 +138,18 @@ pub struct Engine {
     likes: Mutex<Vec<likes::Like>>,
     rating: Mutex<()>,
     live: Arc<live::Live>,
-    /// Held while artists are being looked up, so it only happens once at a time.
     learning: Mutex<()>,
     /// Set when the library has just been fetched, so opening it doesn't fetch it again.
     fresh: AtomicBool,
-    /// How much of the library has arrived, in thousandths.
     reached: AtomicU32,
     desk: Mutex<desk::Desk>,
+    keep: Mutex<keep::Keep>,
+    perks: Mutex<Perks>,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
-    /// `platform` is what it's running on, which Plex shows in the list of devices.
     Pin { #[serde(default)] platform: Option<String> },
     PinToken { id: u64, code: String },
     /// Finds the server again. The reply has its credential, for the app to keep in the Keychain.
@@ -159,15 +163,11 @@ enum Request {
     /// The covers Home would show first in a library that isn't open, the first one on top. Without `ask` it's what was there last time.
     Pile { server: String, section: String, ask: bool },
     PileCover { server: String, section: String, thumb: String },
-    /// How much of the library that's being prepared has arrived, from 0 to 1.
     Progress,
-    /// Another library was chosen, or this one after all.
     StopPreparing,
     OpenLibrary { server: String, section: String },
-    /// Removes everything that was saved.
     Forget { #[serde(default)] account: Option<String> },
     Library,
-    /// The songs of one record, or of several one after another.
     Tracks { albums: Vec<String> },
     PlaylistTracks { id: String },
     Home { playing: Option<String> },
@@ -185,23 +185,13 @@ enum Request {
     SendLikes,
     Sync,
     Search { text: String, limit: usize },
-    /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
-    /// With `only`, it's one of those.
-    Similar { album: String, not: HashSet<String>, ask: bool, #[serde(default)] only: Option<HashSet<String>> },
-    /// The song an artist's radio starts with.
     RadioStart { artist: String, #[serde(default)] only: Option<HashSet<String>> },
-    /// What a radio plays next. `track` is the song it's from, or nothing for an artist's. `last` is who the latest songs are by, and `from` is the very latest.
-    /// With `only`, every song is one of those.
-    Radio { artist: String, track: Option<String>, from: Option<String>, not: HashSet<String>, last: Vec<String>, count: usize, ask: bool, #[serde(default)] only: Option<HashSet<String>> },
     /// An artist's page. Without `ask` it answers from what's saved, without the server.
     Artist { name: String, ask: bool },
-    /// Finds out about every artist, slowly, so their pages open complete.
     PrepareArtists,
-    /// One of the server's pictures, at least this large if it has it.
     Picture { path: String, width: u32, height: u32 },
     Cover { album: String, size: u32 },
     Palettes,
-    /// Gets every cover that isn't stored yet, and its colours.
     PrepareCovers,
     Stream { part: String },
     /// A song the server makes smaller as it sends it, from a given second. It can't be moved around in.
@@ -213,13 +203,11 @@ enum Request {
     RoomPlay { room: String, song: sonos::Song, at: f64, #[serde(default)] moving: bool },
     /// Everything that follows, so the room can play on without the app. The answer is whether there's more to send.
     RoomFill { room: String, songs: Vec<sonos::Song> },
-    /// A room still playing from before the app was closed.
     RoomFind,
     RoomResume { room: String },
     RoomPause { room: String },
     RoomSeek { room: String, to: f64 },
     RoomLeave { room: String },
-    /// Another room plays along, or stops doing so.
     RoomJoin { room: String, with: String },
     RoomPart { room: String, with: String },
     RoomHand { room: String, to: String },
@@ -231,6 +219,12 @@ enum Request {
     /// Finds what follows. The reply is nothing when it isn't wanted any more.
     QueueLook,
     List { #[serde(flatten)] ask: lists::Ask },
+    /// What's kept on this phone. The reply is how it is now, and the files to delete.
+    Keep { #[serde(flatten)] act: keep::Act, #[serde(flatten)] here: keep::Here },
+    /// Picks fifty songs of an artist's radio to keep, or others for one that's kept already. The reply is whether it did.
+    KeepRadio { artist: String },
+    /// What the account may do. Without `account` it's what Plex said last time.
+    Perks { #[serde(default)] account: Option<String> },
 }
 
 fn nanos() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) }
@@ -257,14 +251,12 @@ fn save<T: Serialize>(p: &Path, v: &T) -> Result<()> {
     write(p, &serde_json::to_vec(v).map_err(|e| e.to_string())?)
 }
 
-/// A playlist as the apps have it: its songs only when they're asked for.
 fn shown(p: &Playlist) -> Value {
     let mut covers: Vec<&str> = Vec::new();
     for t in &p.tracks { if covers.len() < 4 && !covers.contains(&t.album.as_str()) { covers.push(&t.album) } }
     json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers, "added": p.added, "played": p.played })
 }
 
-/// Joins artists' sort names to their albums: one artist's records together, oldest first.
 fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Album>, HashMap<String, Vec<Track>>) {
     let order: HashMap<String, String> = artists.into_iter().map(|a| (a.rating_key, a.title_sort.unwrap_or(a.title).to_lowercase())).collect();
     let mut lossless: HashMap<String, bool> = HashMap::new();
@@ -320,6 +312,8 @@ impl Engine {
             fresh: AtomicBool::new(false),
             reached: AtomicU32::new(0),
             desk: Mutex::new(desk::Desk::new()),
+            keep: Mutex::default(),
+            perks: Mutex::new(read(&dir.join("perks.json")).unwrap_or_default()),
         }
     }
 
@@ -369,7 +363,6 @@ impl Engine {
         Ok(json!({ "at": on.then_some(x.at), "playlist": l.playlists.iter().find(|p| p.id == likes::ID).map(shown) }))
     }
 
-    /// Tells the server what you like. What can't be sent now waits.
     fn send_likes(&self) {
         let _one = self.rating.lock().unwrap();
         let Ok(s) = self.server() else { return };
@@ -382,14 +375,12 @@ impl Engine {
                 Err(_) => return,
             };
             let mut l = self.likes.lock().unwrap();
-            // Unless you've changed your mind since.
             if let Some(i) = l.iter().position(|o| *o == x) { if gone { l.remove(i); } else { l[i].sent = true } }
             let _ = save(&self.dir.join("likes.json"), &*l);
         }
     }
 
     fn sync(&self) -> Result<()> {
-        // It was fetched a moment ago, to be opened.
         if self.fresh.swap(false, Ordering::Relaxed) { return Ok(()) }
         // First, so the library that comes back already knows about them.
         self.report();
@@ -399,7 +390,6 @@ impl Engine {
         let wanted = |_, _| self.server().is_ok();
         let (artists, albums, tracks) = thread::scope(|sc| {
             let a = sc.spawn(|| self.client.all(&s, 8, "titleSort", wanted));
-            // Songs are most of the work, so they say how far along it is.
             let t = sc.spawn(|| self.client.all(&s, 10, "id", |n, all| {
                 self.reached.store(if all == 0 { 0 } else { (n * 1000 / all).min(1000) as u32 }, Ordering::Relaxed);
                 wanted(n, all)
@@ -432,7 +422,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Playlists and collections, without the ones that have no music in them.
     fn lists(&self, s: &Server, albums: &[Album]) -> Result<(Vec<Playlist>, Vec<Collection>)> {
         let known: HashSet<&str> = albums.iter().map(|a| a.id.as_str()).collect();
         let playlists = self.client.items(s, "/playlists?playlistType=audio")?;
@@ -458,7 +447,6 @@ impl Engine {
         Ok((p, c))
     }
 
-    /// Does six at a time and keeps the order.
     fn together<T: Sync, R: Send>(&self, all: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
         let next = AtomicUsize::new(0);
         let mut done: Vec<(usize, R)> = thread::scope(|sc| {
@@ -476,7 +464,6 @@ impl Engine {
         done.into_iter().map(|d| d.1).collect()
     }
 
-    /// The path of a stored cover, getting it first if needed. The name changes when the cover does.
     fn cover(&self, thumb: &str, size: u32) -> Result<PathBuf> {
         self.picture(thumb, (size, size), size.to_string(), true)
     }
@@ -493,7 +480,6 @@ impl Engine {
         read::<Facts>(&self.dir.join("artists").join(format!("{id}.json"))).filter(|f| f.version == artist::VERSION)
     }
 
-    /// Asks the server and TheAudioDB about an artist, and keeps the answer.
     fn learn(&self, p: &Person) -> Result<Facts> {
         if !p.id.bytes().all(|b| b.is_ascii_digit()) { return Err("bad artist".into()) }
         let dir = self.dir.join("artists");
@@ -548,7 +534,6 @@ impl Engine {
         let mut seen = HashSet::new();
         top.retain(|t| seen.insert(t.title.to_lowercase()));
         top.truncate(6);
-        // One or two songs aren't favourites yet.
         if top.len() < 3 { top.clear() }
         let known = f.is_some();
         let f = f.unwrap_or_default();
@@ -580,17 +565,48 @@ impl Engine {
         Ok(done)
     }
 
+    fn perks(&self) -> Perks { *self.perks.lock().unwrap() }
+    fn check_perks(&self, account: &str) {
+        let (pass, sync) = (self.client.has_pass(account), self.server().ok().and_then(|s| self.client.may_download(&s)));
+        let mut p = self.perks.lock().unwrap();
+        *p = Perks { pass: pass.unwrap_or(p.pass), sync: sync.unwrap_or(p.sync) };
+        let _ = save(&self.dir.join("perks.json"), &*p);
+    }
+
+    /// Plex's own analysis of the music needs a Plex Pass. Without it, genres and years decide.
+    fn nearest(&self, id: &str) -> Vec<String> {
+        if !self.perks().pass { return vec![] }
+        self.server().and_then(|s| self.client.nearest(&s, id)).unwrap_or_default()
+    }
+
+    fn first(&self, artist: &str, only: Option<&HashSet<String>>) -> Option<(String, String)> {
+        let mut dice = radio::Dice::new(nanos());
+        let l = self.library.read().unwrap();
+        radio::early(&radio::by(&l, artist, only, &mut dice), &mut dice).map(|(a, t)| (a.id.clone(), t.id.clone()))
+    }
+
+    fn keep_radio(&self, artist: &str) -> bool {
+        if !self.perks().downloads() { return false }
+        let (at, was) = self.keep.lock().unwrap().radio(artist);
+        let Some(first) = self.first(artist, None) else { return false };
+        let more = |mut not: HashSet<String>| {
+            not.insert(first.1.clone());
+            self.radio(artist, None, None, &not, &[artist.into()], 49, true, None)
+        };
+        let mut l = more(was.clone());
+        if l.len() < 49 && !was.is_empty() { l = more(HashSet::new()) }
+        self.keep.lock().unwrap().tune(artist, &at, [vec![first], l].concat())
+    }
+
     fn similar(&self, album: &str, not: &HashSet<String>, ask: bool, only: Option<&HashSet<String>>) -> Option<String> {
         let known = self.library.read().unwrap().albums.iter().any(|a| a.id == album);
-        // A server that can't say leaves it to the genres.
-        let near = if ask && known { self.server().and_then(|s| self.client.nearest(&s, album)).unwrap_or_default() } else { vec![] };
+        let near = if ask && known { self.nearest(album) } else { vec![] };
         similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), album, not, &near, only)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn radio(&self, artist: &str, track: Option<&String>, from: Option<String>, not: &HashSet<String>, last: &[String], count: usize, ask: bool, only: Option<&HashSet<String>>) -> Vec<(String, String)> {
         let mut dice = radio::Dice::new(nanos());
-        // A song's radio starts from it, then also follows where it has got to. An artist's asks about a few of their songs.
         let seeds: Vec<String> = if !ask { vec![] } else {
             let l = self.library.read().unwrap();
             match track {
@@ -604,12 +620,11 @@ impl Engine {
                 }
             }
         };
-        let near = self.server().map(|s| self.together(&seeds, |id| self.client.nearest(&s, id).unwrap_or_default())).unwrap_or_default();
+        let near = self.together(&seeds, |id| self.nearest(id));
         let near: Vec<String> = (0..near.iter().map(Vec::len).max().unwrap_or(0)).flat_map(|i| near.iter().filter_map(move |n| n.get(i).cloned())).collect();
         radio::choose(&self.library.read().unwrap(), &radio::Ask { artist, song: track.is_some(), near: &near, not, last, count, only }, &mut dice)
     }
 
-    /// What follows, from what's saved.
     fn answer(&self, l: &Library, q: desk::Look) -> desk::Quick {
         match q {
             desk::Look::Similar { album, not, only } => desk::Quick::Album(similar::choose(l, &self.heard.read().unwrap(), now(), &album, &not, &[], only.as_ref())),
@@ -620,10 +635,9 @@ impl Engine {
         }
     }
 
-    /// Asks the server what follows. Nothing waits for it, and an answer nobody wants any more is thrown away.
     fn look(&self) -> Value {
         for again in [false, true] {
-            let Some((turn, q)) = self.desk.lock().unwrap().question() else { return Value::Null };
+            let Some((turn, q)) = self.desk.lock().unwrap().wanted() else { return Value::Null };
             match q {
                 desk::Look::Similar { album, not, only } => {
                     let id = self.similar(&album, &not, only.is_none(), only.as_ref());
@@ -720,14 +734,9 @@ impl Engine {
                 Ok(json!(over))
             }
             Request::Search { text, limit } => v(serde_json::to_value(self.index.read().unwrap().find(&text, limit))),
-            Request::Similar { album, not, ask, only } => Ok(json!(self.similar(&album, &not, ask, only.as_ref()))),
             Request::RadioStart { artist, only } => {
-                let mut dice = radio::Dice::new(nanos());
-                let l = self.library.read().unwrap();
-                let first = radio::early(&radio::by(&l, &artist, only.as_ref(), &mut dice), &mut dice);
-                Ok(json!(first.map(|(a, t)| (&a.id, &t.id))))
+                Ok(json!(self.first(&artist, only.as_ref())))
             }
-            Request::Radio { artist, track, from, not, last, count, ask, only } => Ok(json!(self.radio(&artist, track.as_ref(), from, &not, &last, count, ask, only.as_ref()))),
             Request::Queue { act } => {
                 let l = self.library.read().unwrap();
                 Ok(self.desk.lock().unwrap().act(&l, act, &|q| self.answer(&l, q)))
@@ -736,6 +745,17 @@ impl Engine {
             Request::List { ask } => {
                 let heard = self.heard.read().unwrap();
                 Ok(lists::list(&self.library.read().unwrap(), &|a| home::last_played(a, &heard), &ask))
+            }
+            Request::Keep { act: keep::Act::Add { .. }, .. } if !self.perks().downloads() => Err("no-pass".into()),
+            Request::Keep { act, here } => {
+                let l = self.library.read().unwrap();
+                v(serde_json::to_value(self.keep.lock().unwrap().act(&l, act, &here)))
+            }
+            Request::KeepRadio { artist } => Ok(json!(self.keep_radio(&artist))),
+            Request::Perks { account } => {
+                if let Some(a) = account { self.check_perks(&a) }
+                let p = self.perks();
+                Ok(json!({ "pass": p.pass, "downloads": p.downloads() }))
             }
             Request::Like { track, on } => self.like(track, on),
             Request::SendLikes => { self.send_likes(); Ok(Value::Null) }
@@ -799,7 +819,6 @@ pub unsafe extern "C" fn tt_free(reply: *mut c_char) {
     drop(unsafe { CString::from_raw(reply) })
 }
 
-/// Tries three times, for a server that's briefly too busy.
 fn again<T>(f: impl Fn() -> Result<T>) -> Result<T> {
     for wait in [150, 600] {
         if let Ok(v) = f() { return Ok(v) }

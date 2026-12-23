@@ -38,14 +38,11 @@ import java.util.Locale
 /** Liked Songs, a playlist the engine makes from the songs you like. */
 object Liked {
     const val ID = "liked"
-    /** Its picture goes everywhere a cover does. */
     val cover = Album(ID, "Liked Songs", "", thumb = ID)
 
-    /** A heart in the icon's speaker. */
     val picture: ImageBitmap by lazy {
         val n = 800; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
         fun rgb(vararg l: Int) = IntArray(l.size) { l[it] or (0xFF shl 24) }
-        // A hundred across.
         c.scale(n / 100f, n / 100f)
         p.shader = LinearGradient(16f, -7f, 84f, 107f, rgb(0x3a1145, 0xa02a5e, 0xf0705f), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, 100f, 100f, p)
@@ -65,7 +62,6 @@ object Liked {
         b.asImageBitmap()
     }
 
-    /** Today, Yesterday or Dec 21, with the year when it's another one. */
     fun day(t: Long, now: LocalDate = LocalDate.now()): String {
         if (t <= 0) return ""
         val d = Instant.ofEpochSecond(t).atZone(ZoneId.systemDefault()).toLocalDate(); val l = Locale.getDefault()
@@ -79,7 +75,6 @@ object Liked {
 
 val Record.isLiked get() = !isAlbum && id == Liked.ID
 
-/** A song you just liked or stopped liking, so its heart can beat. */
 class Beat(val track: String, val on: Boolean)
 
 private val spread = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f)
@@ -110,6 +105,5 @@ private val spread = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f)
     }
 }
 
-/** Likes a song, or stops. */
 @Composable fun HeartButton(t: Track, colour: Color, modifier: Modifier = Modifier) =
     Box(modifier.requiredSize(48.dp).press(if (music.isLiked(t)) "Unlike ${t.title}" else "Like ${t.title}", 0.86f) { Touch.tap(); music.like(t) }, Alignment.Center) { Heart(t, 26.dp, colour, outline = true) }

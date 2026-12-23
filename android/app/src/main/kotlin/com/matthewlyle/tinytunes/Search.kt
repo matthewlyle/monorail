@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.put
 
-/** What a result opens: a page or an album, or one song in its album. */
 private class Found(val hit: Hit, val album: Album) {
     val song: Track? = if (hit.kind == "song") music.songs(album.record()).getOrNull(hit.n) else null
     val go: Go? = when (hit.kind) {
@@ -63,7 +62,6 @@ private class Found(val hit: Hit, val album: Album) {
 /** What was typed stays when you come back. */
 private object Typed { var text by mutableStateOf(TextFieldValue("")); var era = -1 }
 
-/** Results as you type. */
 @OptIn(ExperimentalLayoutApi::class) @Composable fun SearchView(p: Page, top: Dp, bottom: Dp) {
     if (Typed.era != music.era) { Typed.era = music.era; Typed.text = TextFieldValue("") }
     val focus = remember { FocusRequester() }; val manager = LocalFocusManager.current; val keys = LocalSoftwareKeyboardController.current; val list = rememberLazyListState(); val up = WindowInsets.isImeVisible
@@ -93,7 +91,6 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
     }
 }
 
-/** One result: its cover, its name, what it's from, and what it is. */
 @Composable private fun Result(f: Found, modifier: Modifier, done: () -> Unit) {
     val h = f.hit; val a = f.album; val k = "hit ${f.key}"; val mark = f.song?.let(music.downloads::mark) ?: Keep.None; val artist = h.kind == "artist"
     val sub = when (h.kind) { "artist", "collection" -> count(h.n, "album"); "playlist" -> count(h.n, "song"); "song" -> "${a.artist}, ${a.title}"; else -> a.artist }
@@ -101,7 +98,7 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
     fun play() { val s = f.song; if (s != null) music.begin(a.record(), h.n) else f.go?.let(music::start) }
     val photo = if (artist) music.library.artists.find { it.name == h.id }?.photo else null
     Row(modifier.fillMaxWidth().height(22.dp + Type.tall(22, 17) + Type.tall(20, 15)).press(small = 0.98f, hint = if (f.song != null) "Play" else "Open", held = {
-        Spots.of(k)?.let { at -> done(); Touch.lift(); deck.menu = Menu(at, { deck.picks(if (f.song == null) f.record else null, f.song, if (artist) h.id else null, ::play) { n -> f.song?.let { deck.add(listOf(a.record() to it), n, at) } ?: f.go?.let { deck.add(it, n, at) } } }, k, Entry(f.go ?: Go.Play(a.record()), h.title, sub, listOf(a), if (artist) Look.Face else Look.Cover, photo = photo)) }
+        Spots.of(k)?.let { at -> done(); Touch.lift(); deck.menu = Menu(at, { deck.picks(if (f.song == null) f.record else null, f.song, if (artist) h.id else null, ::play) { n -> f.song?.let { deck.add(listOf(a.record() to it), n, at) } ?: f.go?.let { deck.add(it, n, at) } } }, Entry(f.go ?: Go.Play(a.record()), h.title, sub, listOf(a), if (artist) Look.Face else Look.Cover, photo = photo)) }
     }) {
         done()
         when (val g = f.go) {
@@ -115,7 +112,6 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
         if (photo != null) PhotoArt(photo, a, m) else CoverArt(a, m, shape = if (artist) CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(coverCorner))
         Column(Modifier.weight(1f).clearAndSetSemantics { }) { Words(h.title, round(17, 600)); Words(sub, round(15), grey) }
         SongMark(mark, grey)
-        // Large text needs the width more than it needs to say what kind of thing it is.
         if (!Type.isLarge) Words(kind, round(15), grey, Modifier.clearAndSetSemantics { })
     }
 }

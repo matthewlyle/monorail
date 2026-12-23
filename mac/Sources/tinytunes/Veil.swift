@@ -1,6 +1,5 @@
 import AppKit
 
-/// Puts the main window out of focus while Settings is open. A click on it closes Settings.
 final class Veil: NSView {
     private static let soft = 16.0, dark = CGColor(gray: 0, alpha: 0.5)
     private var turn = 0
@@ -24,7 +23,6 @@ final class Veil: NSView {
         self.on = on
         turn += 1
         let mine = turn, l = layer!, time = on ? 0.35 : 0.28
-        // Turned around part way, it carries on from where it is.
         let was = isHidden ? nil : l.presentation()
         CATransaction.begin()
         CATransaction.setDisableActions(true)

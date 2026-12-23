@@ -1,15 +1,12 @@
 import AVKit
 import SwiftUI
 
-/// The song, its time and the buttons, under your thumb. A record that isn't playing has one Play button.
 struct Controls: View {
     let state: RoomState, leave: () -> Void, toggle: () -> Void, press: (Bool) -> Void
-    /// How much taller large text makes the song's name and artist, and the times.
     static var words: CGFloat { Type.tall(23, 18) + Type.tall(21, 16) }
     static var time: CGFloat { Type.tall(18, 15) - 18 }
     static var high: CGFloat { 144 + words + time }
 
-    /// Where your finger is on the time bar.
     @State private var drag: Double?
     @State private var back = 0
     @State private var ahead = 0
@@ -34,7 +31,6 @@ struct Controls: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                // Its right edge is the time bar's.
                 if let track {
                     Button { Touch.tap(); model.like(track) } label: { Heart(music: model, track: track, size: 22, calm: model.calm).frame(width: 44, height: 44).contentShape(.rect) }
                         .buttonStyle(Press()).padding(.trailing, -10).accessibilityLabel(model.isLiked(track) ? "Unlike \(track.title)" : "Like \(track.title)")
@@ -43,7 +39,6 @@ struct Controls: View {
             .frame(height: Self.words)
             // A new song has a heart of its own, so that one doesn't beat.
             .id(track?.id).transition(.opacity)
-            // The list shows what's playing.
             .opacity(open ? 0 : 1).accessibilityHidden(open)
             bar(at, long, c, on: here).padding(.top, 4)
             HStack {
@@ -87,7 +82,6 @@ struct Controls: View {
         Text(clock(s)).font(.system(size: Type.points(15), design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
     }
 
-    /// Where it plays, when that isn't this iPhone.
     private var rooms: some View {
         let s = model.speakers, l = s.playing.map(s.name)
         return Label(ListFormatter.localizedString(byJoining: l), systemImage: l.count > 1 ? "hifispeaker.2.fill" : "hifispeaker.fill")
@@ -109,7 +103,6 @@ struct Controls: View {
                     }
                 }.offset(x: -5)
                 Spacer()
-                // The black circle under it is the queue itself.
                 Button(action: toggle) {
                     ZStack {
                         if let n = state.added, !state.queue { Text("+\(n)").font(.system(size: 16, weight: .bold, design: .rounded)).minimumScaleFactor(0.6).transition(.scale(scale: 0.4).combined(with: .opacity)) }
@@ -120,7 +113,6 @@ struct Controls: View {
                 }
                 .buttonStyle(Press(told: press)).accessibilityLabel(state.queue ? "Close the queue" : "Queue")
             }
-            // Previous and Next come out of the Play button once the record plays.
             Group {
                 key("backward.fill", "Previous", 30, back) { back += 1; Touch.tap(); model.skip(-1) }.offset(x: here ? -82 : 0)
                 key("forward.fill", "Next", 30, ahead) { ahead += 1; Touch.tap(); model.skip(1) }.offset(x: here ? 82 : 0)
@@ -151,7 +143,6 @@ private struct Small: UIViewRepresentable {
     func sizeThatFits(_ p: ProposedViewSize, uiView: CoverView, context: Context) -> CGSize? { p.replacingUnspecifiedDimensions() }
 }
 
-/// Apple's button for AirPlay and headphones.
 struct Output: UIViewRepresentable {
     let ink: Color
     func makeUIView(context: Context) -> AVRoutePickerView { let v = AVRoutePickerView(); v.prioritizesVideoDevices = false; return v }

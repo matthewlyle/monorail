@@ -4,13 +4,11 @@ extension Filter {
     func isOpen(_ m: Model) -> Bool { m.menu == .filter(id) }
 }
 
-/// The choices sit beside the page's title. A click takes one off.
 struct Chosen: View {
     let filter: Filter
     var body: some View {
         ScrollView(.horizontal) { row }
         .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize).frame(maxWidth: .infinity, alignment: .leading)
-        // Pills that don't fit fade out rather than being cut off.
         .mask { HStack(spacing: 0) { Rectangle(); LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 28) } }
     }
 
@@ -31,11 +29,9 @@ struct Chosen: View {
     }
 }
 
-/// The button grows into the menu.
 struct FilterButton: View {
     @Environment(Model.self) private var model
     let filter: Filter
-    /// Where the open menu's top is in the window.
     var top: CGFloat = 74
 
     var body: some View {
@@ -58,7 +54,6 @@ struct FilterButton: View {
     private var icon: some View { Image(systemName: "line.3.horizontal.decrease").font(.system(size: 15, weight: .semibold)).frame(width: 36, height: 36) }
 
     private var menu: some View {
-        // In a small window the menu scrolls, and stays clear of the bar.
         ViewThatFits(in: .vertical) {
             choices
             ScrollView { choices }.scrollIndicators(.never)
@@ -116,7 +111,6 @@ private struct Pick: View {
     }
 }
 
-/// Lays its views out in lines, like words.
 private struct Wrap: Layout {
     private func places(_ width: CGFloat, _ views: Subviews) -> ([CGPoint], CGSize) {
         var p: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, tall: CGFloat = 0

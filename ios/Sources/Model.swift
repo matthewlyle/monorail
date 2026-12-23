@@ -4,7 +4,6 @@ import Network
 import Observation
 import SwiftUI
 
-/// The iPhone app: its tabs, Room and what a phone does to sound, on top of the shared `Music`.
 @Observable final class Model: Music {
     @ObservationIgnored weak var window: UIWindow?
     @ObservationIgnored private var screens: Tabs?
@@ -24,7 +23,6 @@ import SwiftUI
     /// What this phone is connected to, unless you chose to be offline.
     var net: Net { staysOffline ? .none : reach }
     private var reach = Net.wifi
-    /// Acts as if there's no connection.
     var staysOffline = settings.bool(forKey: "staysOffline") {
         didSet {
             guard staysOffline != oldValue else { return }
@@ -35,7 +33,6 @@ import SwiftUI
         }
     }
     var offline: Bool { net == .none }
-    /// On mobile data, the server sends smaller songs.
     var savesData = settings.object(forKey: "savesData") as? Bool ?? true { didSet { settings.set(savesData, forKey: "savesData"); player.moved() } }
     @ObservationIgnored private let paths = NWPathMonitor()
     @ObservationIgnored private var settling: Task<Void, Never>?
@@ -76,8 +73,6 @@ import SwiftUI
         widgets.changed()
         spotlight.start()
     }
-
-    // MARK: Connection
 
     /// A moment without one, such as moving from Wi-Fi to mobile data, doesn't count.
     private func reached(_ n: Net) {
@@ -144,10 +139,13 @@ import SwiftUI
 
     /// Without a connection, a song that has already loaded still plays. Choosing to be offline leaves that out.
     override func canPlay(_ t: Track) -> Bool { !offline || downloads.has(t) || !staysOffline && player.holds(t) }
-    override var within: [String]? { offline ? Array(downloads.some) : nil }
-    override var withinSongs: [String]? { offline ? downloads.here : nil }
+    override var downloaded: Set<String> { downloads.whole }
+    override var playable: (songs: [String], albums: [String])? {
+        guard offline else { return nil }
+        let held = staysOffline ? nil : (queue + after).first { player.holds($0.track) }
+        return (downloads.here + (held.map { [$0.track.id] } ?? []), Array(downloads.some))
+    }
 
-    /// Whether anything in it plays now.
     func can(_ r: Record) -> Bool {
         guard offline else { return true }
         return r.kind == .album ? downloads.some.contains(r.id) : downloads.isWanted(r) ? downloads.progress(r) > 0 : r.albums.contains { downloads.some.contains($0) } && songs(r).contains(where: downloads.has)
@@ -160,7 +158,6 @@ import SwiftUI
         }
     }
 
-    /// What there is to show. Without a connection, that's only what's on this phone.
     func here(_ l: [Entry]) -> [Entry] {
         guard offline else { return l }
         return l.compactMap { e in
@@ -175,14 +172,12 @@ import SwiftUI
     var saved: [Entry] {
         let l = picked, albums = l.compactMap { lists.byID[$0.album] }.reduce(into: [Album]()) { a, b in if !a.contains(where: { $0.id == b.id }) { a.append(b) } }
         let songs = albums.isEmpty ? [] : [Entry(go: .collection(.picked), title: Collection.picked.title, sub: Lists.count(l.count, "song"), covers: albums.count == 1 ? albums : [0, 1, 2, 3].map { albums[albums.count == 2 && $0 > 1 ? 3 - $0 : $0 % albums.count] }, look: .mosaic)]
-        let playlists = lists.playlists()
-        let faces = downloads.wants.contains { $0.radio == true } ? lists.artists(.artist) : []
         return songs + downloads.wants.reversed().filter { $0.song == nil }.compactMap { w in
             if w.radio == true {
                 let n = (offline ? downloads.ready(radio: w.id) : downloads.songs(radio: w.id)).count
-                return n == 0 ? nil : faces.first { $0.title == w.id }.map { Entry(go: $0.go, title: $0.title, sub: "Radio, \(Lists.count(n, "song"))", covers: $0.covers, look: .face, photo: $0.photo) }
+                return n == 0 ? nil : lists.face(w.id).map { Entry(go: $0.go, title: $0.title, sub: "Radio, \(Lists.count(n, "song"))", covers: $0.covers, look: .face, photo: $0.photo) }
             }
-            let e = w.playlist ? playlists.first { $0.go == .record(Record(kind: .playlist, id: w.id, title: "", line: "", artist: nil, albums: [])) }
+            let e = w.playlist ? lists.library.playlists.first { $0.id == w.id }.flatMap { lists.tile($0) }
                 : lists.byID[w.id].map { Entry(go: .record(Lists.record($0)), title: $0.title, sub: $0.artist, covers: [$0], look: .cover) }
             return e.flatMap { here([$0]).first }
         }
@@ -190,7 +185,6 @@ import SwiftUI
     /// The songs you picked one at a time, or the ones that are here when there's no connection.
     var picked: [Track] { offline ? downloads.picked.filter(downloads.has) : downloads.picked }
 
-    /// You touched a song that can't play without a connection. It shakes, and the reason lights up.
     func refuse(_ v: UIView?) {
         screens?.point()
         Touch.no()
@@ -203,14 +197,14 @@ import SwiftUI
     }
 
     override func relocated() { downloads.relocated() }
+    override func perksChanged() { downloads.retry() }
+    var canGetSongs: Bool { mayDownload && !offline }
 
     override func update() async {
         guard !staysOffline || lists.library.albums.isEmpty else { return }
         await super.update()
         downloads.check()
     }
-
-    // MARK: Screens
 
     override func staged() {
         guard let window else { return }
@@ -229,7 +223,6 @@ import SwiftUI
     private var welcoming: WelcomeController? { window?.rootViewController as? WelcomeController }
     override func poured() async { await welcoming?.poured() }
 
-    /// A few covers from every library, for Settings.
     @ObservationIgnored private(set) lazy var piles = Piles(engine: engine)
     @ObservationIgnored private var deal: Deal?
     override func renamed() { screens?.renamed() }
@@ -243,7 +236,6 @@ import SwiftUI
     }
     override func settled() async { await deal?.finished(); deal = nil }
 
-    /// Starts again on Home, with nothing left of the last library.
     override func switched() {
         (nowRecord, interrupted, broken) = (nil, false, false)
         // Signing out leaves nothing behind. Another library shows its own downloads.
@@ -261,7 +253,6 @@ import SwiftUI
         deal.go(to: t)
     }
 
-    /// Everything on screen, sheets too, fades into something new.
     private func replace(_ c: UIViewController) {
         guard let window else { return }
         let was = window.snapshotView(afterScreenUpdates: false)
@@ -306,7 +297,6 @@ import SwiftUI
     }
     override func retabbed() { screens?.retab(); screens?.freshen() }
 
-    /// Opens a record from a page, or from the small player.
     func open(_ r: Record, from page: (any Covers)?, bar: Bool = false, moving: Bool = true) {
         guard room == nil, let screens else { return }
         let c = RoomController(model: self, record: r, page: page ?? screens.covers, fromBar: bar)
@@ -314,13 +304,11 @@ import SwiftUI
         screens.present(c, animated: moving)
     }
 
-    /// The app may still be opening.
     private func shown() async -> Tabs? {
         for _ in 0..<80 where screens?.view.window == nil { try? await Task.sleep(for: .milliseconds(100)) }
         return screens
     }
 
-    /// Something was picked in Spotlight.
     func open(found id: String) async {
         let p = id.split(separator: "/", maxSplits: 1).map(String.init)
         guard p.count == 2 else { return }
@@ -332,12 +320,11 @@ import SwiftUI
         case "collection":
             guard let c = lists.library.collections.first(where: { $0.id == p[1] }) else { return }
             uncover()
-            screens.push(c.title, lists.inside(c), from: nil)
+            screens.push(c, from: nil)
         default: break
         }
     }
 
-    /// Spotlight's own words, carried over into search.
     func search(_ words: String) async {
         guard let screens = await shown() else { return }
         uncover()
@@ -356,7 +343,6 @@ import SwiftUI
         open(r, from: nil)
     }
 
-    /// A widget was tapped.
     func open(album id: String) async {
         guard await shown() != nil, let a = lists.byID[id] else { return }
         let h: HomeList? = try? engine.now("home"), left = h.map { lists.home($0).again.compactMap { e -> Record? in if case .record(let r) = e.go { r } else { nil } } } ?? []
@@ -368,16 +354,14 @@ import SwiftUI
 
     /// An artist's page, from Room. One that's already there under Room is only uncovered.
     func openArtist(_ name: String) {
-        guard !lists.by(name).isEmpty else { return }
+        guard lists.library.albums.contains(where: { $0.artist == name }) else { return }
         if (screens?.page as? ArtistPage)?.artist != name {
-            // Their page is put there first, and Room fades away over it.
             screens?.push(artist: name, moving: room == nil)
             room?.preferredTransition = .crossDissolve
         }
         screens?.dismiss(animated: true)
     }
 
-    /// Where Room's cover goes back to.
     var barCover: UIView? { screens?.bar.cover }
 
     static let waves = "dot.radiowaves.left.and.right"
@@ -390,12 +374,11 @@ import SwiftUI
         return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (t.map { t in [model.isLiked(t) ? item("Unlike", "heart.slash") { Touch.tap(); model.like(t) } : item("Like", "heart") { Touch.tap(); model.like(t) }] } ?? []) + (radio.map { [item("Start Radio", Self.waves, $0)] } ?? []) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]))
     }
 
-    /// Downloading something, stopping that, or removing it.
     static func keeping(_ r: Record) -> [UIAction] {
         func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
         let d = model.downloads, stop = item("Stop Downloading", "xmark") { d.remove(r) }
         return switch d.state(r) {
-        case .none: [item("Download", "arrow.down") { Touch.tap(); d.keep(r) }]
+        case .none: model.mayDownload ? [item("Download", "arrow.down") { Touch.tap(); d.keep(r) }] : []
         case .done: [item("Remove Download", "trash") { d.remove(r) }]
         case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
         case .going, .waiting: [stop]
@@ -408,20 +391,19 @@ import SwiftUI
         let d = model.downloads, stop = item("Stop Downloading", "xmark") { d.remove(t) }
         if d.isCovered(t) { return [] }
         return switch d.mark(t) {
-        case .none: [item("Download", "arrow.down") { Touch.tap(); d.keep(t) }]
+        case .none: model.mayDownload ? [item("Download", "arrow.down") { Touch.tap(); d.keep(t) }] : []
         case .here: [item("Remove Download", "trash") { d.remove(t) }]
         case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
         case .coming, .waiting: [stop]
         }
     }
 
-    /// The same for an artist's radio. Away from its own tile, the words say it's the radio.
     static func keeping(radio a: String, tile: Bool = false) -> [UIAction] {
         func item(_ n: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: n, image: UIImage(systemName: i)) { _ in f() } }
         let d = model.downloads, stop = item(tile ? "Stop Downloading" : "Stop Downloading Radio", "xmark") { d.remove(radio: a) }
         return switch d.state(radio: a) {
-        case .none: model.offline ? [] : [item("Download Radio", "arrow.down") { model.download(radio: a) }]
-        case .done: (tile && !model.offline ? [item("Get New Songs", "arrow.clockwise") { model.download(radio: a, shown: true) }] : []) + [item(tile ? "Remove Download" : "Remove Downloaded Radio", "trash") { d.remove(radio: a) }]
+        case .none: !model.canGetSongs ? [] : [item("Download Radio", "arrow.down") { model.download(radio: a) }]
+        case .done: (tile && model.canGetSongs ? [item("Get New Songs", "arrow.clockwise") { model.download(radio: a, shown: true) }] : []) + [item(tile ? "Remove Download" : "Remove Downloaded Radio", "trash") { d.remove(radio: a) }]
         case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
         case .going, .waiting: [stop]
         }
@@ -435,24 +417,12 @@ import SwiftUI
         Task { if await !downloads.keep(radio: a) { screens?.say("Couldn't download \(a) radio") } }
     }
 
-    /// Fifty songs for an artist's radio, starting with one of theirs. `not` has the ones it had before, which come back only when there's too little else.
-    func pick(radio a: String, not: [String]) async -> [[String]] {
-        guard let first: [String] = (try? engine.now("radio_start", ["artist": a])) ?? nil else { return [] }
-        func more(_ not: [String]) async -> [[String]] {
-            (try? await engine.call("radio", ["artist": a, "not": not + [first[1]], "last": [a], "count": 49, "ask": true])) ?? []
-        }
-        var l = await more(not)
-        if l.count < 49, !not.isEmpty { l = await more([]) }
-        return [first] + l
-    }
-
-    /// Adds songs to the queue. Their cover drops into the small player, or into Room's queue button.
-    func add(_ l: [Queued], next: Bool, from: UIView?) {
+    func add(_ l: [Portion], next: Bool, from: UIView?) {
+        let l = put(l, next: next)
         guard let first = l.first else { return }
-        let l = l.map { var q = $0; q.mine = true; return q }
-        queue = next ? l + queue : queue + l
         Touch.tap()
-        changed()
+        queueChanged()
+        player.prepare()
         announce(next ? "Playing next" : "Added to the queue")
         let to = room?.landing ?? screens?.bar.cover, landed = { [weak self] in
             if let r = self?.room { r.added(l.count) } else if let c = self?.screens?.bar.cover, self?.calm == false { c.layer.spring("transform.scale", 1.28, 1, time: 0.5, bounce: 0.35) }
@@ -483,40 +453,9 @@ import SwiftUI
         screens?.freshen()
     }
 
-    // MARK: Playing
-
     override func start(_ l: [Record]) {
         guard let r = l.first else { return }
         begin(l, at: r.start, from: r.from)
-    }
-
-    /// Plays one song, then the rest of its record.
-    func play(_ t: Track) {
-        guard let (r, i) = home(of: t) else { return }
-        begin([r], at: i)
-    }
-
-    /// Songs still to come from a list you're playing. They go when you play something else.
-    @ObservationIgnored private var trailing: Set<Int> = []
-
-    /// Plays one song, then the ones after it in a list.
-    func play(_ t: Track, among l: [Track]) {
-        guard let i = l.firstIndex(of: t), let first = l[i...].firstIndex(where: canPlay) else { return }
-        play(l[first])
-        let rest = l[(first + 1)...].flatMap(waiting).map { var q = $0; q.mine = true; return q }
-        trailing = Set(rest.map(\.id))
-        queue = rest + queue.filter(\.mine)
-        changed()
-    }
-
-    override func begin(_ l: [Record], at i: Int, from second: Double = 0) {
-        dropTrailing()
-        super.begin(l, at: i, from: second)
-    }
-
-    private func dropTrailing() {
-        queue.removeAll { trailing.contains($0.id) }
-        trailing = []
     }
 
     /// Plays a downloaded radio, from a different one of the artist's songs each time.
@@ -525,7 +464,6 @@ import SwiftUI
         guard !l.isEmpty else { return }
         let i = l.indices.filter { lists.byID[l[$0].album]?.artist == a }.randomElement() ?? 0
         Touch.tap()
-        dropTrailing()
         startRadio(a, with: Array(l[i...] + l[..<i]))
         announce("\(a) radio")
     }
@@ -533,28 +471,14 @@ import SwiftUI
     override func startRadio(_ artist: String) {
         if offline, !downloads.ready(radio: artist).isEmpty { return play(radio: artist) }
         Touch.tap()
-        dropTrailing()
         super.startRadio(artist)
         announce("\(artist) radio")
     }
 
     override func startRadio(_ t: Track) {
         Touch.tap()
-        dropTrailing()
         super.startRadio(t)
         announce("\(t.title) radio")
-    }
-
-    /// One song, ready to queue.
-    func waiting(_ t: Track) -> [Queued] {
-        guard let (r, i) = home(of: t) else { return [] }
-        return waiting(r).filter { $0.index == i }
-    }
-
-    private func home(of t: Track) -> (Record, Int)? {
-        guard let a = lists.byID[t.album] else { return nil }
-        let r = Lists.record(a)
-        return songs(r).firstIndex { $0.id == t.id }.map { (r, $0) }
     }
 
     override func follow() {
@@ -576,7 +500,6 @@ import SwiftUI
         if broken, player.playing { broken = false; player.moved() }
     }
 
-    /// The Lock Screen gets the sharp cover as soon as it's here.
     private func dress() {
         guard let s = player.song else { return }
         Task {
@@ -585,7 +508,6 @@ import SwiftUI
         }
     }
 
-    /// Something happened to this phone's sound. A room plays on regardless.
     private func pause() { if player.playing, player.room == nil { player.toggle() } }
 
     /// Calls, other apps, headphones coming out, and dragging the time on the Lock Screen.
@@ -612,7 +534,6 @@ import SwiftUI
             log.error("song broke off: \(code)")
             MainActor.assumeIsolated {
                 guard let self, self.player.room == nil else { return }
-                // Without a connection, a song that's here takes over.
                 if self.offline, (self.queue + self.after).contains(where: { self.canPlay($0.track) }) { return self.player.skip(1) }
                 self.pause()
                 self.broken = true

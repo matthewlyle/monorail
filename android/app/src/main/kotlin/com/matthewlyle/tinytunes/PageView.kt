@@ -6,10 +6,6 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,25 +30,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
@@ -76,11 +66,6 @@ import kotlinx.coroutines.launch
 /** Reaches past the page's margins, for rows that scroll off both edges. */
 fun Modifier.bleed(by: Dp) = layout { m, c -> val b = by.roundToPx() * 2; val p = m.measure(c.copy(minWidth = c.maxWidth + b, maxWidth = c.maxWidth + b)); layout(c.maxWidth, p.height) { p.place(-b / 2, 0) } }
 
-/** Covers across. */
-private var across by mutableIntStateOf(0)
-private fun saved() = settings.getInt("across", 3).coerceIn(2, 4)
-
-/** A number that counts to its new value. */
 @Composable fun Count(n: Int, style: TextStyle, modifier: Modifier = Modifier) {
     val v by animateIntAsState(n, tween(if (calm) 0 else 320, easing = easeOut), label = "count")
     Words("%,d".format(v), style, grey, modifier)
@@ -102,7 +87,6 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
     Column {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).height(Type.tall(44, 34)), verticalAlignment = Alignment.CenterVertically) {
             if (p.deep) { RoundButton(R.drawable.ic_arrow_back, "Back", Modifier.offset(x = (-2).dp)) { deck.pop() }; Spacer(Modifier.width(6.dp)) }
-            // The letters are on their way here, above the pages.
             Row(Modifier.weight(1f).graphicsLayer { alpha = if (Flying.on && !p.deep) 0f else 1f }.semantics(mergeDescendants = true) { heading(); if (n != null) stateDescription = "%,d".format(n) }, verticalAlignment = Alignment.CenterVertically) {
                 Words(t, fit.style, lines = fit.lines, modifier = Modifier.weight(1f, fill = false))
                 if (n != null) Count(n, round(20, digits = true), Modifier.padding(start = 10.dp, top = 5.dp))
@@ -120,12 +104,11 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
     }
 }
 
-/** Sorting and filtering. White while something is chosen. */
 @Composable fun SiftButtons(s: Sift) {
     val k = "sift ${System.identityHashCode(s)}"
     if (s.canFilter) RoundButton(R.drawable.ic_filter_list, "Filter", Modifier.offset(x = 2.dp).semantics { if (s.filter.isOn) stateDescription = s.filter.names.joinToString(", ") }, lit = s.filter.isOn) { deck.sheet = s }
     if (s.canSort) RoundButton(R.drawable.ic_swap_vert, "Sort", Modifier.offset(x = 2.dp).semantics { stateDescription = s.name(s.sort) }.spot(k)) {
-        Spots.of(k)?.let { deck.menu = Menu(it, { s.sorts.map { o -> Pick(s.name(o), 0, on = o == s.sort) { s.pick(o) } } }, null) }
+        Spots.of(k)?.let { deck.menu = Menu(it, { s.sorts.map { o -> Pick(s.name(o), 0, on = o == s.sort) { s.pick(o) } } }) }
     }
 }
 
@@ -145,59 +128,25 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
 /** A tab, or everything in a collection. After sorting, each cover blends into the one that takes its place. After filtering, covers move to their new places. */
 @Composable fun PageView(p: Page, top: Dp, bottom: Dp, clear: Boolean = false, lead: (@Composable () -> Unit)? = null) {
     val large = Type.isLarge
-    if (across == 0) across = saved()
+    if (across == 0) across = savedAcross()
     val n = if (large) 2 else across
     LaunchedEffect(music.filled, music.era, music.offline, music.downloads.changes, p.sift?.turn, p.facts, music.liked) { p.read(); if (p.kind == Kind.Songs && p.shelves.isEmpty() && deck.page === p) deck.pop() }
-    var still by remember { mutableStateOf(false) }
-    val picture = rememberGraphicsLayer(); var pinching by remember { mutableStateOf(false) }
-    var ghost by remember { mutableStateOf<ImageBitmap?>(null) }; val zoom = remember { Animatable(1f) }
-    var ghostScale by remember { mutableFloatStateOf(1f) }; var at by remember { mutableStateOf(Offset.Zero) }
-    val motion = rememberMotion()
-
-    /** The whole grid zooms on what's under your fingers, and the old one fades into the new. */
-    fun regrid(to: Int, centre: Offset) = motion.launch {
-        val item = p.list.layoutInfo.visibleItemsInfo.filter { it.size.width < p.list.layoutInfo.viewportSize.width / 2 }.minByOrNull { kotlin.math.abs(it.offset.y + it.size.height / 2 - centre.y) + kotlin.math.abs(it.offset.x + it.size.width / 2 - centre.x) } ?: return@launch
-        val k = across.toFloat() / to
-        ghost = if (calm) null else runCatching { picture.toImageBitmap() }.getOrNull()
-        at = centre; ghostScale = k; still = true
-        zoom.snapTo(0f)
-        across = to
-        settings.edit().putInt("across", to).apply()
-        p.list.requestScrollToItem(item.index, -item.offset.y - p.list.layoutInfo.beforeContentPadding)
-        withFrameNanos { }
-        zoom.animateTo(1f, spring(0.42f, 0.1f))
-        ghost = null; still = false
-    }
+    val motion = rememberMotion(); val picture = rememberGraphicsLayer(); val pinch = remember(p) { Pinch(p, motion, picture) }
+    with(LocalDensity.current) { pinch.edge = 20.dp.toPx(); pinch.gap = { (if (it == 4) 10.dp else 14.dp).toPx() }; pinch.under = (if (p.shelves.lastOrNull { it.shape == Shape.Grid }?.name.isNullOrEmpty()) 14.dp else 2.dp).toPx() }
+    LaunchedEffect(pinch) { snapshotFlow { p.list.isScrollInProgress }.collect(pinch::rest) }
 
     Box(Modifier.fillMaxSize().then(if (clear) Modifier else Modifier.background(Color.Black))) {
         val k = n
-        fun <T> LazyGridItemScope.finds(): Modifier = if (still || deck.arriving) Modifier else Modifier.animateItem(tween(if (calm) 160 else 200), if (calm) null else spring<IntOffset>(0.44f, 0.16f, IntOffset(1, 1)), tween(160))
+        fun <T> LazyGridItemScope.finds(): Modifier = if (pinch.isOn || deck.arriving) Modifier else Modifier.animateItem(tween(if (calm) 160 else 200), if (calm) null else spring<IntOffset>(0.44f, 0.16f, IntOffset(1, 1)), tween(160))
+        if (!pinch.ghostInFront) Ghost(pinch)
         LazyVerticalGrid(
-            GridCells.Fixed(k), Modifier.fillMaxSize().pointerInput(large) {
-                if (large) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown(false, PointerEventPass.Initial)
-                    var scale = 1f; var stop = false
-                    do {
-                        val e = awaitPointerEvent(PointerEventPass.Initial)
-                        if (e.changes.count { it.pressed } > 1) {
-                            pinching = true
-                            if (!stop) scale *= e.calculateZoom()
-                            e.changes.forEach { it.consume() }
-                            val to = (across + if (scale > 1.28f) -1 else if (scale < 0.78f) 1 else 0).coerceIn(2, 4)
-                            if (scale > 1.28f || scale < 0.78f) { scale = 1f; if (to != across) { Touch.step(); regrid(to, e.calculateCentroid(false)) } }
-                        }
-                    } while (e.changes.any { it.pressed })
-                    pinching = false
-                }
-            }.drawWithContent { if (pinching && ghost == null) { picture.record { this@drawWithContent.drawContent() }; drawLayer(picture) } else drawContent() }
-                .graphicsLayer {
-                    if (ghost != null) { val s = mix(1 / ghostScale, 1f, zoom.value); transformOrigin = TransformOrigin(at.x / size.width, at.y / size.height); scaleX = s; scaleY = s }
-                },
+            GridCells.Fixed(k), Modifier.fillMaxSize().pointerInput(large, pinch) { if (!large) with(pinch) { watch() } }
+                .graphicsLayer { with(pinch) { placeGrid() } }
+                .drawWithContent { if (pinch.isShooting) { picture.record { this@drawWithContent.drawContent() }; drawLayer(picture) } else drawContent() },
             state = p.list, contentPadding = PaddingValues(20.dp, if (lead == null) top else 0.dp, 20.dp, bottom), horizontalArrangement = Arrangement.spacedBy(if (k == 4) 10.dp else 14.dp),
         ) {
             val all: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-            item("head", all, "head") { if (lead != null) Box(Modifier.bleed(20.dp)) { lead() } else Head(p) }
+            item("head", all, "head") { Box((if (lead != null) Modifier.bleed(20.dp) else Modifier).graphicsLayer { alpha = if (pinch.title != null && !pinch.isShooting) 0f else 1f }) { if (lead != null) lead() else Head(p) } }
             for (s in p.shelves) {
                 if (s.name.isNotEmpty()) item("name ${s.name}", all, "name") { Box(finds<Unit>().then(if (p.isHome) Modifier.graphicsLayer { alpha = Landing.names; translationY = 8.dp.toPx() * (1 - Landing.names) } else Modifier)) { Name(p, s) } }
                 when {
@@ -222,9 +171,8 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
                 }
             }
         }
-        ghost?.let { g ->
-            Box(Modifier.fillMaxSize().graphicsLayer { val s = mix(1f, ghostScale, zoom.value); transformOrigin = TransformOrigin(at.x / size.width, at.y / size.height); scaleX = s; scaleY = s; alpha = 1 - (zoom.value * 1.6f).coerceIn(0f, 1f) }.drawBehind { drawImage(g) })
-        }
+        if (pinch.ghostInFront) Ghost(pinch)
+        pinch.title?.let { g -> Box(Modifier.fillMaxSize().graphicsLayer { with(pinch) { placeTitle() } }.drawBehind { clipRect(bottom = pinch.titleEnd) { drawImage(g) } }) }
         if (lead == null) {
             Box(Modifier.fillMaxWidth().height(top + 10.dp).background(Brush.verticalGradient(0.55f to Color.Black, 1f to Color.Transparent)))
             if (p.shelves.lastOrNull()?.shape == Shape.Grid) ScrollBar(p.list, k, top, bottom)
@@ -234,7 +182,6 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
     }
 }
 
-/** How wide a cover is with this many across. */
 @Composable private fun cell(n: Int): Dp { val w = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }; return (w - 40.dp - 14.dp * (n - 1)) / n }
 
 @Composable private fun Nothing(clear: () -> Unit) {
@@ -244,11 +191,14 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
     }
 }
 
-/** A button with words on it. White is the one that does the thing. */
 @Composable fun Pill(t: String, on: Boolean, modifier: Modifier = Modifier, icon: Int? = null, enabled: Boolean = true, tap: () -> Unit) {
     Row(modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }.press(enabled = enabled, tap = tap).background(if (on) Color.White else Color.White.copy(alpha = 0.14f), CircleShape).height(22.dp + Type.tall(22, 17)).padding(horizontal = 18.dp), Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         val c = if (on) Color.Black else Color.White
         if (icon != null) Icon(icon, 22.dp, c)
         Words(t, round(if (icon != null) 17 else 16, 600), c)
     }
+}
+
+@Composable private fun Ghost(pinch: Pinch) {
+    pinch.ghost?.let { g -> Box(Modifier.fillMaxSize().graphicsLayer { with(pinch) { placeGhost() } }.drawBehind { clipRect(top = pinch.ghostFrom) { drawImage(g) } }) }
 }

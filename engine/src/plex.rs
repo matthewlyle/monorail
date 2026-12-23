@@ -1,4 +1,3 @@
-//! Talking to plex.tv and to a Plex Media Server.
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use crate::sonos::once;
@@ -26,7 +25,6 @@ pub struct Server {
     pub url: String,
     pub token: String,
     pub section: String,
-    /// Other addresses that have worked, for when this computer is somewhere else.
     #[serde(default)]
     pub others: Vec<String>,
 }
@@ -46,14 +44,13 @@ struct PinReply {
     token: Option<String>,
 }
 
-/// The server checks run against, instead of plex.tv and everything else.
 const PAGE: usize = 4000;
 
+/// The server checks run against, instead of plex.tv and everything else.
 fn test() -> Option<String> { std::env::var("TINYTUNES_TEST_SERVER").ok() }
 
 fn plex_tv() -> String { test().map_or(PLEX_TV.into(), |b| b + "/plextv") }
 
-/// A music library on a server.
 #[derive(Debug)]
 pub struct Music {
     pub section: String,
@@ -147,7 +144,6 @@ pub struct Part {
     pub size: Option<u64>,
 }
 
-/// A song that was heard, waiting for its server to know.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Play {
     pub server: String,
@@ -156,14 +152,12 @@ pub struct Play {
     pub at: u64,
 }
 
-/// Where a song on the dashboard has got to.
 pub struct Moment<'a> {
     pub track: &'a str,
     pub state: &'a str,
     pub at: u64,
     pub ms: u64,
     pub device: &'a str,
-    /// Its own for each time through a song.
     pub play: &'a str,
 }
 
@@ -204,7 +198,6 @@ impl Client {
         Client { agent, id }
     }
 
-    /// Adds a play to the server's history.
     pub fn played(&self, s: &Server, p: &Play) -> Result<()> {
         if !p.track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
         self.agent.get(format!("{}/:/timeline?{}", s.url, play_query(p)))
@@ -213,7 +206,6 @@ impl Client {
             .header("X-Plex-Token", &s.token).call().map(drop).map_err(fail)
     }
 
-    /// Gives a song its stars, or takes them away.
     pub fn rate(&self, s: &Server, track: &str, stars: Option<f64>) -> Result<()> {
         if !track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
         self.agent.put(format!("{}/:/rate?identifier=com.plexapp.plugins.library&key={track}&rating={}", s.url, stars.unwrap_or(-1.0)))
@@ -266,7 +258,6 @@ impl Client {
         Ok(r.token.filter(|t| !t.is_empty()))
     }
 
-    /// Ends this app's sign-in on plex.tv, so its key stops working.
     pub fn sign_out(&self, account: &str) -> Result<()> {
         self.agent.delete(format!("{}/api/v2/users/signout", plex_tv()))
             .config().timeout_global(Some(Duration::from_secs(15))).build()
@@ -274,19 +265,28 @@ impl Client {
             .header("X-Plex-Token", account).call().map(drop).map_err(fail)
     }
 
-    /// The account's name on plex.tv, to show who is signed in.
     pub fn who(&self, account: &str) -> Option<String> {
         let v: Value = self.get(&format!("{}/api/v2/user", plex_tv()), Some(account)).ok()?;
         ["email", "username", "title"].iter().find_map(|k| v[k].as_str().filter(|s| !s.is_empty())).map(Into::into)
     }
 
-    /// Every server the account can use.
+    /// Whether the account has a Plex Pass, its own or its Plex Home's. Nothing when Plex didn't answer.
+    pub fn has_pass(&self, account: &str) -> Option<bool> {
+        let ask = |path: &str| self.get::<Value>(&format!("{}/api/v2/{path}", plex_tv()), Some(account)).ok();
+        ask("home/users").and_then(|v| v["subscription"].as_bool()).or_else(|| ask("user").and_then(|v| v["subscription"]["active"].as_bool()))
+    }
+
+    pub fn may_download(&self, s: &Server) -> Option<bool> {
+        let v: Value = self.get(&format!("{}/", s.url), Some(&s.token)).ok()?;
+        let on = &v["MediaContainer"]["allowSync"];
+        Some(on == &Value::Bool(true) || on == 1 || on == "1")
+    }
+
     pub(crate) fn servers(&self, account: &str) -> Result<Vec<Resource>> {
         let all: Vec<Resource> = self.get(&format!("{}/api/v2/resources?includeHttps=1&includeRelay=1", plex_tv()), Some(account))?;
         Ok(all.into_iter().filter(|r| r.provides.split(',').any(|p| p == "server")).collect())
     }
 
-    /// A server at the quickest address that answers. Its section isn't chosen yet.
     pub(crate) fn reach(&self, r: &Resource) -> Option<Server> {
         let token = r.access_token.clone()?;
         let url = self.quickest(&tiers(&r.connections), &token, &r.client_identifier)?;
@@ -349,12 +349,10 @@ impl Client {
             && sound["samplingRate"].as_u64().is_some_and(|r| r <= 48_000) && sound["channels"].as_u64().is_none_or(|c| c <= 2))
     }
 
-    /// Where the server sends a song it converts, from a given second.
     pub fn converted(&self, track: &str, at: f64, session: &str) -> String {
         format!("/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F{track}&mediaIndex=0&partIndex=0&protocol=http&directPlay=0&directStream=0&musicBitrate=320&maxAudioBitrate=320&offset={}&session={session}&X-Plex-Client-Identifier={}&X-Plex-Product=tinytunes&X-Plex-Platform=Chrome&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DmusicProfile%26context%3Dstreaming%26protocol%3Dhttp%26container%3Dmp3%26audioCodec%3Dmp3%29&", at.floor() as u64, self.id)
     }
 
-    /// Every music library on a server.
     pub fn music(&self, url: &str, token: &str) -> Result<Vec<Music>> {
         let v: Value = self.get(&format!("{url}/library/sections"), Some(token))?;
         v["MediaContainer"]["Directory"].as_array().into_iter().flatten().filter(|d| d["type"] == "artist")
@@ -409,7 +407,6 @@ impl Client {
         Ok(all.into_iter().filter_map(item).collect())
     }
 
-    /// The first few albums in some order, for a glimpse of a library that isn't open.
     pub fn glimpse(&self, s: &Server, sort: &str, count: usize) -> Result<Vec<Item>> {
         self.items(s, &format!("/library/sections/{}/all?type=9&sort={sort}&X-Plex-Container-Start=0&X-Plex-Container-Size={count}", s.section))
     }
@@ -420,12 +417,10 @@ impl Client {
         Ok(r.container.metadata.into_iter().filter_map(item).collect())
     }
 
-    /// Albums that sound like this album, or songs that sound like this song, closest first, from Plex's own analysis of the music.
     pub fn nearest(&self, s: &Server, id: &str) -> Result<Vec<String>> {
         Ok(self.items(s, &format!("/library/metadata/{id}/nearest?limit=100&maxDistance=0.5"))?.into_iter().map(|a| a.rating_key).collect())
     }
 
-    /// Everything the server knows about one item.
     pub fn about(&self, s: &Server, id: &str) -> Result<Value> {
         let r: Reply<Value> = self.get(&format!("{}/library/metadata/{id}", s.url), Some(&s.token))?;
         r.container.metadata.into_iter().next().ok_or_else(|| "status 404".into())
@@ -433,7 +428,6 @@ impl Client {
 
     /// What TheAudioDB has on an artist, or nothing. It's asked by MusicBrainz ID, and told nothing else.
     pub fn audio_db(&self, brainz: &str) -> Result<Value> {
-        // Checks have their own.
         let base = test().map_or(AUDIO_DB.into(), |b| b + "/audiodb");
         let mut v: Value = self.outside(&format!("{base}/artist-mb.php?i={brainz}"))?.body_mut().with_config().limit(4 << 20).read_json().map_err(fail)?;
         // It says null for an artist it doesn't know.

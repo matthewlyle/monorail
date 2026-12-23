@@ -1,13 +1,11 @@
 package com.matthewlyle.tinytunes
 
-/** What a tile opens. */
 sealed interface Go {
     data class Play(val it: Record) : Go
     data class Group(val it: Collection) : Go
     data class By(val name: String) : Go
 }
 
-/** Something that fills the screen and plays: an album or a playlist. */
 class Record(val kind: String, val id: String, val title: String, val line: String, val artist: String?, val albums: List<String>, val start: Int = 0, val from: Double = 0.0) {
     val isAlbum get() = kind == ALBUM
     val source get() = Source(kind, id)
@@ -16,14 +14,12 @@ class Record(val kind: String, val id: String, val title: String, val line: Stri
     companion object { const val ALBUM = "album"; const val PLAYLIST = "playlist" }
 }
 
-/** A face is round: an artist's photo, or their newest cover when there is none. */
 enum class Look { Cover, Mosaic, Stack, Hero, Face }
 
 data class Entry(
     val go: Go, val title: String, val sub: String, val covers: List<Album>, val look: Look,
     /** Shown large while scrolling quickly. */
     val mark: String = "",
-    /** The song it was left at. */
     val paused: String? = null, val photo: String? = null,
 ) {
     val from get() = (go as? Go.Play)?.it?.from ?: 0.0

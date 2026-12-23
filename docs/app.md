@@ -64,6 +64,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 - Large tiles, most recently played first, then by name.
 - A playlist's picture is made from the first four different covers in it.
+- In Room, each of its songs has its album's cover where an album's have a number, and the artist on a second line. **Decided.**
 - Under it: the name and how many songs.
 - Playlists with no music in them, such as Electronic/Other Radar, are hidden. So are video playlists.
 - Smart playlists made in Plex, such as Recently Played, are included and keep updating.
@@ -156,7 +157,7 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 
 - When the queue runs out, a similar whole album follows, and another after that, until you pause.
 - Plex has already analysed how each album sounds, and the server says which ones are closest. The closest one plays, unless it's by the same artist, has three songs or fewer, is already queued, or was played in the last week.
-- If the server can't say, the album that shares the most genres plays, closest in year first.
+- If the server can't say, the album that shares the most genres plays, closest in year first. It's the same without a Plex Pass, because Plex sells that analysis with it. Radio works the same way.
 - It's found as soon as the end of the queue changes, so there's no wait. Its songs show dimmed at the end of the queue under "Similar", with a refresh button that finds another.
 - A switch on that same line turns it on or off, and it's remembered. The line stays when it's off, and the music stops after the last song. Your own songs come back into view, and the queue never shrinks below about 60% of the window. **Decided.**
 - Refresh blurs the cover and every song into the new album's, in one slow wave down the list. They arrive bright, then dim. The switch makes them melt away and back. The refresh button doesn't move, so it can be pressed again and again.
@@ -363,7 +364,7 @@ Measured on Matt's Mac on 21 December 2026, against a stand-in server on the sam
 
 ## What the Mac and iPhone apps share
 
-- `mac/Sources/tinytunes/Shared` holds everything that no screen decides: the engine, account, library lists, player, speakers, filters, colours, movement, the queue and similar albums.
+- `mac/Sources/tinytunes/Shared` holds everything that no screen decides: the engine, account, tiles, player, speakers, colours and movement. The queue, similar albums, radio, sorting, filters and download rules are in the engine, for Android too.
 - `Music` is the heart of it. Each app has its own `Model` on top, which fills in the few functions under "What each app does".
 - Nothing in there may use AppKit. What differs between devices is in `Device.swift`. `tools/check_shared.sh` checks that it all still compiles for iPhone.
 

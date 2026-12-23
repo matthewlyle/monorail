@@ -5,7 +5,6 @@ final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
     enum Part { case first, library }
     @Observable final class State {
         var part = Part.first
-        /// The space under a page that the sheet's bottom edge needs.
         var low: CGFloat = 0
         /// Goes up when the list is about to come in, so it can find the library in use.
         var opened = 0
@@ -80,8 +79,6 @@ final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
         if view.window == nil || model.calm { s.invalidateDetents(); also() } else { s.animateChanges { s.invalidateDetents(); also() } }
     }
 
-    // MARK: Going between them
-
     /// It grows out of the button that opens it. On the list, a swipe to the right goes back a page and doesn't close it.
     func grow(from v: UIView) {
         let o = Transition.ZoomOptions()
@@ -89,7 +86,6 @@ final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
         preferredTransition = .zoom(options: o) { [weak v] _ in v }
     }
 
-    /// 0 is the first page, 1 is the list.
     private func place(_ t: CGFloat) {
         let w = view.bounds.width
         for (p, c) in pages {
@@ -119,7 +115,6 @@ final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
         return true
     }
 
-    /// How far the list has been pulled back towards the right.
     private var pulling: CGFloat?
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard part == .library, let v = (g as? UIPanGestureRecognizer)?.velocity(in: view) else { return false }
@@ -139,7 +134,6 @@ final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
     }
 }
 
-/// A title with a round button, over whatever is on the page.
 private struct SheetPage<Content: View>: View {
     let state: SettingsSheet.State, part: SettingsSheet.Part, grew: (CGFloat) -> Void, leave: () -> Void
     @ViewBuilder let content: Content
@@ -265,7 +259,6 @@ private struct SettingsPage: View {
         .padding(.horizontal, 14).padding(.vertical, asking || Type.isLarge ? 14 : 7).frame(minHeight: 58).background(panel, in: .rect(cornerRadius: 18))
     }
 
-    /// With large text, a button goes under its words.
     private var beside: AnyLayout { Type.isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 10)) }
 
     private func pill(_ t: String, on: Bool, _ act: @escaping () -> Void) -> some View {
@@ -303,7 +296,6 @@ private struct Switch: ToggleStyle {
     }
 }
 
-/// The library in use, with its covers. It opens the list of all of them.
 private struct InUse: View {
     let open: () -> Void
 
@@ -406,7 +398,6 @@ private struct GroupName: View {
     }
 }
 
-/// Every server with music and its libraries.
 private struct LibraryPage: View {
     let state: SettingsSheet.State, grew: (CGFloat) -> Void, back: () -> Void
 
@@ -438,7 +429,6 @@ private struct LibraryPage: View {
     }
 }
 
-/// The first time, on a page of its own.
 struct ChooseLibrary: View {
     @State private var here = false
 
@@ -458,7 +448,6 @@ struct ChooseLibrary: View {
         .task { await model.piles.show(all, ask: true) }
     }
 
-    /// Comes up from just below, a little after the one before.
     private struct Rise: ViewModifier {
         let here: Bool, i: Int
         init(_ here: Bool, _ i: Int) { (self.here, self.i) = (here, i) }
@@ -526,10 +515,8 @@ private struct Arriving: View {
     }
 }
 
-/// A library's covers, thrown on top of each other. The one in use has a tick instead: its covers are out on the page.
 private struct Pile: View {
     let cards: [Piles.Card], on: Bool, side: CGFloat
-    /// They fall into place one after the other.
     var drops = false
 
     var body: some View {
@@ -560,7 +547,6 @@ private struct Falling: ViewModifier {
     }
 }
 
-/// Knows where a pile is on screen, for its covers to leave from.
 private struct Place: UIViewRepresentable {
     let mark: Shelfmark
     func makeUIView(context: Context) -> Deal.Spot { Deal.Spot() }

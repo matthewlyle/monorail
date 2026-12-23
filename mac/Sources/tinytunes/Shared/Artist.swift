@@ -1,16 +1,12 @@
 import CoreGraphics
 import Foundation
 
-/// What an artist's page says and shows.
 nonisolated struct Artist: Decodable, Sendable {
     struct Near: Decodable, Sendable { let name: String, photo: String? }
     let name: String, bio: String, kind: String, from: String
     let similar: [Near]
-    /// The songs you've played most.
     let top: [Track]
-    /// Files on this device.
     let logo: String?, back: String?
-    /// The server's pictures.
     let photo: String?, art: String?
     /// False until the server and TheAudioDB have been asked about them.
     let known: Bool
@@ -21,7 +17,6 @@ nonisolated struct Artist: Decodable, Sendable {
     }
 }
 
-/// The picture at the top of an artist's page.
 struct Backdrop {
     /// A picture is whole, in the middle. Without one there are only colours.
     enum Kind { case picture, wash }
@@ -36,7 +31,6 @@ extension ArtStore {
         return await Self.decode(f)
     }
 
-    /// The best there is: a background, or their photo, or the newest cover's colours.
     func backdrop(_ a: Artist, newest: Album?, _ colours: Colours) async -> Backdrop? {
         func whole(_ i: CGImage?) async -> Backdrop? {
             guard let i else { return nil }
@@ -54,6 +48,5 @@ extension ArtStore {
         return i.cropping(to: CGRect(x: 0, y: (i.height - i.width) / 5, width: i.width, height: i.width)) ?? i
     }
 
-    /// The same, when it's already here.
     func ready(_ a: Artist) -> Backdrop? { [a.art, a.back, a.photo].compactMap(\.self).first.flatMap { scene($0) } }
 }

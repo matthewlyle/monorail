@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicU64, Ordering}, Mutex, RwLock, mpsc}, thread, time::{Duration, Instant}};
 
-/// How long the list waits for servers that may be switched off.
 const PATIENCE: Duration = Duration::from_secs(6);
 
 /// The folder each library is kept in, by server and section. The first one is in the app's folder itself.
@@ -15,7 +14,6 @@ struct Folders {
     all: HashMap<String, String>,
 }
 
-/// Everything the account can reach, as it was last seen.
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Listing {
     who: String,
@@ -41,7 +39,6 @@ struct Shelf {
     albums: u64,
 }
 
-/// One cover in a library's pile.
 #[derive(Clone, Serialize, Deserialize)]
 struct Card {
     id: String,
@@ -53,11 +50,8 @@ pub struct App {
     client: Client,
     speakers: Arc<Speakers>,
     now: RwLock<Arc<Engine>>,
-    /// Libraries that are being fetched, or are ready to be opened.
     next: Mutex<HashMap<String, (Arc<Engine>, bool)>>,
-    /// Goes up whenever those stop being wanted.
     turn: AtomicU64,
-    /// How many times someone has signed out.
     outs: AtomicU64,
     folders: Mutex<Folders>,
     /// Servers that answered since the app was opened, with their credentials. These are never written down here.
@@ -66,10 +60,8 @@ pub struct App {
 
 fn key(server: &str, section: &str) -> String { format!("{server}-{section}") }
 
-/// A library's folder, from its key.
 fn folder(key: &str) -> String { format!("libraries/{}", key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>()) }
 
-/// Home's covers from the top, one from each row in turn, and then more of the newest.
 fn pile(l: &Library, heard: &HashMap<String, home::Heard>, aired: &HashMap<String, home::Aired>) -> Vec<Card> {
     let h = home::home(l, heard, aired, None);
     let mut first: Vec<(usize, &str)> = h.again.iter().enumerate().map(|(i, a)| (2 * i, a.album.as_str()))
@@ -121,7 +113,6 @@ impl App {
 
     fn seen(&self) -> Listing { read(&self.dir.join("listing.json")).unwrap_or_default() }
 
-    /// Asks every server on the account what music it has.
     fn look(&self, account: &str) -> Result<Listing> {
         let outs = self.outs.load(Ordering::Relaxed);
         let (who, all) = thread::scope(|sc| {
@@ -163,7 +154,6 @@ impl App {
         Ok(l)
     }
 
-    /// Gets another library ready beside the one in use. One that was open before is ready at once.
     fn prepare(&self, account: &str, id: &str, section: &str) -> Result<Server> {
         let (k, mine) = (key(id, section), self.turn.load(Ordering::Relaxed));
         let known = || self.found.lock().unwrap().get(&k).cloned();
@@ -190,7 +180,6 @@ impl App {
         self.dir.join(f.all.get(k).cloned().unwrap_or_else(|| folder(k)))
     }
 
-    /// Two small questions to the server, instead of the whole library.
     fn pile(&self, k: &str, ask: bool) -> Result<Vec<Card>> {
         let dir = self.place(k);
         let file = dir.join("pile.json");
@@ -241,7 +230,6 @@ impl App {
         }
     }
 
-    /// Signing out leaves nothing behind.
     fn forget(&self) {
         let mut f = self.folders.lock().unwrap();
         self.outs.fetch_add(1, Ordering::Relaxed);
@@ -249,7 +237,7 @@ impl App {
         self.stop_preparing();
         self.found.lock().unwrap().clear();
         self.speakers.forget();
-        for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "likes.json", "folders.json", "listing.json", "pile.json"] { let _ = fs::remove_file(self.dir.join(n)); }
+        for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "likes.json", "folders.json", "listing.json", "pile.json", "perks.json"] { let _ = fs::remove_file(self.dir.join(n)); }
         for n in ["covers", "artists", "libraries"] { let _ = fs::remove_dir_all(self.dir.join(n)); }
         *f = Folders::default();
         *self.now.write().unwrap() = Arc::new(Engine::new(&self.dir, self.client.clone(), self.speakers.clone()));
@@ -293,7 +281,6 @@ impl App {
     }
 }
 
-/// A server at its best address, and its music libraries. Nothing if it can't be reached.
 fn ask(c: &Client, r: &Resource) -> Option<(Server, Vec<Shelf>)> {
     let s = c.reach(r)?;
     let l = c.music(&s.url, &s.token).ok()?;
@@ -319,7 +306,6 @@ mod tests {
         assert!(heard(&a) && dir.join("heard.json").exists());
         a.adopt(&server("cabin", "5")).unwrap();
         assert!(!heard(&a));
-        // The one last used is there from the start.
         assert!(!heard(&App::open(&dir, "test")));
         a.adopt(&server("home", "5")).unwrap();
         assert!(heard(&a) && heard(&App::open(&dir, "test")));

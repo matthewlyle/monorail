@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 
 object Sizes {
-    /** The space the words under a cover need. */
     @Composable fun under() = 7.dp + (if (Type.isLarge) 2 else 1) * Type.tall(18, 14) + Type.tall(17, 13)
     @Composable fun hero() = 22.dp + Type.tall(80, 22) + Type.tall(42, 16)
     @Composable fun wide() = if (Type.isLarge) 164.dp else 124.dp
@@ -64,7 +63,6 @@ fun DrawScope.wash(i: androidx.compose.ui.graphics.ImageBitmap, alpha: Float = 1
 /** Remembers where this is on screen, and goes when its picture is somewhere else. */
 fun Modifier.spot(k: String): Modifier = onPlaced { Spots.put(k, it) }.graphicsLayer { alpha = if (deck.away == k || Landing.hides(k)) 0f else 1f }
 
-/** Its covers, in the shape that says what it is. */
 @Composable fun Covers(e: Entry, modifier: Modifier = Modifier) {
     when {
         e.look == Look.Face -> if (e.photo != null) PhotoArt(e.photo, e.covers[0], modifier) else CoverArt(e.covers[0], modifier, shape = CircleShape)
@@ -80,7 +78,6 @@ fun Modifier.spot(k: String): Modifier = onPlaced { Spots.put(k, it) }.graphicsL
     }
 }
 
-/** How much of a download is still to come, and what to say about it. */
 fun arriving(g: Go): Pair<Float, String?> {
     val d = music.downloads
     fun left(k: Kept, p: Float): Pair<Float, String?> {
@@ -125,7 +122,6 @@ private const val BLEND = 0.36f
     }
 }
 
-/** The words under a cover. */
 @Composable private fun Under(e: Entry, words: String?, keeps: Boolean, modifier: Modifier = Modifier) = Column(modifier) {
     val face = e.look == Look.Face; val a = if (face) TextAlign.Center else TextAlign.Start
     Spacer(Modifier.height(7.dp))
@@ -163,14 +159,12 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
             shelf.keeps && go is Go.By -> listOf(Pick("Play", R.drawable.ic_play_arrow) { Touch.tap(); music.playKept(go.name) }) + deck.keeping(go.name, tile = true)
             else -> deck.picks((go as? Go.Play)?.it, null, (go as? Go.By)?.name, { music.start(go) }) { deck.add(go, it, at) }
         }
-    }, k, e)
+    }, e)
 }
 
-/** The first of Pick up again, large and in its own colours. */
 @Composable private fun Hero(e: Entry, k: String, modifier: Modifier) {
     val a = e.covers[0]; val c = music.colours(a); val w = remember(a.id, c) { music.art.wash(a, c) }
     val left = if (e.from >= 1) clock(e.from) else null
-    // The first time, its colours arrive after it does, and bloom in.
     val was = remember(a.id) { arrayOf(w, w) }; val bloom = remember(w) { Animatable(if (was[1] === w) 1f else 0f) }
     if (was[1] !== w) { was[0] = was[1]; was[1] = w }
     LaunchedEffect(w) { if (bloom.value < 1f) bloom.to(1f, tween(600)) }
@@ -199,7 +193,7 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
     val sub = if (alone) t.artist ?: a?.artist else a?.title; val m = music.downloads.mark(t)
     DisposableEffect(k) { onDispose { Spots.drop(k) } }
     Row(modifier.fillMaxWidth().height(18.dp + Type.tall(21, 16) + Type.tall(19, 14)).press(small = 0.98f, hint = "Play", held = {
-        Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = play) { n -> a?.let { deck.add(listOf(it.record() to t), n, at) } } }, k, a?.let { Lists.tile(it) }) }
+        Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = play) { n -> a?.let { deck.add(listOf(it.record() to t), n, at) } } }, a?.let { Lists.tile(it) }) }
     }) { Touch.tap(); play() }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(t.title, sub, m.words(!alone), if (music.isLiked(t)) "Liked" else null).joinToString(", ") }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (a != null) CoverArt(a, Modifier.size(44.dp).spot(k)) else Spacer(Modifier.size(44.dp))
         Column(Modifier.weight(1f).clearAndSetSemantics { }) { Words(t.title, round(16, 500)); Words(sub ?: "", round(14), grey) }
@@ -209,7 +203,6 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
     }
 }
 
-/** A similar artist. */
 @Composable fun Face(p: Person, tap: () -> Unit) {
     val side = if (Type.isLarge) 140.dp else 104.dp
     Column(Modifier.width(side).press(p.name, hint = "Open", tap = tap), horizontalAlignment = Alignment.CenterHorizontally) {

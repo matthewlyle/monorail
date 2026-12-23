@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The round glass button at the end of the bar.
 struct SpeakerButton: View {
     @Environment(Model.self) private var model
 
@@ -19,7 +18,6 @@ struct SpeakerButton: View {
     }
 }
 
-/// The list the button turns into.
 struct SpeakerList: View {
     @Environment(Model.self) private var model
     static let wide: CGFloat = 330, row: CGFloat = 56, step: CGFloat = 60
@@ -79,7 +77,6 @@ private struct SpeakerRow: View {
         .frame(width: Self.wide, height: SpeakerList.row)
         .background(.white.opacity(over ? 0.1 : 0.06)).clipShape(.rect(cornerRadius: 18))
         .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white, lineWidth: 2).opacity(ringed ? 1 : 0) }
-        // Under a finger it follows exactly. Moving to another room fills with a spring.
         .animation(model.calm ? nil : .snappy46, value: on)
         .contentShape(.rect).onHover { over = $0 }
         .gesture(DragGesture(minimumDistance: 0).onChanged { g in
@@ -106,7 +103,6 @@ private struct SpeakerRow: View {
             Text("\(Int((v * 100).rounded()))").font(.system(size: 16, weight: .semibold, design: .rounded)).monospacedDigit().opacity(from == nil ? 0 : 1).animation(.easeOut(duration: 0.15), value: from == nil)
         }
         .foregroundStyle(ink).padding(.horizontal, 16).frame(width: Self.wide, height: SpeakerList.row)
-        // The plus turns into the minus. The volume takes its place while you drag.
         .overlay(alignment: .trailing) {
             ZStack {
                 Capsule().frame(width: 14, height: 2)

@@ -1,4 +1,3 @@
-//! What an artist's page says and shows. Plex has the bio, similar artists and pictures. TheAudioDB has the logo.
 use crate::plex::Result;
 use image::{ImageFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
@@ -6,10 +5,8 @@ use serde_json::Value;
 use std::io::Cursor;
 
 pub const VERSION: u32 = 1;
-/// How long what was found stays good: 60 days.
 pub const KEEPS: u64 = 60 * 86400;
 
-/// An artist in the library, as the server lists them.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {
     pub id: String,
@@ -37,7 +34,6 @@ fn tags(v: &Value, k: &str) -> Vec<String> {
 }
 
 impl Facts {
-    /// From the server's own page about the artist, and TheAudioDB's when it has one.
     pub fn new(plex: &Value, db: &Value) -> Self {
         let text = |v: &Value| v.as_str().unwrap_or("").trim().to_owned();
         let mut kind = text(&db["strGenre"]);
@@ -51,13 +47,11 @@ impl Facts {
     }
 }
 
-/// The artist's MusicBrainz ID, which TheAudioDB knows them by.
 pub fn brainz(plex: &Value) -> Option<&str> {
     plex["Guid"].as_array()?.iter().filter_map(|g| g["id"].as_str()?.strip_prefix("mbid://"))
         .find(|i| i.len() == 36 && i.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
 }
 
-/// Cuts the empty edges off a logo. A dark one is made white, because pages are black.
 pub fn logo(png: &[u8]) -> Result<Vec<u8>> {
     let mut i = image::load_from_memory(png).map_err(|e| e.to_string())?.into_rgba8();
     let (mut x0, mut y0, mut x1, mut y1, mut sum, mut all) = (u32::MAX, u32::MAX, 0, 0, [0f64; 3], 0f64);
