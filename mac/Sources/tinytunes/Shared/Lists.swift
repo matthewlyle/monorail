@@ -22,7 +22,7 @@ struct Lists {
 
     /// Every record, or one artist's. On an artist's page the line under a record is its year.
     func albums(_ sort: Sort, by artist: String? = nil) -> [Entry] {
-        let all = library.albums.filter { (artist == nil || $0.artist == artist) }
+        let all = library.albums.filter { artist == nil || $0.artist == artist }
         func tile(_ a: Album, sub: String? = nil, mark: String) -> Entry {
             self.tile(a, sub: artist == nil ? sub : a.year.map(String.init) ?? "", mark: mark)
         }

@@ -11,7 +11,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 | In the first version | Straight after | Later |
 |---|---|---|
 | The four tabs, Room, the queue, similar records, artist pages, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
-| Downloads you pick. **Decided.** | | Widgets, Siri and Shortcuts, Spotlight, CarPlay |
+| Downloads you pick. **Decided.** | | Widgets (mocked up), Spotlight, CarPlay |
 | Lock Screen, Dynamic Island, AirPods and AirPlay | | |
 | Reduce Motion, VoiceOver and larger text | | |
 
@@ -58,8 +58,8 @@ The same player, made for on the go: your whole library, downloads for when ther
 - All of their photo shows, across the whole screen, and melts into soft copies of itself above and below. **Decided** 22 December 2026. It ends at the logo, so the words sit on black. A photo comes before a wide picture. With neither, or when the picture can't be fetched, the top is shorter, in the colours of their newest album, with the name just under the back button. **Decided** 22 December 2026.
 - Under the logo: where they're from, their genre, how many albums you have, two lines of bio and Play. Tap the bio to read all of it.
 - Then the songs you've played most, their albums, newest first, and similar artists you have.
-- The logo, facts, words and buttons start from the left, unlike the Mac's, which are in the middle. **Decided** on 22 December 2026, after seeing both in `mockups/iphone/artists.html`, under Centred.
-- Scroll up and the logo shrinks to sit beside the back button. Pull down and the picture grows.
+- The logo, facts, words and buttons are in the middle, as on the Mac. Songs, albums and similar artists start from the left. **Decided** on 22 December 2026, after first trying it all from the left.
+- Scroll up and the logo shrinks and stays in the middle, level with the back button. Pull down and the picture grows.
 - With four albums or more, you can sort and filter them. Play then plays the ones showing.
 
 **Queue.** The button is at the bottom right of Room. The button is a black circle, and it is the queue: it grows until it fills the screen, with a rim of the room's colour around it, and takes the controls in without moving them. The close button is where the queue button was. The big cover flies to the playing song, and back again when you close. Swipe down and the shape follows your finger, then shrinks into the button. **Decided.** The playing song stays in view as you scroll. The list itself is the Mac's. Tap a song to play it, hold and drag to move it, swipe left to remove it. Holding a cover moves all of its songs. With nothing in it at all, it's a card across the bottom with room around the words, and Room stays in view above. **Decided** 22 December 2026. With nothing playing, adding to the queue doesn't start any sound: the small player appears with the song and a Play button.
@@ -179,6 +179,22 @@ What the engine needs added or changed:
 ## Picking up again
 
 The large album on Home shows a pause sign, the time you stopped at and the song. Playing it carries on from that second. The time is saved when you pause, every ten seconds, and when something else starts. In a song's last ten seconds it counts as finished.
+
+## Siri
+
+**Built 22 December 2026.** It all works without opening tinytunes, and from fully closed.
+
+- "Play Mogwai in tinytunes", "Play Mogwai radio in tinytunes", "Play Hard Life in tinytunes" and "Play my Late Night playlist in tinytunes" work without setting anything up. iOS learns the 150 artists and albums played most recently, and the first 150 playlists, each time the app starts.
+- "Play tinytunes" carries on with what's paused, or with the first album on Home, at the song it was left at.
+- For anything else, Siri hands over the words and tinytunes' own search finds the match. It understands "by", "the album", "the song", "playlist" and "radio", and "play next" or "add to queue".
+- Without a connection it plays what's downloaded. For anything else, Siri says it isn't downloaded.
+- tinytunes doesn't shuffle, so asking Siri to shuffle plays in order.
+- The same phrases show up in the Shortcuts app by themselves. Nothing more is built for Shortcuts.
+- Siri can't be spoken to in the simulator. There, the words were given straight to the app, and Play and Mogwai's radio were tapped in the Shortcuts app. Speaking to it has to be tried on the iPhone.
+
+## Widgets
+
+Mocked up in `mockups/iphone/widgets.html`, in two looks, with one for the Lock Screen. Not built.
 
 ## Accessibility
 
