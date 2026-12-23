@@ -8,7 +8,7 @@ import SwiftUI
 /// The iPhone app: its tabs, Room and what a phone does to sound, on top of the shared `Music`.
 @Observable final class Model: Music {
     @ObservationIgnored weak var window: UIWindow?
-    @ObservationIgnored private var tabs: Tabs?
+    @ObservationIgnored private var screens: Tabs?
     @ObservationIgnored weak var room: RoomController?
     @ObservationIgnored private var nowRecord: Record?
     @ObservationIgnored private var panel: SpeakerPanel?
@@ -51,7 +51,7 @@ import SwiftUI
         v.isExcludedFromBackup = true
         try? folder.setResourceValues(v)
         player.source = { [weak self] t, at, plain in self?.source(t, at, plain) }
-        downloads.changed = { [weak self] in self?.tabs?.kept() }
+        downloads.changed = { [weak self] in self?.screens?.kept() }
         downloads.start(self)
         speakers.stays = true
         player.kept = { [kept = player.kept, weak self] in kept(); self?.lock?.changed() }
@@ -134,7 +134,7 @@ import SwiftUI
         switch g {
         case .record(let r): can(r)
         case .collection(let c): !offline || c.albums.contains { downloads.some.contains($0) }
-        case .artist(let a): !offline || lists.by(a).contains { $0.covers.first.map { downloads.some.contains($0.id) } ?? false }
+        case .artist(let a): !offline || downloads.some.contains { lists.byID[$0]?.artist == a }
         }
     }
 
@@ -164,7 +164,7 @@ import SwiftUI
 
     /// You touched a song that can't play without a connection. It shakes, and the reason lights up.
     func refuse(_ v: UIView?) {
-        tabs?.point()
+        screens?.point()
         Touch.no()
         announce("Not downloaded")
         guard let v, !calm else { return }
@@ -187,14 +187,14 @@ import SwiftUI
     override func staged() {
         guard let window else { return }
         if stage == .ready {
-            guard tabs == nil else { return }
+            guard screens == nil else { return }
             window.rootViewController?.dismiss(animated: false)
             let t = Tabs(model: self)
-            tabs = t
+            screens = t
             window.rootViewController = t
             if panel == nil { panel = SpeakerPanel(in: window) }
         } else if !(window.rootViewController is UIHostingController<SignIn>) {
-            tabs = nil
+            screens = nil
             replace(UIHostingController(rootView: SignIn(model: self)))
         }
     }
@@ -202,11 +202,11 @@ import SwiftUI
     /// A few covers from every library, for Settings.
     @ObservationIgnored private(set) lazy var piles = Piles(engine: engine)
     @ObservationIgnored private var deal: Deal?
-    override func renamed() { tabs?.renamed() }
+    override func renamed() { screens?.renamed() }
 
     override func leaving(for s: Shelfmark) {
-        guard !calm, UIApplication.shared.applicationState == .active, let window, let sheet = tabs?.presentedViewController as? SettingsSheet, !sheet.isBeingDismissed else { return }
-        deal = Deal(window, sheet, s, piles, title: tabs?.page?.title(in: window))
+        guard !calm, UIApplication.shared.applicationState == .active, let window, let sheet = screens?.presentedViewController as? SettingsSheet, !sheet.isBeingDismissed else { return }
+        deal = Deal(window, sheet, s, piles, title: screens?.page?.title(in: window))
     }
     override func settled() async { await deal?.finished(); deal = nil }
 
@@ -217,7 +217,7 @@ import SwiftUI
         if stage == .ready { downloads.open() } else { downloads.clear(); staysOffline = false }
         guard stage == .ready else { return }
         let t = Tabs(model: self)
-        tabs = t
+        screens = t
         guard let deal, let window else { return replace(t) }
         room = nil
         window.rootViewController?.dismiss(animated: false)
@@ -242,9 +242,9 @@ import SwiftUI
     func resized() {
         TitleFlight.resize()
         guard window != nil else { return }
-        guard stage == .ready, let was = tabs else { return replace(UIHostingController(rootView: SignIn(model: self))) }
+        guard stage == .ready, let was = screens else { return replace(UIHostingController(rootView: SignIn(model: self))) }
         let t = Tabs(model: self), r = room?.record
-        tabs = t
+        screens = t
         t.select(was)
         replace(t)
         if let r { open(r, from: nil, moving: false) }
@@ -252,14 +252,19 @@ import SwiftUI
 
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
     override func showSignIn(_ page: URL) { window?.rootViewController?.present(SFSafariViewController(url: page), animated: true) }
-    override func filled() { tabs?.fill() }
+    override func filled() { screens?.retab(); screens?.fill() }
+
+    /// The tabs beside search. Apple's bar fits four, and turns a fifth into a list of its own.
+    var bar: [Tab] { Array(tabs.prefix(Self.most)) }
+    static let most = 4
+    override func retabbed() { screens?.retab(); screens?.freshen() }
 
     /// Opens a record from a page, or from the small player.
     func open(_ r: Record, from page: (any Covers)?, bar: Bool = false, moving: Bool = true) {
-        guard room == nil, let tabs else { return }
-        let c = RoomController(model: self, record: r, page: page ?? tabs.covers, fromBar: bar)
+        guard room == nil, let screens else { return }
+        let c = RoomController(model: self, record: r, page: page ?? screens.covers, fromBar: bar)
         room = c
-        tabs.present(c, animated: moving)
+        screens.present(c, animated: moving)
     }
 
     func openPlaying() { if let r = (player.song ?? queue.first)?.record { open(r, from: nil, bar: true) } }
@@ -267,12 +272,12 @@ import SwiftUI
     /// An artist's page, from Room. One that's already there under Room is only uncovered.
     func openArtist(_ name: String) {
         guard !lists.by(name).isEmpty else { return }
-        tabs?.dismiss(animated: true)
-        if (tabs?.page as? ArtistPage)?.artist != name { tabs?.push(artist: name, from: nil) }
+        screens?.dismiss(animated: true)
+        if (screens?.page as? ArtistPage)?.artist != name { screens?.push(artist: name, from: nil) }
     }
 
     /// Where Room's cover goes back to.
-    var barCover: UIView? { tabs?.bar.cover }
+    var barCover: UIView? { screens?.bar.cover }
 
     /// What holding a cover or a song offers.
     static func menu(keep r: Record? = nil, song t: Track? = nil, play: @escaping () -> Void, add: @escaping (_ next: Bool) -> Void) -> UIMenu {
@@ -314,8 +319,8 @@ import SwiftUI
         Touch.tap()
         changed()
         announce(next ? "Playing next" : "Added to the queue")
-        let to = room?.landing ?? tabs?.bar.cover, landed = { [weak self] in
-            if let r = self?.room { r.added(l.count) } else if let c = self?.tabs?.bar.cover, self?.calm == false { c.layer.spring("transform.scale", 1.28, 1, time: 0.5, bounce: 0.35) }
+        let to = room?.landing ?? screens?.bar.cover, landed = { [weak self] in
+            if let r = self?.room { r.added(l.count) } else if let c = self?.screens?.bar.cover, self?.calm == false { c.layer.spring("transform.scale", 1.28, 1, time: 0.5, bounce: 0.35) }
         }
         guard !calm, let window, let from, from.window != nil, let to, to.window != nil else { return landed() }
         let a = from.convert(from.bounds, to: window), b = to.convert(to.bounds, to: window), side = min(a.width, 120), c = CoverView()
@@ -334,13 +339,13 @@ import SwiftUI
     }
 
     override func queueChanged(arriving: Set<Int> = [], turning: Bool = false) {
-        tabs?.showBar(player.song != nil || !queue.isEmpty)
+        screens?.showBar(player.song != nil || !queue.isEmpty)
         room?.queueChanged(turning: turning)
     }
 
     func closed() {
         room = nil
-        tabs?.freshen()
+        screens?.freshen()
     }
 
     // MARK: Playing
@@ -458,5 +463,5 @@ import SwiftUI
 
 extension Collection {
     /// Stands for the songs you picked one at a time.
-    static let picked = Collection(id: "picked", title: "Songs", albums: [])
+    static let picked = Collection(id: "picked", title: "Songs", albums: [], added: 0)
 }

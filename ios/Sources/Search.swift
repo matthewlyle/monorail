@@ -113,11 +113,11 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         guard let f = found(hits[p.row]) else { return }
         chosen = p
         search.searchBar.endEditing(true)
-        let cover = (t.cellForRow(at: p) as? HitCell)?.cover, tabs = tabBarController as? Tabs
+        let cell = t.cellForRow(at: p) as? HitCell, cover = cell?.cover, tabs = tabBarController as? Tabs
         switch f {
         case .song(let r, let i): Touch.tap(); model.begin([r], at: i); model.open(r, from: self)
         case .go(.record(let r)): model.open(r, from: self)
-        case .go(.artist(let a)): tabs?.push(artist: a, from: cover)
+        case .go(.artist(let a)): tabs?.push(artist: a, from: cover, photo: cell?.photo)
         case .go(.collection(let c)): tabs?.push(c.title, model.lists.inside(c), from: cover)
         }
     }
@@ -174,6 +174,9 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
 private final class HitCell: UITableViewCell {
     static var high: CGFloat { 22 + Type.tall(22, 17) + Type.tall(20, 15) }
     let cover = CoverView()
+    /// The artist's photo, once it's here.
+    var photo: UIImage? { hasPhoto ? cover.image : nil }
+    private var hasPhoto = false
     private let title = label(.round(17, .semibold)), sub = label(.round(15), grey), kind = label(.round(15), grey), mark = SongMark()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -198,7 +201,9 @@ private final class HitCell: UITableViewCell {
     func show(_ h: Hit, _ song: Track?) {
         mark.track = song
         guard let a = model.lists.byID[h.album] else { return }
-        cover.show(a)
+        let face = h.kind == .artist ? model.lists.library.artists.first { $0.name == h.source }?.photo : nil
+        hasPhoto = face != nil
+        if let face { cover.show(photo: face) } else { cover.show(a) }
         cover.layer.cornerRadius = h.kind == .artist ? 24 : coverCorner
         title.text = h.title
         sub.text = switch h.kind {

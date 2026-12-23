@@ -2,7 +2,7 @@ import UIKit
 
 /// Apple's own tab bar, with the playing record in its own glass above it.
 final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecognizerDelegate {
-    private let pages: [Page]
+    private let pages: [Page], items: [UITab], find: UISearchTab
     let bar = Bar(), flight = TitleFlight()
     private var titleWas: TitleFlight.Shown?
     /// A picture of the page you're leaving, for the next one to fade in over.
@@ -11,15 +11,15 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     private var said = false, wasOff = model.offline
 
     init(model: Model) {
-        pages = Tab.allCases.map { t in
-            let sift: Sift? = switch t {
-            case .home: nil
-            case .albums: Sift(Sort.allCases, kept: true) { model.lists.albums($0, hidesSingles: $1) }
-            case .playlists: Sift(least: .max) { _, _ in model.lists.playlists() }
-            case .collections: Sift(least: .max) { _, _ in model.lists.collections() }
+        pages = Tab.allCases.map { Page($0.name, sift: .of($0)) }
+        items = zip(Tab.allCases, pages).map { t, p in
+            UITab(title: t.name, image: UIImage(systemName: t.icon), identifier: t.name) { _ in
+                let n = UINavigationController(rootViewController: p)
+                n.setNavigationBarHidden(true, animated: false)
+                return n
             }
-            return Page(t.name, sift: sift)
         }
+        find = UISearchTab { _ in UINavigationController(rootViewController: SearchPage()) }
         super.init(nibName: nil, bundle: nil)
         let gear = UIButton.round("gearshape.fill", "Settings")
         gear.addAction(UIAction { [weak self, weak gear] _ in
@@ -30,20 +30,21 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         }, for: .touchUpInside)
         pages[0].buttons = [gear]
         pages[0].heading = model.libraryName
-        let find = UISearchTab { _ in UINavigationController(rootViewController: SearchPage()) }
         // The round button opens straight into typing, and closing it goes back to the tab you were on.
         find.automaticallyActivatesSearch = true
-        tabs = zip(Tab.allCases, pages).map { t, p in
-            UITab(title: t.name, image: UIImage(systemName: t.icon), identifier: t.name) { _ in
-                let n = UINavigationController(rootViewController: p)
-                n.setNavigationBarHidden(true, animated: false)
-                return n
-            }
-        } + [find]
+        tabs = model.bar.map { items[$0.rawValue] } + [find]
         delegate = self
         tabBarMinimizeBehavior = .onScrollDown
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Puts the tabs you've chosen in the bar. Losing the one you're on takes you Home.
+    func retab() {
+        let l = model.bar.map { items[$0.rawValue] } + [find]
+        guard l.map(\.identifier) != tabs.map(\.identifier) else { return }
+        if let t = selectedTab, !l.contains(where: { $0 === t }) { selectedTab = items[0] }
+        setTabs(l, animated: view.window != nil && !model.calm)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -143,7 +144,21 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         l.again = model.here(l.again)
         // The first one stays large, even when it wasn't first before.
         if let f = l.again.first { l.again[0] = Entry(go: f.go, title: f.title, sub: f.sub, covers: f.covers, look: .hero, paused: f.paused) }
-        pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), saved] + (model.offline ? [] : [.init(name: Self.fresh, shape: .row, entries: l.new)]))
+        pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), saved] + (model.offline ? [] : [.init(name: Self.fresh, shape: .row, entries: l.new)]) + rows)
+    }
+
+    /// The lists without a tab, the latest you played first.
+    private var rows: [Page.Shelf] {
+        model.filledTabs.filter { !model.bar.contains($0) }.map { t in
+            let l = switch t {
+            case .home: [Entry]()
+            case .albums: model.lists.albums(.played, hidesSingles: false)
+            case .artists: model.lists.artists(.played)
+            case .playlists: model.lists.playlists(.played, heard: model.heardPlaylists)
+            case .collections: model.lists.collections(.played)
+            }
+            return Page.Shelf(name: t.name, shape: .row, entries: Array(model.here(l).prefix(20)), list: t)
+        }
     }
 
     /// Home changes when you go to it, never under your finger.
@@ -153,6 +168,13 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         let p = Page(name, deep: true, sift: Sift { _, _ in e })
         p.fill()
         push(p, from: from)
+    }
+
+    /// A list without a tab, over Home.
+    func push(list t: Tab) {
+        let p = Page(t.name, deep: true, plays: false, sift: .of(t))
+        p.fill()
+        push(p, from: nil)
     }
 
     func push(artist name: String, from: UIView?, photo: UIImage? = nil) {
@@ -167,7 +189,12 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
 
     private func push(_ p: Page, from: UIView?) {
         guard let n = selectedViewController as? UINavigationController else { return }
-        p.preferredTransition = model.calm ? .crossDissolve : from.map { f in .zoom { [weak f] _ in f } }
+        p.preferredTransition = model.calm ? .crossDissolve : from.map { f in
+            // A round photo opens out into the same one at the top of the page.
+            let o = UIViewController.Transition.ZoomOptions()
+            if let a = p as? ArtistPage { o.alignmentRectProvider = { [weak a] _ in a?.faceplace } }
+            return .zoom(options: o) { [weak f] _ in f }
+        }
         n.interactivePopGestureRecognizer?.delegate = self
         n.pushViewController(p, animated: true)
     }

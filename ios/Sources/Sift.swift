@@ -4,22 +4,37 @@ import UIKit
 final class Sift {
     let filter: Filter
     var changed: () -> Void = {}
-    private let source: (Sort, Bool) -> [Entry], sorts: [Sort], kept: Bool, least: Int
+    private let source: (Sort, Bool) -> [Entry], sorts: [Sort], kept: String?, least: Int
     private(set) var sort: Sort
     private(set) var hides = false
     private var whole = 0
     private let filterButton = MenuButton.round("line.3.horizontal.decrease", "Filter"), sortButton = MenuButton.round("arrow.up.arrow.down", "Sort")
 
-    /// `kept` remembers the order for next time. Filters always start off.
-    init(_ sorts: [Sort] = [], first: Sort = .artist, kept: Bool = false, least: Int = 12, _ source: @escaping (Sort, Bool) -> [Entry]) {
+    /// `kept` is the name the order is remembered under for next time. Filters always start off.
+    init(_ sorts: [Sort] = [], first: Sort = .artist, kept: String? = nil, least: Int = 12, _ source: @escaping (Sort, Bool) -> [Entry]) {
         (self.sorts, self.kept, self.least, self.source) = (sorts, kept, least, source)
         filter = Filter(least: least)
-        sort = kept ? settings.string(forKey: "sort").flatMap(Sort.init) ?? first : first
-        hides = kept && settings.bool(forKey: "hidesSingles")
+        sort = kept.flatMap(settings.string).flatMap(Sort.init) ?? first
+        hides = kept == Self.albums && settings.bool(forKey: "hidesSingles")
         filter.isPlayed = { model.isPlayed($0) }
         filter.isDownloaded = { model.downloads.whole.contains($0.id) }
         filter.changed = { [weak self] in self?.changed() }
         for b in [filterButton, sortButton] { b.showsMenuAsPrimaryAction = true }
+    }
+
+    /// The albums' own, the only list that can leave out singles.
+    private static let albums = "sort"
+    private var hasSingles: Bool { sorts.contains(.title) }
+
+    static func of(_ t: Tab) -> Sift? {
+        let three = [Sort.artist, .added, .played]
+        return switch t {
+        case .home: nil
+        case .albums: Sift(Sort.allCases, kept: albums) { model.lists.albums($0, hidesSingles: $1) }
+        case .artists: Sift(three, kept: "artistsSort", least: .max) { s, _ in model.lists.artists(s) }
+        case .playlists: Sift(three, first: .played, kept: "playlistsSort", least: .max) { s, _ in model.lists.playlists(s, heard: model.heardPlaylists) }
+        case .collections: Sift(three, kept: "collectionsSort", least: .max) { s, _ in model.lists.collections(s) }
+        }
     }
 
     /// What the page shows now.
@@ -47,9 +62,9 @@ final class Sift {
     private func pick(_ s: Sort) { sort = s; keep(); changed() }
     private func hide() { hides.toggle(); keep(); changed() }
     private func keep() {
-        guard kept else { return }
-        settings.set(sort.rawValue, forKey: "sort")
-        settings.set(hides, forKey: "hidesSingles")
+        guard let kept else { return }
+        settings.set(sort.rawValue, forKey: kept)
+        if hasSingles { settings.set(hides, forKey: "hidesSingles") }
     }
 
     // MARK: Menus
@@ -57,15 +72,17 @@ final class Sift {
     private func refresh() {
         filterButton.lit = filter.isOn
         filterButton.accessibilityValue = filter.isOn ? filter.chosen.map(\.name).joined(separator: ", ") : nil
-        sortButton.accessibilityValue = sort.rawValue
+        sortButton.accessibilityValue = name(sort)
         filterButton.put(filterMenu())
         sortButton.put(sortMenu())
     }
 
+    private func name(_ s: Sort) -> String { s == .artist && !hasSingles ? "Name" : s.rawValue }
+
     private func sortMenu() -> UIMenu {
-        let l = sorts.map { s in UIAction(title: s.rawValue, state: s == sort ? .on : .off) { [weak self] _ in self?.pick(s) } }
+        let l = sorts.map { s in UIAction(title: name(s), state: s == sort ? .on : .off) { [weak self] _ in self?.pick(s) } }
         let h = UIAction(title: "Hide singles and EPs", state: hides ? .on : .off) { [weak self] _ in self?.hide() }
-        return UIMenu(identifier: .init("sort"), children: [UIMenu(identifier: .init("orders"), options: .displayInline, children: l), h])
+        return UIMenu(identifier: .init("sort"), children: [UIMenu(identifier: .init("orders"), options: .displayInline, children: l)] + (hasSingles ? [h] : []))
     }
 
     private func filterMenu() -> UIMenu {

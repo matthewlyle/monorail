@@ -11,14 +11,18 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         var stays = false
         /// It holds downloads, so its tiles show what's still arriving.
         var keeps = false
+        /// The list its name opens.
+        var list: Tab?
         var isNone: Bool { stays && shape == .grid && entries.isEmpty }
         var size: Int { shape == .songs ? tracks.count : shape == .faces ? near.count : isNone ? 1 : entries.count }
         /// Whether it would look any different.
         func same(_ o: Shelf) -> Bool {
-            name == o.name && shape == o.shape && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.paused == $1.paused && $0.from == $1.from && $0.covers == $1.covers }
+            name == o.name && shape == o.shape && list == o.list && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.paused == $1.paused && $0.from == $1.from && $0.covers == $1.covers && $0.photo == $1.photo }
         }
     }
     let deep: Bool
+    /// Has a Play button for everything on it.
+    private let plays: Bool
     let name: String
     /// What it says at the top.
     var heading: String { didSet { if heading != oldValue, isViewLoaded { (list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell)?.retitle(heading) } } }
@@ -37,10 +41,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     /// The grid as it was before a pinch, while it fades.
     private weak var old: UIView?
 
-    init(_ name: String, deep: Bool = false, sift: Sift? = nil) {
+    init(_ name: String, deep: Bool = false, plays: Bool? = nil, sift: Sift? = nil) {
         self.name = name
         heading = name
         self.deep = deep
+        self.plays = plays ?? deep
         self.sift = sift
         super.init(nibName: nil, bundle: nil)
         sift?.changed = { [weak self] in self?.resift() }
@@ -96,6 +101,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     /// What it says without a connection, when nothing it shows is on this phone.
     var bareWords: String? {
         switch name {
+        case Tab.artists.name: "Artists with a downloaded album show here when you're offline."
         case Tab.playlists.name: "Playlists you download show here when you're offline."
         case Tab.collections.name: "Collections with a downloaded album show here when you're offline."
         default: "Albums you download show here when you're offline."
@@ -309,7 +315,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         case .record(let r): model.open(r, from: self)
         case .collection(.picked): (tabBarController as? Tabs)?.pushSongs(from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
-        case .artist(let a): (tabBarController as? Tabs)?.push(artist: a, from: (c.cellForItem(at: p) as? TileCell)?.source)
+        case .artist(let a): (tabBarController as? Tabs)?.push(artist: a, from: (c.cellForItem(at: p) as? TileCell)?.source, photo: (c.cellForItem(at: p) as? TileCell)?.photo)
         }
     }
 
@@ -390,9 +396,9 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     func collectionView(_ c: UICollectionView, viewForSupplementaryElementOfKind k: String, at p: IndexPath) -> UICollectionReusableView {
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
-        if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : [], here: shelves[p.section].keeps) }
+        if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : [], here: shelves[p.section].keeps, open: shelves[p.section].list.map { t in { [weak self] in (self?.tabBarController as? Tabs)?.push(list: t) } }) }
         if let h = v as? HeadCell {
-            h.show(heading, count, sift?.buttons ?? buttons, deep: deep)
+            h.show(heading, count, sift?.buttons ?? buttons, deep: deep, plays: plays)
             h.line.attributedText = line
             h.line.accessibilityLabel = line?.string.replacing("\u{FFFC}", with: "").trimmingCharacters(in: .whitespaces)
             h.away = titleAway
@@ -404,6 +410,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     func collectionView(_ c: UICollectionView, prefetchItemsAt l: [IndexPath]) {
         for p in l where shelves.indices.contains(p.section) && shelves[p.section].entries.indices.contains(p.item) {
+            if let f = shelves[p.section].entries[p.item].photo { if model.art.ready(photo: f) == nil { Task { _ = await model.art.load(photo: f) } }; continue }
             for a in shelves[p.section].entries[p.item].covers.prefix(4) where model.art.ready(a, ArtStore.small) == nil { Task { _ = await model.art.load(a, ArtStore.small) } }
         }
     }

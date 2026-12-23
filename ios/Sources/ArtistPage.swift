@@ -1,21 +1,25 @@
+import CoreImage.CIFilterBuiltins
 import UIKit
 
 /// An artist: their picture and logo, a little about them, the songs you've played most, their albums, and similar artists.
 final class ArtistPage: Page {
     let artist: String
     private var facts: Artist?, albums: [Entry] = [], open = false, settled = false, steady = false, asking: Task<Void, Never>?
-    private let scene = UIView(), soft = UIImageView(), pic = UIImageView(), low = Fade([0, 0, 0.2, 0.6, 0.87, 1].map { UIColor(white: 0, alpha: $0) }, [0, 0.42, 0.62, 0.78, 0.9, 1])
+    private let scene = UIView(), wash = UIImageView(), soft = UIImageView(), sharp = UIView(), small = UIImageView(), pic = UIImageView()
+    private let low = Fade([0, 0, 0.13, 0.4, 0.73, 0.93, 1].map { UIColor(white: 0, alpha: $0) }, [0, 0.56, 0.66, 0.77, 0.88, 0.95, 1])
+    /// The picture melts into the soft copies above and below it.
+    private let melt = Fade([0, 0.1, 0.5, 0.9, 1, 1, 0.9, 0.5, 0.1, 0].map { UIColor(white: 0, alpha: $0) }, [0, 0.04, 0.1, 0.16, 0.2, 0.8, 0.84, 0.9, 0.96, 1])
     private let high = Fade([UIColor(white: 0, alpha: 0.45), UIColor(white: 0, alpha: 0)], [0, 1]), shade = Fade([.black, .black, UIColor(white: 0, alpha: 0)], [0, 0.8, 1])
     private let mark = UIView(), logo = UIImageView(), lettering = label(.round(48, .bold), lines: 2), back = UIButton(type: .system)
     private weak var words: LeadView?
-    private var laid = CGSize.zero, laidTop: CGFloat = 0, hero: CGFloat = 0, markSize = CGSize.zero, from: CGFloat = 0, bio = (short: CGFloat(0), all: CGFloat(0)), focus: CGFloat = 0.22
-    /// The round photo this page opened from, if there was one.
-    private let photo: UIImage?
+    private var laid = CGSize.zero, laidTop: CGFloat = 0, hero: CGFloat = 0, markSize = CGSize.zero, from: CGFloat = 0, bio = (short: CGFloat(0), all: CGFloat(0))
+    /// The picture's shape, once there is one, and where all of it is at the top of the page.
+    private var aspect: CGFloat?, span = CGRect.zero, melted = CGRect.zero
 
     init(_ name: String, photo: UIImage? = nil) {
         artist = name
-        self.photo = photo
         super.init(name, deep: true, sift: Sift(Sort.allCases.filter { $0 != .artist }, first: .year, least: 4) { model.lists.albums($0, hidesSingles: $1, by: name) })
+        if let photo { hold(photo) }
     }
     required init?(coder: NSCoder) { fatalError() }
     isolated deinit { asking?.cancel() }
@@ -28,10 +32,10 @@ final class ArtistPage: Page {
         scene.clipsToBounds = true
         scene.isUserInteractionEnabled = false
         scene.layer.anchorPoint = CGPoint(x: 0.5, y: 0)
-        pic.contentMode = .scaleToFill
         pic.alpha = 0
-        soft.contentMode = .scaleToFill
-        for v in [soft, pic, low, high] { scene.addSubview(v) }
+        wash.alpha = 0.6
+        for v in [small, pic] { sharp.addSubview(v) }
+        for v in [wash, soft, sharp, low, high] { scene.addSubview(v) }
         view.insertSubview(scene, belowSubview: list)
         shade.alpha = 0
         mark.isUserInteractionEnabled = false
@@ -60,11 +64,11 @@ final class ArtistPage: Page {
     func show(_ e: [Entry]) {
         loadViewIfNeeded()
         albums = e
-        // Until the picture is here, that photo or the newest cover's colours hold its place.
-        soft.image = photo ?? e.first?.covers.first.map { UIImage(cgImage: WashPicture.of($0, model.colours($0))) }
-        soft.alpha = photo == nil ? 0.6 : 1
+        // Until there's a picture, the newest cover's colours hold its place.
+        wash.image = e.first?.covers.first.map { UIImage(cgImage: WashPicture.of($0, model.colours($0))) }
         let now: Artist? = try? model.engine.now("artist", ["name": artist, "ask": false])
         facts = now
+        if aspect == nil, let p = now?.photo, let i = model.art.ready(photo: p) { hold(UIImage(cgImage: i)) }
         fill()
         if let now, now.known { return settle(now) }
         for v in [mark, words] { v?.alpha = 0 }
@@ -93,7 +97,6 @@ final class ArtistPage: Page {
     override func regather() { refill { self.fill(); self.dress() } }
 
     private func settle(_ a: Artist) {
-        let waited = mark.alpha == 0
         settled = true
         facts = a
         if let f = a.logo, let i = ArtStore.clear(f) { logo.image = UIImage(cgImage: i) }
@@ -101,20 +104,59 @@ final class ArtistPage: Page {
         fill()
         laid = .zero
         arrange()
-        if waited { UIView.animate(withDuration: 0.22) { for v in [self.mark, self.words] { v?.alpha = 1 } } }
+        // How tall the top is depends on the picture, so the words wait a moment for one that isn't here.
+        if aspect != nil { reveal() } else { for v in [mark, words] { v?.alpha = 0 } }
         Task { [weak self] in
-            guard let (i, kind) = await Self.picture(a, newest: self?.albums.first?.covers.first), let self else { return }
+            let late = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(0.8))
+                if !Task.isCancelled { self?.reveal() }
+            }
+            let i = await Self.picture(a)
+            late.cancel()
+            guard let self else { return }
+            guard let i else { return reveal() }
             pic.image = UIImage(cgImage: i)
-            focus = kind == .wash ? 0.5 : 0.22
-            scenery()
-            UIView.animate(withDuration: 0.3) { self.pic.alpha = kind == .wash ? 0.6 : 1; if kind == .wash { self.soft.alpha = 0 } } completion: { _ in self.soft.isHidden = true }
+            if aspect == nil {
+                hold(pic.image!)
+                sharp.alpha = 0
+                soft.alpha = 0
+                if revealed, !model.calm { spring(0.42) { self.arrange() } } else { arrange() }
+                pic.alpha = 1
+                UIView.animate(withDuration: 0.3) { self.sharp.alpha = 1; self.soft.alpha = 1 }
+            } else { UIView.animate(withDuration: 0.3) { self.pic.alpha = 1 } }
+            reveal()
         }
     }
 
-    /// The top of a phone is nearly square, so their photo comes before a wide picture, which would lose its sides.
-    private static func picture(_ a: Artist, newest: Album?) async -> (CGImage, Backdrop.Kind)? {
-        if let p = a.photo, let i = await model.art.picture(p, 1200, 1200) { return (i, .side) }
-        return await model.art.backdrop(a, newest: newest, newest.map(model.colours) ?? .plain).map { ($0.image, $0.kind) }
+    private var revealed = false
+    private func reveal() {
+        guard !revealed else { return }
+        revealed = true
+        guard mark.alpha == 0 else { return }
+        UIView.animate(withDuration: 0.22) { for v in [self.mark, self.words] { v?.alpha = 1 } }
+    }
+
+    /// Something to show at once, in the shape the whole picture has.
+    private func hold(_ i: UIImage) {
+        small.image = i
+        aspect = i.size.width / max(1, i.size.height)
+    }
+
+    /// Their photo, or a wide picture when there is none.
+    private static func picture(_ a: Artist) async -> CGImage? {
+        if let p = a.photo, let i = await model.art.picture(p, 1200, 1200) { return i }
+        if let p = a.art, let i = await model.art.picture(p, 1200, 675) { return i }
+        guard let f = a.back else { return nil }
+        return await ArtStore.decode(f)
+    }
+
+    /// The part of the photo a round one shows, for that to open out from and close into. Scrolled away, there isn't one.
+    var faceplace: CGRect? {
+        loadViewIfNeeded()
+        view.layoutIfNeeded()
+        guard small.image != nil, span.height > 0, list.contentOffset.y + list.adjustedContentInset.top < 60 else { return nil }
+        let d = min(span.width, span.height)
+        return scene.convert(CGRect(x: span.midX - d / 2, y: span.midY - d / 2, width: d, height: d), to: view)
     }
 
     private func toggle() {
@@ -148,7 +190,12 @@ final class ArtistPage: Page {
         guard room > 0 else { return }
         laid = s
         laidTop = view.safeAreaInsets.top
-        hero = min(s.width, s.height * 0.46).rounded()
+        // All of the picture shows, across the whole screen. A tall one loses its bottom, and a wide one starts under the clock.
+        if let a = aspect {
+            let h = s.width / a, y = h < s.width ? min(max(0, laidTop - 6), s.width - h).rounded() : 0
+            span = CGRect(x: 0, y: h > s.width ? (s.width - h) * 0.22 : y, width: s.width, height: h)
+            hero = (min(s.width, y + h) + (y > 4 ? 34 : 0)).rounded()
+        } else { hero = min(s.width, s.height * 0.46).rounded() }
         if let i = logo.image {
             // Every logo gets the same area, so a wide one and a tall one look the same size.
             let a = i.size.width / i.size.height, w = min((22_000 * a).squareRoot(), room * 0.9, 116 * a)
@@ -182,13 +229,18 @@ final class ArtistPage: Page {
     }
 
     private func scenery() {
-        let box = scene.bounds.size
-        for (v, up) in [(soft, photo == nil ? 0.5 : 0.22), (pic, focus)] {
-            guard let i = v.image else { continue }
-            let a = i.size.width / i.size.height, w = max(box.width, box.height * a), h = w / a
-            // Faces are mostly near the top, so more is cut from the bottom.
-            v.frame = CGRect(x: (box.width - w) / 2, y: (box.height - h) * up, width: w, height: h)
-        }
+        wash.frame = scene.bounds
+        guard aspect != nil else { return }
+        sharp.frame = span
+        for v in [small, pic] { v.frame = sharp.bounds }
+        let melts = span.minY > 4
+        melt.frame = sharp.bounds
+        sharp.mask = melts ? melt : nil
+        soft.isHidden = !melts
+        soft.frame = scene.bounds
+        guard melts, melted != span, let i = small.image?.cgImage else { return }
+        melted = span
+        soft.image = Melt.of(i, span, scene.bounds.size).map { UIImage(cgImage: $0) }
     }
 
     /// Scrolling carries the logo up beside the back button, getting smaller as it goes. The picture follows at half the speed.
@@ -216,7 +268,7 @@ final class ArtistPage: Page {
         guard k == "lead" else { return super.collectionView(c, viewForSupplementaryElementOfKind: k, at: p) }
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p) as! LeadView
         words = v
-        v.alpha = settled ? 1 : 0
+        v.alpha = revealed ? 1 : 0
         v.onBio = { [weak self] in self?.toggle() }
         v.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
         dress()
@@ -227,6 +279,31 @@ final class ArtistPage: Page {
         words?.show(facts?.facts(records: albums.count) ?? "", facts?.bio ?? "", bio, top: from + markSize.height + 14 - laidTop)
         words?.open = open
         words?.canPlay = !shown.isEmpty
+    }
+}
+
+/// A picture's mirrored copies above and below it, very soft. It's drawn small, because blur hides the rest.
+private enum Melt {
+    private static let context = CIContext(options: [.cacheIntermediates: false])
+
+    static func of(_ i: CGImage, _ at: CGRect, _ size: CGSize) -> CGImage? {
+        let k = 80 / size.width, w = 80, h = Int((size.height * k).rounded(.up))
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        c.interpolationQuality = .high
+        // Core Graphics counts from the bottom.
+        let r = CGRect(x: 0, y: CGFloat(h) - at.maxY * k, width: CGFloat(w), height: at.height * k)
+        for by in [-1.0, 0, 1] {
+            c.saveGState()
+            c.translateBy(x: 0, y: r.midY + by * r.height)
+            c.scaleBy(x: 1, y: by == 0 ? 1 : -1)
+            c.draw(i, in: CGRect(x: 0, y: -r.height / 2, width: r.width, height: r.height))
+            c.restoreGState()
+        }
+        guard let drawn = c.makeImage() else { return nil }
+        let all = CIImage(cgImage: drawn), blur = CIFilter.gaussianBlur()
+        blur.inputImage = all.clampedToExtent()
+        blur.radius = 4
+        return blur.outputImage.flatMap { context.createCGImage($0, from: all.extent) }
     }
 }
 
@@ -388,7 +465,7 @@ final class FaceCell: UICollectionViewCell {
         letter.text = a.photo == nil ? String(a.name.prefix(1)) : ""
         guard let p = a.photo else { return }
         loading = Task { [weak self] in
-            guard let i = await model.art.picture(p, 320, 320), !Task.isCancelled, let self else { return }
+            guard let i = await model.art.load(photo: p), !Task.isCancelled, let self else { return }
             UIView.transition(with: face, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.face.image = UIImage(cgImage: i); self.face.backgroundColor = nil }
         }
     }

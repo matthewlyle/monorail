@@ -86,6 +86,20 @@ final class CoverView: UIImageView {
         }
     }
 
+    /// An artist's photo instead.
+    func show(photo p: String) {
+        loading?.cancel()
+        (album, name.isHidden) = (nil, true)
+        let ready = model.art.ready(photo: p)
+        image = ready.map { UIImage(cgImage: $0) }
+        hold(ready == nil ? UIColor(white: 0.17, alpha: 1) : nil)
+        guard ready == nil else { return }
+        loading = Task { [weak self] in
+            guard let i = await model.art.load(photo: p), !Task.isCancelled, let self else { return }
+            UIView.transition(with: self, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.image = UIImage(cgImage: i); self.hold(nil) }
+        }
+    }
+
     private func hold(_ c: UIColor?) { quietly { base.backgroundColor = c?.cgColor; base.isHidden = c == nil } }
 
     override func layoutSubviews() {

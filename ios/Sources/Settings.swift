@@ -59,6 +59,8 @@ struct SettingsPage: View {
                         Text(model.refusal ?? "Changing library stops the music and empties the queue.").font(small).foregroundStyle(muted)
                             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
                     }
+                    GroupName(name: "Tabs").padding(.top, 14)
+                    TabPicker()
                     GroupName(name: "Mobile data").padding(.top, 14)
                     VStack(spacing: 0) {
                         choice("Send smaller songs", "Your server makes them 320 kbps. On Wi-Fi you get the original files.", Bindable(model).savesData)
@@ -177,6 +179,52 @@ private struct Switch: ToggleStyle {
             .contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
+    }
+}
+
+/// White tiles are the tabs beside Home. When they're all taken, you switch one off first.
+private struct TabPicker: View {
+    @State private var full = 0
+    @State private var lit = false
+    @State private var dimming: Task<Void, Never>?
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: Type.isLarge ? 1 : 2), spacing: 10) {
+            ForEach(model.filledTabs.dropFirst(), id: \.self) { t in
+                let on = model.bar.contains(t)
+                Button { press(t, on) } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Image(systemName: t.icon).font(.system(size: 22, weight: .medium)).frame(height: 28)
+                        Spacer(minLength: 8)
+                        Text(t.name).font(strong)
+                    }
+                    .foregroundStyle(on ? .black : muted).padding(14).frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+                    .background(on ? .white : panel, in: .rect(cornerRadius: 18)).contentShape(.rect)
+                    .animation(model.calm ? nil : .easeOut(duration: 0.16), value: on)
+                }
+                .buttonStyle(Press()).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                .keyframeAnimator(initialValue: 1.0, trigger: on ? full : 0) { v, k in v.scaleEffect(k) } keyframes: { _ in
+                    CubicKeyframe(model.calm ? 1 : 0.94, duration: 0.1)
+                    SpringKeyframe(1, duration: 0.4, spring: .bouncy)
+                    MoveKeyframe(1)
+                }
+            }
+        }
+        Text("Three fit beside Home. The others are rows on Home.").font(small).foregroundStyle(lit ? .white : muted)
+            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
+    }
+
+    private func press(_ t: Tab, _ on: Bool) {
+        guard !on, model.bar.count == Model.most else { Touch.step(); return model.choose(t) }
+        Touch.no()
+        full += 1
+        announce("Three fit beside Home. Switch one off first.")
+        withAnimation(.easeOut(duration: 0.12)) { lit = true }
+        dimming?.cancel()
+        dimming = Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.6)) { lit = false } }
+        }
     }
 }
 

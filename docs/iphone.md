@@ -20,13 +20,13 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 ## Screens
 
-**The bar.** Apple's own tab bar, in glass, with the four tabs and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there.
+**The bar.** Apple's own tab bar, in glass, with Home, up to three tabs you choose and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there.
 
 **Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top.
 
-**Artists, choosing tabs and radio** are mocked up in `../mockups/iphone/artists.html`, for Matt to choose from. An iPhone fits Home and three more tabs beside search. Tried on 22 December 2026: with a fifth, iOS moves it into a "More" tab and drops the search button. So lists without a tab are rows on Home, and Artists has no tab to start with. **Decided.** A list with nothing in it has no tab and no row. **Decided.**
+**Artists and choosing tabs.** An iPhone fits Home and three more tabs beside search. Tried on 22 December 2026: with a fifth, iOS moves it into a "More" tab and drops the search button. You choose the three in Settings, where a white tile is a tab you have. With three on, tapping a fourth bumps the white ones and lights up the sentence that says why. Artists has no tab to start with. **Decided.** A list without a tab is a row on Home under Newly added, with the 20 you played last. Its name opens the whole list. A list with nothing in it has no tab, row or tile. **Decided.** **Built 22 December 2026.** Radio is mocked up beside them in `../mockups/iphone/artists.html` and isn't built yet.
 
-**Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter.
+**Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter. Artists, Playlists and Collections sort by name, newly added or last played, and each remembers its own order.
 
 - The filter's menu stays open while you choose, and its counts keep up. The button is white while a filter is on.
 - Covers move to their new places, new ones grow in, and the count rolls.
@@ -48,7 +48,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **An artist's page.** The Mac's, laid out for a phone. Matt asked for it on 22 December 2026. Tap the artist's name in Room, or one of their covers on Home.
 
-- Their picture fills the top and ends at the logo, so the words sit on black. The top of a phone is nearly square, so a photo comes before a wide picture. With neither, it's the colours of their newest album.
+- All of their photo shows, across the whole screen, and melts into soft copies of itself above and below. **Decided** 22 December 2026. It ends at the logo, so the words sit on black. A photo comes before a wide picture. With neither, it's the colours of their newest album.
 - Under the logo: where they're from, their genre, how many albums you have, two lines of bio and Play. Tap the bio to read all of it.
 - Then the songs you've played most, their albums, newest first, and similar artists you have.
 - Scroll up and the logo shrinks to sit beside the back button. Pull down and the picture grows.
@@ -60,7 +60,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Holding a cover or a song** opens Play, Play Next, Add to Queue and Download.
 
-**From one artist to a similar one,** the round photo opens out into the picture at the top and stays until the real one has loaded. From anywhere else, the page starts with the colours of the artist's newest album, never black.
+**From any round photo of an artist,** the photo opens out into the picture at the top, and closing puts it back. **Decided** 22 December 2026. The small one stays until the real one has loaded. From anywhere else, the page starts with the colours of the artist's newest album, never black.
 
 **Settings** opens from a round button at the top of Home, which grows into a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's.
 
