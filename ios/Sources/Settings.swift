@@ -45,6 +45,8 @@ struct SettingsPage: View {
             .padding(.leading, 34).padding(.trailing, 20).padding(.top, 22).padding(.bottom, 4)
             ScrollViewReader { reader in ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    choice("Offline", "Shows and plays only what you've downloaded. New downloads wait.", Bindable(model).staysOffline)
+                        .background(panel, in: .rect(cornerRadius: 18)).padding(.top, 14)
                     if l.servers.isEmpty {
                         HStack(spacing: 10) {
                             if !model.listed { ProgressView() }

@@ -97,6 +97,8 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 - Scrolled up, the button is a small circle at the right, where the names end.
 - Tapping it while it downloads offers "Stop Downloading", and tapping "Downloaded" offers "Remove Download". Holding a cover offers the same.
 - **A single song** downloads by holding it, in an album, a playlist, search or an artist's most played, and choosing "Download". Its number is the same small spinner, and its row lights up when it lands. Holding it again offers "Remove Download".
+- **Downloaded** is a row on Home whenever there's something in it, under Pick up again. The word is said once, with the arrow beside it, so nothing in the row repeats it. A cover is dimmed from the top and clears as its songs arrive, with "6 of 14" or "Waiting for Wi-Fi" under it. Songs comes first, then albums and playlists, newest first. **Built 22 December 2026,** after `../mockups/iphone/downloaded.html`. Artist radios join it once radio works on the Mac.
+- **Songs** holds what was downloaded one song at a time, newest first. Tapping one plays it, then the ones after it. A song moves out when its album or playlist is downloaded too. The page closes when its last song is removed.
 - A small filled arrow by a song's length means it's on the phone. It shows only when the album or playlist as a whole isn't downloaded, because then the button already says so. Search and an artist's most played always show it.
 - With some songs downloaded, the album's button still says "Download" and fetches only the rest. Removing a downloaded album also removes the songs picked from it. Removing a playlist leaves them. A song that came with an album or a playlist has no "Remove Download" of its own.
 - With nothing it may use, it says "Waiting for Wi-Fi". When a song can't be fetched, it says "Try again".
@@ -105,7 +107,8 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 - A playlist that changes in Plex gets its new songs the next time the app is open on Wi-Fi.
 - Downloads only use Wi-Fi, unless you turn on "Download on mobile data" in Settings. The app doesn't ask each time.
 - They're left out of iCloud backup, because they can be fetched again.
-- With no connection, only what's on the phone shows, on every tab, on artist pages and in search. The rest comes back with the connection. Home shows a Downloaded row in place of Newly added. In an album that's only partly downloaded, the missing songs are dimmed. **Changed 22 December 2026:** at first, everything stayed in place and was dimmed.
+- With no connection, only what's on the phone shows, on every tab, on artist pages and in search. The rest comes back with the connection. Newly added goes from Home, and Downloaded stays. In an album that's only partly downloaded, the missing songs are dimmed. **Changed 22 December 2026:** at first, everything stayed in place and was dimmed.
+- **Offline,** a switch at the top of Settings, acts as if there's no connection. Nothing streams, not even a song that had already loaded to play next, and downloads wait, including any on their way. A streamed song that's playing when you turn it on carries on. It stays on until you turn it off. **Built 22 December 2026.**
 - When the queue runs out with no connection, a downloaded record of a similar genre follows. **Decided.**
 
 ## Streaming

@@ -98,12 +98,19 @@ import UIKit
     }
     /// It comes with an album or playlist you chose.
     func isCovered(_ t: Track) -> Bool { wants.contains { $0.song == nil && songs[$0]?.contains { $0.id == t.id } == true } }
+    /// Songs you picked one at a time, newest first. One that also comes with an album or playlist is left to that.
+    var picked: [Track] {
+        let covered = Set(wants.lazy.filter { $0.song == nil }.flatMap { self.songs[$0] ?? [] }.map(\.id))
+        return wants.reversed().filter { $0.song != nil }.flatMap { songs[$0] ?? [] }.filter { !covered.contains($0.id) }
+    }
     /// Songs on their way, the ones you picked included before they've begun.
     var arriving: Set<String> {
         guard !idle, !full else { return running }
         return running.union(wants.compactMap(\.song).filter { !kept.contains($0) && !failed.contains($0) })
     }
 
+    /// Wi-Fi is what a waiting song waits for, and not any connection at all.
+    var needsWiFi: Bool { !roams && owner?.staysOffline == false }
     private var idle: Bool { owner.map { $0.net == .none || $0.net == .mobile && !roams } ?? true }
 
     // MARK: Keeping and removing
@@ -201,6 +208,7 @@ import UIKit
                     guard let g = Tag(t.taskDescription), g.key == key else { continue }
                     if self.needed.contains(g.track), self.tasks[g.track] == nil { self.tasks[g.track] = t } else { t.cancel() }
                 }
+                if self.owner?.staysOffline == true { self.hold() }
                 self.ready = true
                 self.feed()
             }
@@ -211,6 +219,7 @@ import UIKit
     func check() {
         guard let owner else { return }
         if shelf != owner.shelfmark { return open() }
+        let was = picked
         resolve()
         // Songs that left a playlist or an album go. An album the library doesn't have just now is left alone.
         if wants.allSatisfy({ songs[$0]?.isEmpty == false || $0.song != nil && owner.lists.byID[$0.id].map { !owner.songs(Lists.record($0)).isEmpty } == true }) {
@@ -219,6 +228,7 @@ import UIKit
         }
         count()
         retry()
+        if picked != was { changed() }
     }
 
     private func resolve() {
@@ -266,7 +276,7 @@ import UIKit
 
     /// Hands iOS the songs that are missing, a few at a time so nothing on screen waits.
     private func feed() {
-        guard ready, !feeding, let shelf, shelf == owner?.shelfmark, !full, tasks.count < 200 else { return }
+        guard ready, !feeding, owner?.staysOffline == false, let shelf, shelf == owner?.shelfmark, !full, tasks.count < 200 else { return }
         let l = songs(missing: min(12, 200 - tasks.count))
         guard !l.isEmpty, let owner, let s: Address = try? owner.engine.now("stream", ["part": "/"]) else { return }
         for t in l {
@@ -304,9 +314,14 @@ import UIKit
     }
 
     private func restart() {
+        hold()
+        retry()
+    }
+
+    /// Stops fetching. What's missing starts again later.
+    func hold() {
         for t in tasks.values { t.cancel() }
         (tasks, parts, running) = ([:], [:], [])
-        retry()
     }
 
     private func settle(_ id: String) { parts[id] = nil; running.remove(id) }

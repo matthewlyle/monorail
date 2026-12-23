@@ -74,7 +74,14 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
     }
 
     /// Something was downloaded or removed. A filter may care, and without a connection every page does.
-    func kept() { if model.offline { regather() } else { pages[1].fill() } }
+    func kept() {
+        for case let n as UINavigationController in tabs.compactMap(\.viewController) { for case let p as SongsPage in n.viewControllers { p.settle() } }
+        if model.offline { return regather() }
+        pages[1].fill()
+        pages[0].put(saved, before: Self.fresh)
+    }
+    private static let fresh = "Newly added"
+    private var saved: Page.Shelf { .init(name: "Downloaded", shape: .row, entries: model.saved, keeps: true) }
 
     /// The connection came or went, so there's more or less to show.
     private func regather() {
@@ -136,8 +143,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         l.again = model.here(l.again)
         // The first one stays large, even when it wasn't first before.
         if let f = l.again.first { l.again[0] = Entry(go: f.go, title: f.title, sub: f.sub, covers: f.covers, look: .hero, paused: f.paused) }
-        if model.offline { return pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), .init(name: "Downloaded", shape: .row, entries: model.here(model.lists.albums(.added, hidesSingles: false)))]) }
-        pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), .init(name: "Newly added", shape: .row, entries: l.new)])
+        pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), saved] + (model.offline ? [] : [.init(name: Self.fresh, shape: .row, entries: l.new)]))
     }
 
     /// Home changes when you go to it, never under your finger.
@@ -156,6 +162,8 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         p.show(e)
         push(p, from: from)
     }
+
+    func pushSongs(from: UIView?) { push(SongsPage(), from: from) }
 
     private func push(_ p: Page, from: UIView?) {
         guard let n = selectedViewController as? UINavigationController else { return }

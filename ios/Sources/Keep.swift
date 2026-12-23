@@ -64,7 +64,7 @@ final class KeepButton: UIButton {
         write(s, moving: !first)
         menu = s == .none ? nil : UIMenu(children: Model.keeping(r))
         showsMenuAsPrimaryAction = s != .none
-        accessibilityLabel = switch s { case .none: "Download"; case .done: "Downloaded"; case .going: "Downloading"; case .waiting: "Waiting for Wi-Fi"; case .stuck: "Some songs couldn't be downloaded"; case .full: "No space left" }
+        accessibilityLabel = switch s { case .none: "Download"; case .done: "Downloaded"; case .going: "Downloading"; case .waiting: model.downloads.needsWiFi ? "Waiting for Wi-Fi" : "Waiting"; case .stuck: "Some songs couldn't be downloaded"; case .full: "No space left" }
         largeContentTitle = accessibilityLabel
         largeContentImage = UIImage(systemName: "arrow.down")
         if !first, s == .stuck || s == .full { Touch.no() }
@@ -86,7 +86,7 @@ final class KeepButton: UIButton {
         let (icon, text): (String, String) = switch s {
         case .none: ("arrow.down", "Download")
         case .going(let n, let all): ("arrow.down", "\(min(n + 1, all).formatted()) of \(all.formatted())")
-        case .waiting: model.downloads.roams ? ("wifi.slash", "Waiting") : ("wifi", "Waiting for Wi-Fi")
+        case .waiting: model.downloads.needsWiFi ? ("wifi", "Waiting for Wi-Fi") : ("wifi.slash", "Waiting")
         case .stuck: ("arrow.clockwise", "Try again")
         case .full: ("exclamationmark", "No space left")
         case .done: (settled ? "arrow.down" : "checkmark", "Downloaded")
@@ -179,6 +179,8 @@ final class SongMark: UIView {
     var colour = UIColor.white { didSet { icon.tintColor = colour; spinner.colour = colour } }
     /// The row shows that it's coming in its own way.
     var spins = true
+    /// Off where everything is a download anyway.
+    var saysHere = true { didSet { if saysHere != oldValue { update() } } }
     private(set) var now = Downloads.Mark.none
     /// It takes up room, or stopped doing so.
     var changed: () -> Void = {}
@@ -198,8 +200,8 @@ final class SongMark: UIView {
         now = track.map(model.downloads.mark) ?? .none
         let name: String? = switch now {
         case .none, .coming: nil
-        case .here: "arrow.down.circle.fill"
-        case .waiting: model.downloads.roams ? "wifi.slash" : "wifi"
+        case .here: saysHere ? "arrow.down.circle.fill" : nil
+        case .waiting: model.downloads.needsWiFi ? "wifi" : "wifi.slash"
         case .stuck: "exclamationmark.arrow.circlepath"
         case .full: "exclamationmark.circle"
         }
@@ -214,10 +216,10 @@ final class SongMark: UIView {
         switch now {
         case .none: nil
         case .coming: "Downloading"
-        case .waiting: "Waiting for Wi-Fi"
+        case .waiting: model.downloads.needsWiFi ? "Waiting for Wi-Fi" : "Waiting"
         case .stuck: "Couldn't be downloaded"
         case .full: "No space left"
-        case .here: "Downloaded"
+        case .here: saysHere ? "Downloaded" : nil
         }
     }
 }

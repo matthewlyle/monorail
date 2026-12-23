@@ -20,8 +20,19 @@ import SwiftUI
 
     let downloads = Downloads()
     enum Net { case none, mobile, wifi }
-    /// What this phone is connected to.
-    private(set) var net = Net.wifi
+    /// What this phone is connected to, unless you chose to be offline.
+    var net: Net { staysOffline ? .none : reach }
+    private var reach = Net.wifi
+    /// Acts as if there's no connection.
+    var staysOffline = settings.bool(forKey: "staysOffline") {
+        didSet {
+            guard staysOffline != oldValue else { return }
+            settings.set(staysOffline, forKey: "staysOffline")
+            if staysOffline { downloads.hold() }
+            shifted()
+            if !staysOffline { Task { await update() } }
+        }
+    }
     var offline: Bool { net == .none }
     /// On mobile data, the server sends smaller songs.
     var savesData = settings.object(forKey: "savesData") as? Bool ?? true { didSet { settings.set(savesData, forKey: "savesData"); player.moved() } }
@@ -65,18 +76,22 @@ import SwiftUI
     /// A moment without one, such as moving from Wi-Fi to mobile data, doesn't count.
     private func reached(_ n: Net) {
         settling?.cancel()
-        guard n != net else { return }
+        guard n != reach else { return }
         settling = Task {
             if n == .none { try? await Task.sleep(for: .seconds(1)) }
             guard !Task.isCancelled else { return }
-            net = n
-            if n == .none { rethink() } else {
-                // The next song may have to be another size.
-                player.moved()
-                downloads.check()
-            }
-            speakers.find()
+            reach = n
+            shifted()
         }
+    }
+
+    private func shifted() {
+        if offline { rethink() } else {
+            // The next song may have to be another size.
+            player.moved()
+            downloads.check()
+        }
+        speakers.find()
     }
 
     /// The simulator has the Mac's connection, so checks against a pretend server say what to pretend.
@@ -106,7 +121,8 @@ import SwiftUI
         return (AVPlayerItem(asset: AVURLAsset(url: s.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["X-Plex-Token": s.token]])), at.rounded(.down))
     }
 
-    override func canPlay(_ t: Track) -> Bool { !offline || downloads.has(t) || player.holds(t) }
+    /// Without a connection, a song that has already loaded still plays. Choosing to be offline leaves that out.
+    override func canPlay(_ t: Track) -> Bool { !offline || downloads.has(t) || !staysOffline && player.holds(t) }
     override var within: [String]? { offline ? Array(downloads.some) : nil }
 
     /// Whether anything in it plays now.
@@ -133,6 +149,19 @@ import SwiftUI
         }
     }
 
+    /// Everything you chose to download, newest first. The songs you picked one at a time share a tile, before the rest.
+    var saved: [Entry] {
+        let l = picked, albums = l.compactMap { lists.byID[$0.album] }.reduce(into: [Album]()) { a, b in if !a.contains(where: { $0.id == b.id }) { a.append(b) } }
+        let songs = albums.isEmpty ? [] : [Entry(go: .collection(.picked), title: Collection.picked.title, sub: Lists.count(l.count, "song"), covers: albums.count == 1 ? albums : [0, 1, 2, 3].map { albums[albums.count == 2 && $0 > 1 ? 3 - $0 : $0 % albums.count] }, look: .mosaic)]
+        let playlists = lists.playlists()
+        return songs + here(downloads.wants.reversed().filter { $0.song == nil }.compactMap { w in
+            w.playlist ? playlists.first { $0.go == .record(Record(kind: .playlist, id: w.id, title: "", line: "", artist: nil, albums: [])) }
+                : lists.byID[w.id].map { Entry(go: .record(Lists.record($0)), title: $0.title, sub: $0.artist, covers: [$0], look: .cover) }
+        })
+    }
+    /// The songs you picked one at a time, or the ones that are here when there's no connection.
+    var picked: [Track] { offline ? downloads.picked.filter(downloads.has) : downloads.picked }
+
     /// You touched a song that can't play without a connection. It shakes, and the reason lights up.
     func refuse(_ v: UIView?) {
         tabs?.point()
@@ -148,6 +177,7 @@ import SwiftUI
     override func relocated() { downloads.relocated() }
 
     override func update() async {
+        guard !staysOffline || lists.library.albums.isEmpty else { return }
         await super.update()
         downloads.check()
     }
@@ -184,7 +214,7 @@ import SwiftUI
     override func switched() {
         (nowRecord, interrupted, broken) = (nil, false, false)
         // Signing out leaves nothing behind. Another library shows its own downloads.
-        if stage == .ready { downloads.open() } else { downloads.clear() }
+        if stage == .ready { downloads.open() } else { downloads.clear(); staysOffline = false }
         guard stage == .ready else { return }
         let t = Tabs(model: self)
         tabs = t
@@ -326,6 +356,25 @@ import SwiftUI
         begin([r], at: i)
     }
 
+    /// Songs still to come from a list you're playing. They go when you play something else.
+    @ObservationIgnored private var trailing: Set<Int> = []
+
+    /// Plays one song, then the ones after it in a list.
+    func play(_ t: Track, among l: [Track]) {
+        guard let i = l.firstIndex(of: t), let first = l[i...].firstIndex(where: canPlay) else { return }
+        play(l[first])
+        let rest = l[(first + 1)...].flatMap(waiting).map { var q = $0; q.mine = true; return q }
+        trailing = Set(rest.map(\.id))
+        queue = rest + queue.filter(\.mine)
+        changed()
+    }
+
+    override func begin(_ l: [Record], at i: Int, from second: Double = 0) {
+        queue.removeAll { trailing.contains($0.id) }
+        trailing = []
+        super.begin(l, at: i, from: second)
+    }
+
     /// One song, ready to queue.
     func waiting(_ t: Track) -> [Queued] {
         guard let (r, i) = home(of: t) else { return [] }
@@ -405,4 +454,9 @@ import SwiftUI
             return .success
         }
     }
+}
+
+extension Collection {
+    /// Stands for the songs you picked one at a time.
+    static let picked = Collection(id: "picked", title: "Songs", albums: [])
 }

@@ -6,13 +6,22 @@ final class TileCell: UICollectionViewCell {
     private let box = UIView(), title = label(.round(14, .semibold)), sub = label(.round(13), grey), note = label(.round(16))
     private let wash = UIImageView()
     private(set) var entry: Entry?
+    /// Over the part of a download that isn't here yet.
+    private let veil = UIView(), dark = CALayer()
+    private var keeps = false, missing = 0.0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         wash.layer.cornerRadius = 16
         wash.layer.cornerCurve = .continuous
         wash.clipsToBounds = true
-        for v in [wash, box, title, sub, note] { contentView.addSubview(v) }
+        for v in [wash, box, veil, title, sub, note] { contentView.addSubview(v) }
+        dark.backgroundColor = UIColor(white: 0, alpha: 0.66).cgColor
+        veil.layer.addSublayer(dark)
+        veil.layer.cornerRadius = coverCorner
+        veil.layer.cornerCurve = .continuous
+        veil.clipsToBounds = true
+        veil.isUserInteractionEnabled = false
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -49,8 +58,42 @@ final class TileCell: UICollectionViewCell {
     func land() { covers.first?.isHidden = false; wash.layer.mask = nil }
     var front: UIView { covers[0] }
 
-    func show(_ e: Entry) {
+    override func updateProperties() {
+        super.updateProperties()
+        guard keeps, let e = entry else { return }
+        let (left, words) = arriving(e.go), was = missing
+        missing = left
+        sub.text = words ?? e.sub
+        accessibilityLabel = [e.title, e.sub, words].compactMap(\.self).joined(separator: ", ")
+        lower()
+        if was > 0, left == 0, !model.calm { box.layer.spring("transform.scale", 1.06, 1, time: 0.5, bounce: 0.4) }
+    }
+
+    /// How much of a download is still to come, and what to say about it.
+    private func arriving(_ g: Go) -> (Double, String?) {
+        let d = model.downloads
+        guard case .record(let r) = g else {
+            let l = model.picked, here = l.count { d.mark($0) == .here }
+            return (0, here == l.count ? nil : "\(here) of \(Lists.count(l.count, "song"))")
+        }
+        let left = max(0.001, 1 - d.progress(r))
+        return switch d.state(r) {
+        case .none, .done: (0, nil)
+        case .going(let n, let all): (left, "\(n) of \(all)")
+        case .waiting: (left, d.needsWiFi ? "Waiting for Wi-Fi" : "Waiting")
+        case .stuck: (left, "Couldn't finish")
+        case .full: (left, "No space left")
+        }
+    }
+
+    private func lower() { dark.frame = CGRect(x: 0, y: 0, width: veil.bounds.width, height: veil.bounds.height * missing) }
+
+    func show(_ e: Entry, keeps k: Bool = false) {
+        if !k || entry?.go != e.go { missing = 0 }
+        keeps = k
         entry = e
+        veil.isHidden = !k
+        setNeedsUpdateProperties()
         land()
         let n = switch e.look { case .mosaic: e.covers.count < 4 ? 1 : 4; case .stack: min(3, e.covers.count); default: 1 }
         while covers.count < n { let c = CoverView(); covers.append(c) }
@@ -83,7 +126,7 @@ final class TileCell: UICollectionViewCell {
             s.addAttributes([.font: sub.font!, .foregroundColor: sub.textColor!], range: NSRange(location: 0, length: s.length))
             note.attributedText = s
         }
-        let spoken = e.paused.map { t in left.map { "Paused at \($0) in \(t)" } ?? "Paused at \(t)" }
+        let spoken = e.paused.map { t in left.map { "Paused at \($0) in \(t)" } ?? "Paused in \(t)" }
         accessibilityLabel = [e.title, e.sub, hero ? spoken ?? "" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
         setNeedsLayout()
     }
@@ -103,6 +146,8 @@ final class TileCell: UICollectionViewCell {
             return
         }
         box.frame = CGRect(x: 0, y: 0, width: w, height: w)
+        veil.frame = box.frame
+        lower()
         switch e.look {
         case .mosaic where e.covers.count >= 4: for i in 0..<4 { covers[i].frame = CGRect(x: CGFloat(i % 2) * w / 2, y: CGFloat(i / 2) * w / 2, width: w / 2, height: w / 2) }
         case .stack:
@@ -124,6 +169,9 @@ final class TileCell: UICollectionViewCell {
 /// A page's name, how much is on it, and its round buttons.
 final class HeadCell: UICollectionReusableView {
     static var high: CGFloat { 8 + Type.tall(44, 34) }
+    /// The space a line under the name needs.
+    static var under: CGFloat { 6 + Type.tall(21, 15) }
+    let line = label(.round(15), grey)
     private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", "Back"), play = UIButton.round("play.fill", "Play")
     private var buttons: [UIButton] = []
     var onBack: (() -> Void)?, onPlay: (() -> Void)?
@@ -148,7 +196,7 @@ final class HeadCell: UICollectionReusableView {
         count.textColor = grey
         back.addAction(UIAction { [weak self] _ in self?.onBack?() }, for: .touchUpInside)
         play.addAction(UIAction { [weak self] _ in self?.onPlay?() }, for: .touchUpInside)
-        for v in [title, count, back, play] { addSubview(v) }
+        for v in [title, count, back, play, line] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -178,11 +226,12 @@ final class HeadCell: UICollectionReusableView {
         title.numberOfLines = two ? 2 : 1
         title.frame = CGRect(x: x, y: 4, width: two ? min(room, title.sizeThatFits(CGSize(width: room, height: 120)).width) : min(room, one), height: h)
         count.frame = CGRect(x: title.frame.maxX + 10, y: y + 10, width: cw, height: 28)
+        line.frame = CGRect(x: x, y: Self.high - 4, width: bounds.width - x, height: Self.under)
     }
 }
 
 final class NameCell: UICollectionReusableView {
-    private let name = label(.round(22, .bold)), count = Count()
+    private let name = label(.round(22, .bold)), count = Count(), sign = UIImageView()
     private var buttons: [UIButton] = []
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -190,11 +239,15 @@ final class NameCell: UICollectionReusableView {
         count.isAccessibilityElement = false
         count.font = .digits(22, .bold)
         count.textColor = grey
-        for v in [name, count] { addSubview(v) }
+        sign.tintColor = grey
+        sign.contentMode = .center
+        for v in [name, count, sign] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
-    func show(_ t: String, _ n: Int?, _ b: [UIButton]) {
+    /// `here` puts the downloaded sign beside the name.
+    func show(_ t: String, _ n: Int?, _ b: [UIButton], here: Bool = false) {
         name.text = t
+        sign.image = here ? UIImage(systemName: "arrow.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(font: .round(18, .semibold))) : nil
         count.show(n)
         name.accessibilityValue = n?.formatted()
         swap(&buttons, b)
@@ -205,6 +258,7 @@ final class NameCell: UICollectionReusableView {
         super.layoutSubviews()
         name.frame = CGRect(x: 0, y: 0, width: min(bounds.width, name.intrinsicContentSize.width), height: bounds.height)
         count.frame = CGRect(x: name.frame.maxX + 7, y: 0, width: 120, height: bounds.height)
+        sign.frame = CGRect(x: name.frame.maxX + 8, y: 0, width: sign.image?.size.width ?? 0, height: bounds.height)
         for (i, b) in buttons.enumerated() { b.frame = CGRect(x: bounds.width - 40 - 48 * CGFloat(buttons.count - 1 - i), y: (bounds.height - 40) / 2, width: 40, height: 40) }
     }
 }

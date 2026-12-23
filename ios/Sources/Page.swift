@@ -9,6 +9,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         var entries: [Entry] = [], tracks: [Track] = [], near: [Artist.Near] = [], count: Int?
         /// Stays when nothing in it passes the filters, and says so.
         var stays = false
+        /// It holds downloads, so its tiles show what's still arriving.
+        var keeps = false
         var isNone: Bool { stays && shape == .grid && entries.isEmpty }
         var size: Int { shape == .songs ? tracks.count : shape == .faces ? near.count : isNone ? 1 : entries.count }
         /// Whether it would look any different.
@@ -107,6 +109,37 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         shelves = s
         count = n
         list.reloadData()
+        setNeedsUpdateProperties()
+    }
+
+    /// Changes one row, or adds or removes it, and leaves the others alone.
+    func put(_ new: Shelf, before: String) {
+        guard isViewLoaded, !shelves.isEmpty else { return }
+        var s = shelves.filter { $0.name != new.name }
+        s.insert(new, at: s.firstIndex { $0.name == before } ?? s.count)
+        revise(s)
+    }
+
+    /// What's new grows in, what's gone fades away, and the rest closes up.
+    func revise(_ s: [Shelf]) {
+        guard isViewLoaded, view.window != nil, !shelves.isEmpty, !model.calm else { return show(s, count: count) }
+        let s = s.filter { $0.size > 0 }, was = shelves
+        guard s.count != was.count || !zip(s, was).allSatisfy({ $0.same($1) }) else { return }
+        func keys(_ s: Shelf) -> [AnyHashable] { s.shape == .songs ? s.tracks.map(\.id) : s.shape == .faces ? s.near.map(\.name) : s.entries.map(\.go) }
+        list.performBatchUpdates {
+            shelves = s
+            for (i, o) in was.enumerated() where !s.contains(where: { $0.name == o.name }) { list.deleteSections([i]) }
+            for (i, n) in s.enumerated() {
+                guard let o = was.firstIndex(where: { $0.name == n.name }) else { list.insertSections([i]); continue }
+                for d in keys(n).difference(from: keys(was[o])) {
+                    switch d {
+                    case .insert(let k, _, _): list.insertItems(at: [IndexPath(item: k, section: i)])
+                    case .remove(let k, _, _): list.deleteItems(at: [IndexPath(item: k, section: o)])
+                    }
+                }
+            }
+        }
+        list.reconfigureItems(at: list.indexPathsForVisibleItems)
         setNeedsUpdateProperties()
     }
 
@@ -235,8 +268,11 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     // MARK: Records
 
+    /// The row you last opened something from. The same album can be in more than one.
+    private var touched: String?
+
     private func find(_ r: Record) -> IndexPath? {
-        for (s, shelf) in shelves.enumerated() { if let i = shelf.entries.firstIndex(where: { $0.go == .record(r) }) { return IndexPath(item: i, section: s) } }
+        for (s, shelf) in shelves.enumerated().sorted(by: { a, _ in a.element.name == touched }) { if let i = shelf.entries.firstIndex(where: { $0.go == .record(r) }) { return IndexPath(item: i, section: s) } }
         return nil
     }
 
@@ -266,10 +302,12 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         c.deselectItem(at: p, animated: false)
         let s = shelves[p.section]
         if s.isNone { return }
-        if s.shape == .songs { Touch.tap(); return model.play(s.tracks[p.item]) }
+        touched = s.name
+        if s.shape == .songs { Touch.tap(); return play(s.tracks[p.item]) }
         if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face, photo: (c.cellForItem(at: p) as? FaceCell)?.face.image); return }
         switch s.entries[p.item].go {
         case .record(let r): model.open(r, from: self)
+        case .collection(.picked): (tabBarController as? Tabs)?.pushSongs(from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .artist(let a): (tabBarController as? Tabs)?.push(artist: a, from: (c.cellForItem(at: p) as? TileCell)?.source)
         }
@@ -282,10 +320,16 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         if s.shape == .songs {
             let t = s.tracks[p.item]
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-                Model.menu(song: t) { model.play(t) } add: { next in model.add(model.waiting(t), next: next, from: (self?.list.cellForItem(at: p) as? SongTile)?.cover) }
+                Model.menu(song: t) { self?.play(t) } add: { next in model.add(model.waiting(t), next: next, from: (self?.list.cellForItem(at: p) as? SongTile)?.cover) }
             }
         }
         let go = s.shape == .faces ? Go.artist(s.near[p.item].name) : s.entries[p.item].go
+        if go == .collection(.picked) {
+            return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
+                let l = model.picked
+                return Model.menu { if let t = l.first { model.play(t, among: l) } } add: { next in model.add(l.flatMap(model.waiting), next: next, from: self?.source(p)) }
+            }
+        }
         var record: Record?
         if case .record(let r) = go { record = r }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
@@ -326,7 +370,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         let s = shelves[p.section]
         if s.shape == .songs {
             let t = c.dequeueReusableCell(withReuseIdentifier: "song", for: p) as! SongTile
-            t.show(s.tracks[p.item])
+            t.show(s.tracks[p.item], alone: listsSongs)
             return t
         }
         if s.shape == .faces {
@@ -340,18 +384,20 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             return n
         }
         let t = c.dequeueReusableCell(withReuseIdentifier: "tile", for: p) as! TileCell
-        t.show(s.entries[p.item])
+        t.show(s.entries[p.item], keeps: s.keeps)
         return t
     }
 
     func collectionView(_ c: UICollectionView, viewForSupplementaryElementOfKind k: String, at p: IndexPath) -> UICollectionReusableView {
         let v = c.dequeueReusableSupplementaryView(ofKind: k, withReuseIdentifier: k, for: p)
-        if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : []) }
+        if let n = v as? NameCell { n.show(shelves[p.section].name, shelves[p.section].count, shelves[p.section].shape == .grid ? sift?.buttons ?? [] : [], here: shelves[p.section].keeps) }
         if let h = v as? HeadCell {
             h.show(heading, count, sift?.buttons ?? buttons, deep: deep)
+            h.line.attributedText = line
+            h.line.accessibilityLabel = line?.string.replacing("\u{FFFC}", with: "").trimmingCharacters(in: .whitespaces)
             h.away = titleAway
             h.onBack = { [weak self] in self?.navigationController?.popViewController(animated: true) }
-            h.onPlay = { [weak self] in Touch.tap(); model.start(self?.shown.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+            h.onPlay = { [weak self] in Touch.tap(); self?.playAll() }
         }
         return v
     }
@@ -361,6 +407,14 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             for a in shelves[p.section].entries[p.item].covers.prefix(4) where model.art.ready(a, ArtStore.small) == nil { Task { _ = await model.art.load(a, ArtStore.small) } }
         }
     }
+
+    /// Plays one of the page's songs.
+    func play(_ t: Track) { model.play(t) }
+    func playAll() { model.start(shown.compactMap(\.covers.first).map { Lists.record($0) }) }
+    /// It's about songs, so each says who it's by and how long it is.
+    var listsSongs: Bool { false }
+    /// A quiet line under the name.
+    var line: NSAttributedString? { nil }
 
     /// What's above everything else, and how tall it is.
     var lead: (kind: String, height: CGFloat) { ("head", HeadCell.high) }
@@ -459,6 +513,43 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             list.transform = .identity
             if !model.calm { ghost.transform = moved(a, to: b, k) }
         } completion: { _ in ghost.removeFromSuperview() }
+    }
+}
+
+/// The songs you downloaded one at a time.
+final class SongsPage: Page {
+    init() { super.init(Collection.picked.title, deep: true) }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() { super.viewDidLoad(); settle() }
+
+    override var listsSongs: Bool { true }
+    override var bareWords: String? { nil }
+    override var lead: (kind: String, height: CGFloat) { ("head", HeadCell.high + HeadCell.under) }
+    override func play(_ t: Track) { model.play(t, among: model.picked) }
+    override func playAll() { if let t = model.picked.first { play(t) } }
+    override func regather() { settle() }
+
+    /// With the last song gone, there's nothing to stay for.
+    func settle() {
+        let l = model.picked
+        revise([Shelf(shape: .songs, tracks: l)])
+        if l.isEmpty, let n = navigationController, n.topViewController === self { n.popViewController(animated: true) }
+    }
+
+    override var line: NSAttributedString? {
+        let l = model.picked, here = l.count { model.downloads.mark($0) == .here }, s = NSMutableAttributedString()
+        if let i = UIImage(systemName: "arrow.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(font: .round(15, .semibold)))?.withRenderingMode(.alwaysTemplate) { s.append(NSAttributedString(attachment: NSTextAttachment(image: i))) }
+        s.append(NSAttributedString(string: "\u{2009} " + (here == l.count ? "\(here) downloaded" : "\(here) of \(l.count) downloaded")))
+        return s
+    }
+
+    override func updateProperties() {
+        super.updateProperties()
+        let t = line
+        guard !model.picked.isEmpty, let l = (list.visibleSupplementaryViews(ofKind: "head").first as? HeadCell)?.line else { return }
+        l.attributedText = t
+        l.accessibilityLabel = t?.string.replacing("\u{FFFC}", with: "").trimmingCharacters(in: .whitespaces)
     }
 }
 
