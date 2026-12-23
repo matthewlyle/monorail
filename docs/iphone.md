@@ -24,7 +24,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top.
 
-**Artists, choosing tabs and radio** are mocked up in `../mockups/iphone/artists.html`, for Matt to choose from. An iPhone fits Home and three more tabs beside search. Tried on 22 December 2026: with a fifth, iOS moves it into a "More" tab and drops the search button. So lists without a tab are rows on Home.
+**Artists, choosing tabs and radio** are mocked up in `../mockups/iphone/artists.html`, for Matt to choose from. An iPhone fits Home and three more tabs beside search. Tried on 22 December 2026: with a fifth, iOS moves it into a "More" tab and drops the search button. So lists without a tab are rows on Home, and Artists has no tab to start with. **Decided.** A list with nothing in it has no tab and no row. **Decided.**
 
 **Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter.
 
