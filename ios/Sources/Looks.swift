@@ -77,7 +77,7 @@ final class CoverView: UIImageView {
         guard a.thumb != nil else { return }
         loading = Task { [weak self] in
             if ready == nil, let i = await art.load(a, ArtStore.small), !Task.isCancelled, let self {
-                UIView.transition(with: self, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.image = UIImage(cgImage: i); self.hold(nil) }
+                arrive(i)
             }
             guard sharp, !Task.isCancelled, art.ready(a, ArtStore.large) == nil || ready == nil else { return }
             // The sharp copy arrives after the cover has finished growing, so decoding never shares its frames.
@@ -96,11 +96,20 @@ final class CoverView: UIImageView {
         guard ready == nil else { return }
         loading = Task { [weak self] in
             guard let i = await model.art.load(photo: p), !Task.isCancelled, let self else { return }
-            UIView.transition(with: self, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.image = UIImage(cgImage: i); self.hold(nil) }
+            arrive(i)
         }
     }
 
-    private func hold(_ c: UIColor?) { quietly { base.backgroundColor = c?.cgColor; base.isHidden = c == nil } }
+    private func hold(_ c: UIColor?) {
+        base.removeAllAnimations()
+        quietly { if let c { base.backgroundColor = c.cgColor }; base.opacity = c == nil ? 0 : 1 }
+    }
+    /// The holding colour fades off the picture. Fading the whole view would leave out its round edge.
+    private func arrive(_ i: CGImage) {
+        image = UIImage(cgImage: i)
+        hold(nil)
+        base.fade(from: 1, to: 0, 0.18)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

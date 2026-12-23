@@ -51,6 +51,7 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         none.frame = CGRect(x: 20, y: view.safeAreaInsets.top - 28, width: view.bounds.width - 40, height: none.sizeThatFits(CGSize(width: view.bounds.width - 40, height: 400)).height)
     }
 
+    var words: String { search.searchBar.text ?? "" }
     func look(for words: String) {
         navigationController?.popToRootViewController(animated: false)
         loadViewIfNeeded()
