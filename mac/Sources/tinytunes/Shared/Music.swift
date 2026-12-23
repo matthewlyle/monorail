@@ -59,13 +59,28 @@ let settings: UserDefaults = {
         set { settings.set(newValue, forKey: "playlists-" + (shelfmark?.server ?? "")) }
     }
 
-    /// The tabs along the bottom, in order. Home is always one of them.
-    private(set) var tabs = Tab.saved()
+    /// The tabs you've chosen, in order. Home is always one of them.
+    private var picked = Tab.saved()
+    /// The ones along the bottom: those you've chosen that have something in this library.
+    var tabs: [Tab] { picked.filter(filledTabs.contains) }
+    /// The lists with something in them. Until there's a library, that's all of them.
+    var filledTabs: [Tab] {
+        let l = lists.library
+        guard !l.albums.isEmpty else { return Tab.allCases }
+        return Tab.allCases.filter {
+            switch $0 {
+            case .home, .albums: true
+            case .artists: !l.artists.isEmpty
+            case .playlists: !l.playlists.isEmpty
+            case .collections: !l.collections.isEmpty
+            }
+        }
+    }
     func choose(_ t: Tab) {
         guard t != .home else { return }
-        let on = tabs.contains(t) ? tabs.filter { $0 != t } : tabs + [t]
-        tabs = Tab.allCases.filter(on.contains)
-        settings.set(tabs.map { "\($0)" }, forKey: "tabs")
+        let on = picked.contains(t) ? picked.filter { $0 != t } : picked + [t]
+        picked = Tab.allCases.filter(on.contains)
+        settings.set(picked.map { "\($0)" }, forKey: "tabs")
         retabbed()
     }
 

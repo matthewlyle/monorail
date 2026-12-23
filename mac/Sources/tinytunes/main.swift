@@ -52,6 +52,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func retab() {
         for i in NSApp.mainMenu?.item(withTitle: "View")?.submenu?.items ?? [] where i.action == #selector(tab(_:)) {
             i.keyEquivalent = Tab(rawValue: i.tag).flatMap(model.tabs.firstIndex).map { String($0 + 1) } ?? ""
+            i.isHidden = !(Tab(rawValue: i.tag).map(model.filledTabs.contains) ?? true)
         }
     }
 

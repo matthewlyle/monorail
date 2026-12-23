@@ -8,7 +8,7 @@ Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue
 
 | Part | What it is |
 |---|---|
-| Tabs | Home, Albums, Playlists, Collections, and Artists if you switch it on. **Decided.** |
+| Tabs | Home, Albums, Artists, Playlists, Collections. **Decided.** |
 | Bar | A glass bar floating at the bottom, with the playing album beside it. **Decided.** |
 | Room | One album or playlist fills the window. **Decided.** |
 | Queue | A black shape that grows out of its button, top right. The room keeps its colour. **Decided.** |
@@ -16,7 +16,8 @@ Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue
 
 ## Choosing tabs
 
-- In Settings, under Tabs, a white tile is a tab you have. Home always has one, so it isn't shown there. Artists is off to start with. **Decided.**
+- In Settings, under Tabs, a white tile is a tab you have. Home always has one, so it isn't shown there. All five are on to start with. On the iPhone, Artists is off, because a fifth tab doesn't fit beside search. **Decided.**
+- A list with nothing in it isn't shown anywhere: no tab, no row on Home, no tile in Settings and no place in the View menu. It comes back when there's something in it, with the choice you made. **Decided.**
 - The order is always Home, Albums, Artists, Playlists, Collections. The Mac fits all five.
 - Lists without a tab are rows on Home, under Newly added: round photos for Artists, covers for the rest. Each shows 20, the last played first. Its name opens the whole list over Home, with a back button.
 - Switching off the tab you're on takes you Home.
@@ -72,7 +73,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - One tile for each collection with albums in it, which is 32 of the 36 today: a small stack of three covers, the name, and how many albums.
 - Sorted by name.
 - Opening one fans the stack out into a grid of its albums. It looks and works like Albums.
-- The grid has a Play button, which queues every song in the collection, one album after another.
+- The grid has no Play button. You choose an album in it.
 - None of the collections has its own picture, so the stack is always made from covers.
 
 ## Artists
@@ -96,13 +97,14 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 ## An artist's page
 
-- At the top, their picture and logo. Without a wide picture, their square photo sits at the right and melts into black. With neither, the newest album's colours. Without a logo, their name in letters.
+- At the top, their picture and logo. Without a wide picture, their square photo, shown the same way. With neither, a shorter top in the newest album's colours. Without a logo, their name in letters.
+- The picture, logo, words and buttons are all in the middle. Songs, albums and similar artists fill the width, starting from the left. **Decided** on 22 December 2026.
 - The picture ends at the logo, so the words under it always sit on black. It is at most half as tall as the window is wide, and leaves Play above the tab bar. **Decided.**
 - Under it: where they're from, one genre and how many albums you have. Then two lines of their bio, at most 500 points wide. Click it to read all of it.
 - "Your most played" shows up to six songs, once you've played at least three. Click one to play it.
 - Albums are a grid, newest first each time you open the page. From four albums up, they have the same filter and sort buttons as the Albums tab. What you choose here doesn't change that tab, and Play plays only what's shown.
 - "Similar artists you have" is one row at the bottom. Click one to open their page, and Back returns to this one.
-- Scrolling shrinks the logo into the top, beside the back button.
+- Scrolling shrinks the logo into the top, in the middle, level with the back button. The photo falls back behind it, at under half the page's speed, growing slightly and going a little soft. It's gone before the logo lands, and only then does the top turn solid, with a faint glow of the photo's colours. Rows of albums after the first rise into place as they come in. With Reduce Motion, the photo only fades and the rows stay put. **Decided** on 22 December 2026, between how it was and a stronger version.
 - Pages open from what's saved. The app learns about every artist slowly in the background after reading the library, and again after 60 days.
 - It has a Play button, and it closes back to wherever you came from.
 
@@ -286,9 +288,9 @@ A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 Decem
 ## Moving between pages
 
 - Home's title is the library's name.
-- From a round photo, in Artists or under "Similar artists you have", the photo sets off for the logo and fades away on the way there, while the wide picture fades in, soft at first. Going back, the photo appears on the way and returns to where it came from. **Decided** on 22 December 2026, instead of the circle opening into the wide picture.
+- From a round photo, in Artists or under "Similar artists you have", the page you were on fades out at once, photo and all, and the wide picture fades in, soft at first. Going back is the same fade. The photo doesn't move. **Decided** on 22 December 2026, after trying it opening into the picture, and heading for the logo and the middle.
 - The page opens at once. If the wide picture isn't here yet, a soft copy of the photo holds its place, and the picture fades in over it. The picture starts loading as you press, not as you let go.
-- A wide picture is never cropped to fit. It's shown whole, in the middle, and melts into a soft mirrored copy of itself at each side. The sides have the picture's own brightness where they meet it, so there's no line on a light photo, and get darker towards the window's edges. In a very wide window they reach black before the people in the copy show. The picture is at most 700 points tall. **Decided** on 22 December 2026, instead of filling the top and cutting off faces.
+- A picture is never cropped to fit, except that a very tall photo keeps only the square nearer its top. It's shown whole, in the middle, and melts into a soft mirrored copy of itself at each side. The sides have the picture's own brightness where they meet it, so there's no line on a light photo, and get darker towards the window's edges. In a very wide window they reach black before the people in the copy show. The picture is at most 700 points tall. **Decided** on 22 December 2026, instead of filling the top and cutting off faces.
 - An artist's page opened from anywhere else starts with the colours of their newest album, never with black.
 - On 22 December 2026 every change of page was filmed against a slow stand-in server. `TINYTUNES_PART=film` does it again.
 - In Settings, the arrows and Tab move a white ring through the libraries and Sign out. Return or Space chooses, and Escape closes. Signing out asks first, with the ring on Cancel.

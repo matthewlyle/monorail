@@ -62,8 +62,12 @@ enum Tab: Int, CaseIterable {
     var name: String { ["Home", "Albums", "Artists", "Playlists", "Collections"][rawValue] }
     var icon: String { ["house.fill", "opticaldisc.fill", "music.microphone", "music.note.list", "square.stack.fill"][rawValue] }
 
-    /// The ones along the bottom until you choose others.
+    /// The ones along the bottom until you choose others. An iPhone has no room for a fifth beside search.
+    #if os(macOS)
+    static let usual = allCases
+    #else
     static let usual: [Tab] = [.home, .albums, .playlists, .collections]
+    #endif
     static func saved() -> [Tab] {
         guard let l = settings.stringArray(forKey: "tabs") else { return usual }
         return allCases.filter { $0 == .home || l.contains("\($0)") }

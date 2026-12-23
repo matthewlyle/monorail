@@ -6,7 +6,6 @@ struct Heading {
     var title: String
     var count: Int? = nil
     var back: (() -> Void)? = nil
-    var play: (() -> Void)? = nil
     var sorts = false
     /// Which list it is, because each has an order of its own.
     var list: Tab?
@@ -140,20 +139,12 @@ class Page: NSScrollView {
 
     func place(_ s: Shelf, _ i: Int) -> CGRect { convert(s.cover(i), from: s) }
 
-    /// An artist's round photo on this page, which their page opens out of and closes back into.
-    func face(_ name: String) -> ArtistPage.Face? {
-        guard let (s, i) = round(name) else { return nil }
-        let e = s.entries[i], r = reveal(s, i)
-        guard let photo = e.photo.map({ model.art.ready(photo: $0) }) ?? model.art.ready(e.covers[0], ArtStore.small) else { return nil }
-        return .init(name: name, rect: r, photo: photo, path: e.photo)
+    /// An artist's round photo on this page.
+    func face(_ name: String) -> CGImage? {
+        guard let e = shelves.lazy.flatMap(\.entries).first(where: { $0.look == .face && $0.go == .artist(name) }) else { return nil }
+        return e.photo.map { model.art.ready(photo: $0) } ?? model.art.ready(e.covers[0], ArtStore.small)
     }
-    /// The photo is up in the air.
-    func away(_ name: String) { if let (s, i) = round(name) { s.away = i } }
-    private func round(_ name: String) -> (Shelf, Int)? {
-        for s in shelves { if let i = s.entries.firstIndex(where: { $0.look == .face && $0.go == .artist(name) }) { return (s, i) } }
-        return nil
-    }
-    /// Covers and photos that were away are back.
+    /// Covers that were away are back.
     func home() { for s in shelves { s.away = nil } }
 
     /// Moves the ring. It's instant, because arrow keys repeat.
@@ -513,12 +504,12 @@ final class Pages: NSView {
         tabs[t]?.scroll(to: 0)
     }
 
-    func push(artist: String, _ e: [Entry], from: (Shelf, Int)?, face: ArtistPage.Face?, back: @escaping () -> Void, play: @escaping () -> Void) {
+    func push(artist: String, _ e: [Entry], from: (Shelf, Int)?, face: CGImage?, back: @escaping () -> Void, play: @escaping () -> Void) {
         let p = ArtistPage(model: model, name: artist, back: back, play: play)
         push(p, from: from, face: face) { p.show(e) }
     }
 
-    private func push(_ p: Page, from: (Shelf, Int)?, face: ArtistPage.Face? = nil, show: () -> Void) {
+    private func push(_ p: Page, from: (Shelf, Int)?, face: CGImage? = nil, show: () -> Void) {
         let old = current, stack = from.map { old.place($0.0, $0.1) }
         over[tab, default: []].append((p, from))
         // Going from artist to artist could go on all day. The first page is kept, because it knows the way back to the tab.
@@ -532,12 +523,11 @@ final class Pages: NSView {
             from!.0.away = from!.1
             let s = p.shelves[0]
             s.fan(s.convert(stack, from: p), front: from!.0.entries[from!.1].covers.first, out: true) {}
-        } else if let face, !model.calm, let p = p as? ArtistPage {
-            p.arrive(face)
-            old.away(face.name)
+        } else if face != nil, !model.calm, let p = p as? ArtistPage {
+            p.arrive()
         } else { p.appear(true, time: 0.13) }
         // Behind an album that's closing, the page before would only shine through.
-        if model.isOpen { old.isHidden = true } else { old.appear(false, time: face == nil || model.calm ? 0.13 : 0.18) { [weak self] in if let self, old !== self.current { old.isHidden = true } } }
+        if model.isOpen { old.isHidden = true } else { old.appear(false, time: face == nil || model.calm ? 0.13 : 0.09) { [weak self] in if let self, old !== self.current { old.isHidden = true } } }
     }
 
     /// Back to the page before, or all the way to the tab.
@@ -555,8 +545,7 @@ final class Pages: NSView {
         }
         let under = current
         under.isHidden = false
-        let closing = p as? ArtistPage, to = all || from != nil || model.calm || closing?.closes != true ? nil : under.face(closing!.name)
-        under.appear(true, time: to == nil ? 0.14 : 0.3)
+        under.appear(true, time: 0.14)
         if let (s, i) = from, s.entries.indices.contains(i), !model.calm {
             let to = under.reveal(s, i), mine = p.shelves[0]
             addSubview(p)
@@ -565,13 +554,6 @@ final class Pages: NSView {
                 p.removeFromSuperview()
                 s.away = nil
             }
-        } else if let a = closing, let to {
-            under.away(a.name)
-            a.leave(to: to) {
-                under.home()
-                p.removeFromSuperview()
-            }
-            addSubview(p)
         } else {
             from?.0.away = nil
             under.home()
@@ -617,7 +599,7 @@ private struct HeadingView: View {
                 .layoutPriority(1)
                 if let filter { Chosen(filter: filter).frame(height: 48) } else { Spacer(minLength: 0) }
             }
-            .padding(.trailing, (filter == nil ? 0 : 44) + (heading.sorts ? 150 : 0) + (heading.play == nil ? 0 : 96))
+            .padding(.trailing, (filter == nil ? 0 : 44) + (heading.sorts ? 150 : 0))
             .frame(height: 48).padding(.horizontal, margin).padding(.top, 68)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             HStack(alignment: .top, spacing: 8) {
@@ -625,12 +607,6 @@ private struct HeadingView: View {
                 if let t = heading.list, t != .albums {
                     SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? "Name" : $0.rawValue }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
                 } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, hides: model.hidesSingles, show: { model.sorting = $0 }, pick: { model.sort = $0 }, hide: { model.hidesSingles.toggle() }).zIndex(model.sorting ? 1 : 0) }
-                if let play = heading.play {
-                    Button(action: play) {
-                        Label("Play", systemImage: "play.fill").font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.horizontal, 15).frame(height: 36).background(.white, in: .capsule)
-                    }
-                    .buttonStyle(Dip(.black))
-                }
             }
             .padding(.top, 74).padding(.trailing, margin)
         }
