@@ -17,6 +17,7 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Signing in on Plex's own page | Yes | Yes | Untested: finishing it with a real account |
 | Home, Albums, Artists, Playlists, Collections | Yes | Yes | Yes |
 | Choosing which tabs show | Yes | Yes | Yes |
+| Settings opens on one row for the library, with the list a page in | Yes | Yes | Yes |
 | Changing library, with the covers dealt out | Yes | Yes | Yes |
 | Search | Yes | Yes | Yes |
 | Sorting | Yes | Yes | Yes |
