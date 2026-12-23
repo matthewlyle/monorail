@@ -1,7 +1,7 @@
 import UIKit
 
 /// Apple's own tab bar, with the playing record in its own glass above it.
-final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecognizerDelegate {
+final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationControllerDelegate, UIGestureRecognizerDelegate {
     private let pages: [Page], items: [UITab], find: UISearchTab
     let bar = Bar(), flight = TitleFlight()
     private var titleWas: TitleFlight.Shown?
@@ -177,26 +177,31 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UIGestureRecog
         push(p, from: nil)
     }
 
-    func push(artist name: String, from: UIView?, photo: UIImage? = nil) {
+    /// Opens out of a pile of covers. From anywhere else, it fades in.
+    func push(artist name: String, from: UIView? = nil, photo: UIImage? = nil, moving: Bool = true) {
         let e = model.lists.by(name)
         guard !e.isEmpty else { return }
         let p = ArtistPage(name, photo: photo)
+        p.fades = from == nil
         p.show(e)
-        push(p, from: from)
+        push(p, from: from, moving: moving)
     }
 
     func pushSongs(from: UIView?) { push(SongsPage(), from: from) }
 
-    private func push(_ p: Page, from: UIView?) {
+    private func push(_ p: Page, from: UIView?, moving: Bool = true) {
         guard let n = selectedViewController as? UINavigationController else { return }
-        p.preferredTransition = model.calm ? .crossDissolve : from.map { f in
-            // A round photo opens out into the same one at the top of the page.
-            let o = UIViewController.Transition.ZoomOptions()
-            if let a = p as? ArtistPage { o.alignmentRectProvider = { [weak a] _ in a?.faceplace } }
-            return .zoom(options: o) { [weak f] _ in f }
-        }
+        p.preferredTransition = model.calm ? .crossDissolve : from.map { f in .zoom { [weak f] _ in f } }
+        n.delegate = self
         n.interactivePopGestureRecognizer?.delegate = self
-        n.pushViewController(p, animated: true)
+        n.pushViewController(p, animated: moving)
+    }
+
+    /// Swiping back keeps Apple's slide, which follows your finger.
+    func navigationController(_ n: UINavigationController, animationControllerFor o: UINavigationController.Operation, from: UIViewController, to: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
+        let swiped = [n.interactivePopGestureRecognizer, n.interactiveContentPopGestureRecognizer].contains { [.began, .changed].contains($0?.state) }
+        guard !swiped, let a = (o == .push ? to : from) as? ArtistPage, a.fades else { return nil }
+        return ArtistFade(push: o == .push)
     }
 
     /// Swiping back works without Apple's title bar.

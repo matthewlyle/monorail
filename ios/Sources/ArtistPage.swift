@@ -150,13 +150,20 @@ final class ArtistPage: Page {
         return await ArtStore.decode(f)
     }
 
-    /// The part of the photo a round one shows, for that to open out from and close into. Scrolled away, there isn't one.
-    var faceplace: CGRect? {
-        loadViewIfNeeded()
-        view.layoutIfNeeded()
-        guard small.image != nil, span.height > 0, list.contentOffset.y + list.adjustedContentInset.top < 60 else { return nil }
-        let d = min(span.width, span.height)
-        return scene.convert(CGRect(x: span.midX - d / 2, y: span.midY - d / 2, width: d, height: d), to: view)
+    /// Comes and goes in a fade.
+    var fades = false
+
+    /// The picture fades in, soft at first, and then the words.
+    func arrive() {
+        let up = !model.calm
+        for v in [wash, soft] { v.layer.glide("opacity", to: v.alpha, 0.3, after: 0.03, from: 0) }
+        if aspect != nil { sharp.layer.glide("opacity", to: 1, 0.34, after: 0.1, from: 0) }
+        // Words that are still being looked up come in by themselves.
+        for (v, at, y) in [(mark, 0.12, 14), (list, 0.17, 18)] as [(UIView, Double, CGFloat)] where v.alpha > 0 {
+            v.layer.glide("opacity", to: 1, 0.34, after: at, from: 0, (0.2, 0.7, 0.2, 1))
+            if up { v.layer.glide("transform.translation.y", to: 0, 0.34, after: at, from: y, (0.2, 0.7, 0.2, 1)) }
+        }
+        back.layer.glide("opacity", to: 1, 0.2, after: 0.12, from: 0)
     }
 
     private func toggle() {
@@ -236,9 +243,8 @@ final class ArtistPage: Page {
         let melts = span.minY > 4
         melt.frame = sharp.bounds
         sharp.mask = melts ? melt : nil
-        soft.isHidden = !melts
         soft.frame = scene.bounds
-        guard melts, melted != span, let i = small.image?.cgImage else { return }
+        guard melted != span, let i = small.image?.cgImage else { return }
         melted = span
         soft.image = Melt.of(i, span, scene.bounds.size).map { UIImage(cgImage: $0) }
     }
@@ -279,6 +285,25 @@ final class ArtistPage: Page {
         words?.show(facts?.facts(records: albums.count) ?? "", facts?.bio ?? "", bio, top: from + markSize.height + 14 - laidTop)
         words?.open = open
         words?.canPlay = !shown.isEmpty
+    }
+}
+
+/// The page you're on fades out where it is. An artist's page fades in under it by itself, and goes in a plain fade.
+final class ArtistFade: NSObject, UIViewControllerAnimatedTransitioning {
+    private let push: Bool
+    init(push: Bool) { self.push = push }
+    func transitionDuration(using c: (any UIViewControllerContextTransitioning)?) -> TimeInterval { (push ? 0.09 : 0.18) * slow }
+
+    func animateTransition(using c: any UIViewControllerContextTransitioning) {
+        guard let was = c.view(forKey: .from), let now = c.view(forKey: .to), let page = c.viewController(forKey: .to) else { return c.completeTransition(false) }
+        now.frame = c.finalFrame(for: page)
+        c.containerView.insertSubview(now, belowSubview: was)
+        now.layoutIfNeeded()
+        if push { (page as? ArtistPage)?.arrive() }
+        UIView.animate(withDuration: transitionDuration(using: c), delay: 0, options: .curveEaseOut) { was.alpha = 0 } completion: { _ in
+            was.alpha = 1
+            c.completeTransition(!c.transitionWasCancelled)
+        }
     }
 }
 

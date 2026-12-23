@@ -310,12 +310,14 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         if s.isNone { return }
         touched = s.name
         if s.shape == .songs { Touch.tap(); return play(s.tracks[p.item]) }
-        if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, from: (c.cellForItem(at: p) as? FaceCell)?.face, photo: (c.cellForItem(at: p) as? FaceCell)?.face.image); return }
+        if s.shape == .faces { (tabBarController as? Tabs)?.push(artist: s.near[p.item].name, photo: (c.cellForItem(at: p) as? FaceCell)?.face.image); return }
         switch s.entries[p.item].go {
         case .record(let r): model.open(r, from: self)
         case .collection(.picked): (tabBarController as? Tabs)?.pushSongs(from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .collection(let g): (tabBarController as? Tabs)?.push(g.title, model.lists.inside(g), from: (c.cellForItem(at: p) as? TileCell)?.source)
-        case .artist(let a): (tabBarController as? Tabs)?.push(artist: a, from: (c.cellForItem(at: p) as? TileCell)?.source, photo: (c.cellForItem(at: p) as? TileCell)?.photo)
+        case .artist(let a):
+            let cell = c.cellForItem(at: p) as? TileCell
+            (tabBarController as? Tabs)?.push(artist: a, from: s.entries[p.item].look == .face ? nil : cell?.source, photo: cell?.photo)
         }
     }
 

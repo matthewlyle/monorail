@@ -113,11 +113,12 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         guard let f = found(hits[p.row]) else { return }
         chosen = p
         search.searchBar.endEditing(true)
+        t.deselectRow(at: p, animated: false)
         let cell = t.cellForRow(at: p) as? HitCell, cover = cell?.cover, tabs = tabBarController as? Tabs
         switch f {
         case .song(let r, let i): Touch.tap(); model.begin([r], at: i); model.open(r, from: self)
         case .go(.record(let r)): model.open(r, from: self)
-        case .go(.artist(let a)): tabs?.push(artist: a, from: cover, photo: cell?.photo)
+        case .go(.artist(let a)): tabs?.push(artist: a, photo: cell?.photo)
         case .go(.collection(let c)): tabs?.push(c.title, model.lists.inside(c), from: cover)
         }
     }

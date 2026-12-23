@@ -272,8 +272,12 @@ import SwiftUI
     /// An artist's page, from Room. One that's already there under Room is only uncovered.
     func openArtist(_ name: String) {
         guard !lists.by(name).isEmpty else { return }
+        if (screens?.page as? ArtistPage)?.artist != name {
+            // Their page is put there first, and Room fades away over it.
+            screens?.push(artist: name, moving: room == nil)
+            room?.preferredTransition = .crossDissolve
+        }
         screens?.dismiss(animated: true)
-        if (screens?.page as? ArtistPage)?.artist != name { screens?.push(artist: name, from: nil) }
     }
 
     /// Where Room's cover goes back to.
