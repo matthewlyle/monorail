@@ -49,6 +49,7 @@ final class ArtistPage: Page {
         mark.layer.shadowOffset = CGSize(width: 0, height: 2)
         logo.layer.minificationFilter = .trilinear
         lettering.text = artist
+        lettering.textAlignment = .center
         lettering.isHidden = true
         for v in [logo, lettering] { mark.addSubview(v) }
         back.configuration = .glass()
@@ -259,14 +260,14 @@ final class ArtistPage: Page {
         soft.image = Melt.of(i, span, scene.bounds.size).map { UIImage(cgImage: $0) }
     }
 
-    /// Scrolling carries the logo up beside the back button, getting smaller as it goes. The picture follows at half the speed.
+    /// Scrolling carries the logo up to the back button's height, getting smaller as it goes. The picture follows at half the speed.
     private func moved() {
         guard markSize.height > 0, !steady else { return }
         let y = list.contentOffset.y + list.adjustedContentInset.top, h = markSize.height, mid = laidTop + 26
-        let small = min(1, (logo.image == nil ? h > 70 ? 44 : 32 : 28) / h, (view.bounds.width - 100) / markSize.width), end = max(1, from + h / 2 - mid)
+        let small = min(1, (logo.image == nil ? h > 70 ? 44 : 32 : 28) / h, (view.bounds.width - 148) / markSize.width), end = max(1, from + h / 2 - mid)
         let t = min(1, max(0, y / end)), s = t * t * (3 - 2 * t), z = 1 + (small - 1) * s
         mark.transform = CGAffineTransform(scaleX: z, y: z)
-        mark.center = CGPoint(x: 20 + 56 * s + markSize.width * z / 2, y: max(mid, from + h / 2 - y))
+        mark.center = CGPoint(x: view.bounds.midX, y: max(mid, from + h / 2 - y))
         // Pulled down past the top, the picture grows to fill the gap.
         let grow = 1 + max(0, -y) / max(1, hero)
         scene.transform = CGAffineTransform(scaleX: grow, y: grow)
@@ -365,6 +366,7 @@ private final class LeadView: UICollectionReusableView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         // The same words twice: two lines that end in dots, and all of them. Only the dots change as it opens.
+        facts.textAlignment = .center
         facts.adjustsFontSizeToFitWidth = true
         facts.minimumScaleFactor = 0.8
         short.numberOfLines = 2
@@ -397,6 +399,7 @@ private final class LeadView: UICollectionReusableView {
     private static func style(_ t: String, _ cut: Bool = false) -> NSAttributedString {
         let p = NSMutableParagraphStyle()
         p.lineSpacing = 4
+        p.alignment = .center
         if cut { p.lineBreakMode = .byTruncatingTail }
         return NSAttributedString(string: t, attributes: [.font: UIFont.round(16), .foregroundColor: UIColor(white: 1, alpha: 0.78), .paragraphStyle: p])
     }
@@ -433,11 +436,12 @@ private final class LeadView: UICollectionReusableView {
         all.frame = CGRect(x: 0, y: 0, width: w, height: heights.all)
         // With the largest text both buttons are a little tighter, so they fit.
         let one = 50 + Type.tall(54, 17), two = 58 + Type.tall(64, 17), over = max(0, one + 10 + two + RadioKeepButton.wide - w) / 2
-        play.frame = CGRect(x: 0, y: top + Self.line + (h > 0 ? h + 8 : 0) + 18, width: one - over, height: Self.button)
+        let more = keep.idle ? 0 : RadioKeepButton.wide, left = (w - (one + 10 + two - 2 * over + more)) / 2
+        play.frame = CGRect(x: left, y: top + Self.line + (h > 0 ? h + 8 : 0) + 18, width: one - over, height: Self.button)
         radio.frame = CGRect(x: 0, y: 0, width: two - over, height: Self.button)
         keep.frame = CGRect(x: radio.frame.maxX, y: 0, width: RadioKeepButton.wide, height: Self.button)
         keep.alpha = keep.idle ? 0 : 1
-        split.frame = CGRect(x: play.frame.maxX + 10, y: play.frame.minY, width: radio.frame.width + (keep.idle ? 0 : RadioKeepButton.wide), height: Self.button)
+        split.frame = CGRect(x: play.frame.maxX + 10, y: play.frame.minY, width: radio.frame.width + more, height: Self.button)
         split.layer.cornerRadius = Self.button / 2
     }
 }
