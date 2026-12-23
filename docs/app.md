@@ -81,6 +81,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 - A grid of round photos with the name and number of albums under each, centred. An artist without a photo gets their newest cover.
 - The sort button offers Name, Newly added and Last played.
+- No filters on the list itself. Plex's genres often disagree with a collection's name (Folk would miss Folk Punk), and the names already say it. Tried in `mockups/collection-filters` on 22 December 2026. **Decided.**
 
 ## Radio
 
