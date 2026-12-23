@@ -40,6 +40,20 @@ extension CALayer {
         add(a, forKey: "opacity")
     }
 
+    /// Moves a value along a curve, from wherever it is right now.
+    func glide(_ key: String, to: Any, _ time: Double, after: Double = 0, from: Any? = nil, _ curve: (Float, Float, Float, Float) = (0.25, 0.1, 0.25, 1)) {
+        let a = CABasicAnimation(keyPath: key)
+        a.fromValue = animation(forKey: key) != nil ? presentation()?.value(forKeyPath: key) : from ?? value(forKeyPath: key)
+        a.toValue = to
+        a.duration = time * slow
+        a.beginTime = after > 0 ? CACurrentMediaTime() + after * slow : 0
+        a.fillMode = .backwards
+        a.timingFunction = CAMediaTimingFunction(controlPoints: curve.0, curve.1, curve.2, curve.3)
+        a.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        add(a, forKey: key)
+        setValue(to, forKeyPath: key)
+    }
+
     /// Moves a value on the spring. macOS draws these frames itself, so a busy app can't make them stutter.
     func spring(_ key: String, _ from: Any, _ to: Any, time: Double, velocity: CGFloat = 0, bounce: Double = 0, after: Double = 0) {
         let a = CASpringAnimation(perceptualDuration: time * slow, bounce: bounce)

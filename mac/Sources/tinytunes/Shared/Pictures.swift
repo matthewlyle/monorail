@@ -92,6 +92,28 @@ enum Blurred {
     /// Room for the blur above and below the words.
     static let pad = 8
 
+    /// What carries on at both sides of a wide picture: three small soft copies side by side, the outer two mirrored, so the colours match where they meet.
+    @concurrent nonisolated static func sides(_ i: CGImage) async -> CGImage? {
+        let h = 128, one = i.width * h / max(1, i.height), w = one * 3, row = w * 4
+        guard w > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue), let data = c.data else { return nil }
+        c.interpolationQuality = .medium
+        for n in 0..<3 {
+            c.saveGState()
+            c.translateBy(x: CGFloat(n == 1 ? one : n == 0 ? one : w), y: 0)
+            if n != 1 { c.scaleBy(x: -1, y: 1) }
+            c.draw(i, in: CGRect(x: 0, y: 0, width: one, height: h))
+            c.restoreGState()
+        }
+        let next = UnsafeMutableRawPointer.allocate(byteCount: h * row, alignment: 16)
+        defer { next.deallocate() }
+        for size: UInt32 in [21, 27] {
+            var from = vImage_Buffer(data: data, height: UInt(h), width: UInt(w), rowBytes: row), to = vImage_Buffer(data: next, height: UInt(h), width: UInt(w), rowBytes: row)
+            vImageTentConvolve_ARGB8888(&from, &to, nil, 0, 0, size, size, nil, vImage_Flags(kvImageEdgeExtend))
+            data.copyMemory(from: next, byteCount: h * row)
+        }
+        return c.makeImage()
+    }
+
     static func steps(_ contents: Any?) -> [CGImage] {
         guard let contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else { return [] }
         let i = contents as! CGImage, n = 96, row = n * 4, k = CGFloat(n) / CGFloat(min(i.width, i.height)), w = CGFloat(i.width) * k, h = CGFloat(i.height) * k

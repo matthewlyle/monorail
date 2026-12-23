@@ -16,7 +16,7 @@ final class Tile {
     /// Where the cover that flies into the window sits, inside the tile.
     static func front(_ look: Entry.Look, _ size: CGSize, covers: Int) -> CGRect {
         switch look {
-        case .cover: CGRect(x: 0, y: 0, width: size.width, height: size.width)
+        case .cover, .face: CGRect(x: 0, y: 0, width: size.width, height: size.width)
         case .mosaic: CGRect(x: 0, y: 0, width: covers < 4 ? size.width : size.width / 2, height: covers < 4 ? size.width : size.width / 2)
         case .stack: CGRect(x: 0, y: size.width * 0.11, width: size.width * 0.89, height: size.width * 0.89)
         case .hero: CGRect(x: 0, y: 0, width: size.height, height: size.height)
@@ -52,12 +52,12 @@ final class Tile {
         let f = Self.front(e.look, r.size, covers: e.covers.count), hero = e.look == .hero, side = r.width
         art.frame = hero ? CGRect(origin: .zero, size: r.size) : CGRect(x: 0, y: 0, width: side, height: side)
         art.masksToBounds = e.look != .stack
-        art.cornerRadius = hero ? 16 : coverCorner
+        art.cornerRadius = hero ? 16 : e.look == .face ? side / 2 : coverCorner
         art.contents = hero ? e.covers.first.map { WashPicture.of($0, model.colours($0)) } : nil
         for i in 0..<min(n, e.covers.count) {
             let c = covers[i]
             switch e.look {
-            case .cover, .hero: c.frame = f
+            case .cover, .hero, .face: c.frame = f
             case .mosaic: c.frame = f.offsetBy(dx: CGFloat(i % 2) * f.width, dy: CGFloat(i / 2) * f.height)
             case .stack:
                 c.frame = f
@@ -68,8 +68,9 @@ final class Tile {
                 c.layer.opacity = [1, 0.8, 0.55][i]
             }
             if e.look != .stack { c.layer.zPosition = 0 }
-            c.show(e.covers[i], model)
+            if let p = e.photo { c.show(photo: p, model) } else { c.show(e.covers[i], model) }
         }
+        for l in [title, sub] { l.alignmentMode = e.look == .face ? .center : .natural }
         if hero, let a = e.covers.first {
             let c = model.colours(a), x = f.maxX + 22, w = max(0, r.width - x - 24), mid = r.height / 2 + (e.note.isEmpty ? 11 : 0)
             title.font = rounded(24, .bold)
@@ -222,6 +223,8 @@ final class Shelf: NSView {
             columns = max(1, entries.count)
             size = CGSize(width: entries.isEmpty ? width : rect(entries.count - 1).maxX + margin, height: s + Self.caption + 16)
         }
+        // Covers on their way back into a stack finish the trip, whatever the page does around them.
+        if gathering { return size }
         quietly {
             for (i, t) in tiles { entries.indices.contains(i) ? put(t, i) : drop(i) }
             circle()
@@ -240,7 +243,7 @@ final class Shelf: NSView {
         tiles.sorted { $0.key < $1.key }.compactMap { i, t in
             let r = page.convert(cover(i), from: self)
             guard i != away, r.intersects(page.bounds), let f = t.front else { return nil }
-            return .init(contents: f.contents, colour: f.colour, rect: r, corner: coverCorner)
+            return .init(contents: f.contents, colour: f.colour, rect: r, corner: entries[i].look == .face ? r.width / 2 : coverCorner)
         }
     }
     /// Its covers are in the air, on their way in or out.
@@ -323,6 +326,12 @@ final class Shelf: NSView {
         return bad + abs(boxes - tiles.count) + leaving.count
     }
 
+    var why: String {
+        let bad = tiles.filter { i, t in !entries.indices.contains(i) || t.entry?.go != entries[i].go || t.box.isHidden || t.box.opacity != 1 || abs(t.box.frame.minX - rect(i).minX) + abs(t.box.frame.minY - rect(i).minY) > 0.5 }
+        let mine = Set(tiles.values.map { ObjectIdentifier($0.box) }), extra = (layer!.sublayers ?? []).filter { $0 !== ring && !$0.isHidden && !mine.contains(ObjectIdentifier($0)) }
+        return "wrong \(bad.map { ($0.key, $0.value.entry?.title ?? "-", $0.value.box.frame, rect($0.key), $0.value.box.isHidden, $0.value.box.opacity) }), extra \(extra.map(\.frame)), leaving \(leaving.count)"
+    }
+
     func fill(_ view: CGRect) {
         guard !entries.isEmpty, !gathering else { return }
         let near: Range<Int>
@@ -351,7 +360,7 @@ final class Shelf: NSView {
         t.box.transform = CATransform3DIdentity
         t.box.opacity = 1
         let r = rect(i), e = entries[i]
-        if kept.contains(ObjectIdentifier(t)), let was = t.entry, was.sub == e.sub, was.look == e.look, t.box.bounds.size == r.size { t.box.frame = r } else { t.set(e, r, model) }
+        if kept.contains(ObjectIdentifier(t)), let was = t.entry, was.go == e.go, was.sub == e.sub, was.look == e.look, t.box.bounds.size == r.size { t.box.frame = r } else { t.set(e, r, model) }
         t.away(flying || i == away)
     }
 
@@ -365,10 +374,12 @@ final class Shelf: NSView {
         guard let selected, entries.indices.contains(selected) else { return ring.isHidden = true }
         let r = rect(selected), hero = entries[selected].look == .hero
         ring.isHidden = false
-        ring.cornerRadius = hero ? 21 : 11
+        ring.cornerRadius = hero ? 21 : entries[selected].look == .face ? r.width / 2 + 6 : 11
         ring.frame = (hero ? r : entries[selected].look == .stack ? cover(selected) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)).insetBy(dx: -6, dy: -6)
     }
 
+    /// For the checks: where a record's tile is on screen right now.
+    func seen(_ id: String?) -> CGRect? { tiles.values.first { $0.entry?.covers.first?.id == id && !$0.box.isHidden && $0.box.animation(forKey: "transform") != nil }?.box.presentation().map { let k = $0.transform.m11, f = $0.frame; return CGRect(x: f.minX, y: f.minY, width: side * k, height: side * k) } }
     /// For the checks: the cover on top while a stack opens or closes.
     var topCover: String? { tiles.values.max { $0.box.zPosition < $1.box.zPosition }?.entry?.covers.first?.id }
 
@@ -425,6 +436,8 @@ final class Shelf: NSView {
     override func mouseDown(with e: NSEvent) {
         pressed = hit(e)
         if !model.calm { dip(pressed.flatMap { tiles[$0] }) }
+        // The picture sets off now, so it's usually here when you let go.
+        if let i = pressed, entries[i].look == .face, case .artist(let a) = entries[i].go { model.fetch(a) }
     }
     /// For the checks: how large a tile's cover is on screen right now.
     func pressedSize(_ i: Int) -> CGFloat { tiles[i]?.size ?? 0 }

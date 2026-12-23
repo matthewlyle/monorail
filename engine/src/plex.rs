@@ -394,9 +394,9 @@ impl Client {
         Ok(r.container.metadata.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
     }
 
-    /// Albums that sound like this one, closest first, from Plex's own analysis of the music.
-    pub fn nearest(&self, s: &Server, album: &str) -> Result<Vec<String>> {
-        Ok(self.items(s, &format!("/library/metadata/{album}/nearest?limit=100&maxDistance=0.5"))?.into_iter().map(|a| a.rating_key).collect())
+    /// Albums that sound like this album, or songs that sound like this song, closest first, from Plex's own analysis of the music.
+    pub fn nearest(&self, s: &Server, id: &str) -> Result<Vec<String>> {
+        Ok(self.items(s, &format!("/library/metadata/{id}/nearest?limit=100&maxDistance=0.5"))?.into_iter().map(|a| a.rating_key).collect())
     }
 
     /// Everything the server knows about one item.

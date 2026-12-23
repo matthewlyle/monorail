@@ -23,9 +23,11 @@ nonisolated struct Artist: Decodable, Sendable {
 
 /// The picture at the top of an artist's page.
 struct Backdrop {
-    /// A wide picture fills the top. A photo sits at the right, twice as wide as it's tall.
+    /// A wide picture is whole, in the middle. A photo sits at the right, twice as wide as it's tall.
     enum Kind { case wide, side, wash }
     let kind: Kind, image: CGImage
+    /// What carries on at both sides of a wide picture, three times as wide.
+    var sides: CGImage? = nil
 }
 
 extension ArtStore {
@@ -36,11 +38,21 @@ extension ArtStore {
 
     /// The best there is: a background, or their photo, or the newest cover's colours.
     func backdrop(_ a: Artist, newest: Album?, _ colours: Colours) async -> Backdrop? {
-        if let p = a.art, let i = await picture(p, 2000, 1125) { return Backdrop(kind: .wide, image: i) }
-        if let f = a.back, let i = await Self.decode(f) { return Backdrop(kind: .wide, image: i) }
-        if let p = a.photo, let i = await picture(p, 1200, 1200), let w = await Portrait.wide(i) { return Backdrop(kind: .side, image: w) }
+        func wide(_ i: CGImage?) async -> Backdrop? {
+            guard let i else { return nil }
+            return Backdrop(kind: .wide, image: i, sides: await Blurred.sides(i))
+        }
+        if let p = a.art, let b = await scene(p, { await wide(self.picture(p, 2000, 1125)) }) { return b }
+        if let f = a.back, let b = await scene(f, { await wide(Self.decode(f)) }) { return b }
+        if let p = a.photo, let b = await scene(p, {
+            guard let i = await self.picture(p, 1200, 1200), let w = await Portrait.wide(i) else { return nil }
+            return Backdrop(kind: .side, image: w)
+        }) { return b }
         return newest.map { Backdrop(kind: .wash, image: WashPicture.of($0, colours)) }
     }
+
+    /// The same, when it's already here.
+    func ready(_ a: Artist) -> Backdrop? { [a.art, a.back, a.photo].compactMap(\.self).first.flatMap { scene($0) } }
 }
 
 /// Makes a square photo wide enough for the top of a page. It melts into a soft mirror of itself, which fades to black.

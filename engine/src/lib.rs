@@ -6,6 +6,7 @@ mod genre;
 pub mod home;
 mod libraries;
 pub mod plex;
+mod radio;
 mod search;
 mod similar;
 mod sonos;
@@ -75,6 +76,8 @@ pub struct Playlist {
     pub id: String,
     pub title: String,
     pub played: Option<u64>,
+    #[serde(default)]
+    pub added: u64,
     pub tracks: Vec<Track>,
 }
 
@@ -82,6 +85,8 @@ pub struct Playlist {
 pub struct Collection {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub added: u64,
     pub albums: Vec<String>,
 }
 
@@ -161,6 +166,10 @@ enum Request {
     /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
     /// With `only`, it's one of those.
     Similar { album: String, not: HashSet<String>, ask: bool, #[serde(default)] only: Option<HashSet<String>> },
+    /// The song an artist's radio starts with.
+    RadioStart { artist: String },
+    /// What a radio plays next. `track` is the song it's from, or nothing for an artist's. `last` is who the latest songs are by, and `from` is the very latest.
+    Radio { artist: String, track: Option<String>, from: Option<String>, not: HashSet<String>, last: Vec<String>, count: usize, ask: bool },
     /// An artist's page. Without `ask` it answers from what's saved, without the server.
     Artist { name: String, ask: bool },
     /// Finds out about every artist, slowly, so their pages open complete.
@@ -195,6 +204,8 @@ enum Request {
     RoomVolume { room: String },
     SetRoomVolume { room: String, to: u8 },
 }
+
+fn nanos() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) }
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -334,7 +345,7 @@ impl Engine {
         let old = self.library.read().unwrap();
         let mut p: Vec<Playlist> = playlists.into_iter().zip(&mut inside).filter_map(|(p, items)| {
             let Some(items) = items else { return old.playlists.iter().find(|o| o.id == p.rating_key).cloned() };
-            Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| file(t.media).map(|(part, kbps, bytes)| Track {
+            Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, added: p.added_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| file(t.media).map(|(part, kbps, bytes)| Track {
                 part, kbps, bytes, id: t.rating_key, album: t.parent_rating_key, title: t.title, artist: Some(t.original_title.unwrap_or(t.grandparent_title)),
                 disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at, plays: t.view_count,
             })).collect() })
@@ -342,7 +353,7 @@ impl Engine {
         p.sort_by_key(|p| (std::cmp::Reverse(p.played), p.title.to_lowercase()));
         let mut c: Vec<Collection> = collections.into_iter().zip(inside).filter_map(|(c, items)| {
             let Some(items) = items else { return old.collections.iter().find(|o| o.id == c.rating_key).cloned() };
-            Some(Collection { id: c.rating_key, title: c.title, albums: items.into_iter().map(|a| a.rating_key).filter(|a| known.contains(a.as_str())).collect() })
+            Some(Collection { id: c.rating_key, title: c.title, added: c.added_at, albums: items.into_iter().map(|a| a.rating_key).filter(|a| known.contains(a.as_str())).collect() })
         }).filter(|c| !c.albums.is_empty()).collect();
         c.sort_by_key(|c| c.title.to_lowercase());
         Ok((p, c))
@@ -504,9 +515,10 @@ impl Engine {
                 let playlists: Vec<Value> = l.playlists.iter().map(|p| {
                     let mut covers: Vec<&str> = Vec::new();
                     for t in &p.tracks { if covers.len() < 4 && !covers.contains(&t.album.as_str()) { covers.push(&t.album) } }
-                    json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers })
+                    json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers, "added": p.added, "played": p.played })
                 }).collect();
-                Ok(json!({ "albums": albums, "playlists": playlists, "collections": l.collections }))
+                let artists: Vec<Value> = l.artists.iter().map(|p| json!({ "name": p.name, "photo": p.photo })).collect();
+                Ok(json!({ "albums": albums, "playlists": playlists, "collections": l.collections, "artists": artists }))
             }
             Request::Tracks { albums } => {
                 let l = self.library.read().unwrap();
@@ -538,6 +550,33 @@ impl Engine {
                 // A server that can't say leaves it to the genres.
                 let near = if ask && known { self.server().and_then(|s| self.client.nearest(&s, &album)).unwrap_or_default() } else { vec![] };
                 Ok(json!(similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), &album, &not, &near, only.as_ref())))
+            }
+            Request::RadioStart { artist } => {
+                let mut dice = radio::Dice::new(nanos());
+                let l = self.library.read().unwrap();
+                let first = radio::early(&radio::by(&l, &artist, &mut dice), &mut dice);
+                Ok(json!(first.map(|(a, t)| (&a.id, &t.id))))
+            }
+            Request::Radio { artist, track, from, not, last, count, ask } => {
+                let mut dice = radio::Dice::new(nanos());
+                // A song's radio starts from it, then also follows where it has got to. An artist's asks about a few of their songs.
+                let seeds: Vec<String> = if !ask { vec![] } else {
+                    let l = self.library.read().unwrap();
+                    match &track {
+                        Some(t) => {
+                            let known = |id: &String| l.tracks.values().flatten().any(|t| t.id == *id);
+                            [Some(t.clone()), from].into_iter().flatten().filter(known).collect::<HashSet<_>>().into_iter().collect()
+                        }
+                        None => {
+                            let all = radio::by(&l, &artist, &mut dice);
+                            (0..3).filter_map(|_| radio::early(&all, &mut dice)).map(|(_, t)| t.id.clone()).collect::<HashSet<_>>().into_iter().collect()
+                        }
+                    }
+                };
+                let near = self.server().map(|s| self.together(&seeds, |id| self.client.nearest(&s, id).unwrap_or_default())).unwrap_or_default();
+                let near: Vec<String> = (0..near.iter().map(Vec::len).max().unwrap_or(0)).flat_map(|i| near.iter().filter_map(move |n| n.get(i).cloned())).collect();
+                let l = self.library.read().unwrap();
+                Ok(json!(radio::choose(&l, &radio::Ask { artist: &artist, song: track.is_some(), near: &near, not: &not, last: &last, count }, &mut dice)))
             }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
             Request::Artist { name, ask } => self.artist(&name, ask),

@@ -13,11 +13,13 @@ nonisolated struct Track: Decodable, Identifiable, Hashable, Sendable {
     var kbps: Int?, bytes: Int?
 }
 
-nonisolated struct Playlist: Decodable, Hashable, Sendable { let id: String, title: String, count: Int, covers: [String] }
-nonisolated struct Collection: Decodable, Hashable, Sendable { let id: String, title: String, albums: [String] }
+nonisolated struct Playlist: Decodable, Hashable, Sendable { let id: String, title: String, count: Int, covers: [String], added: Int, played: Int? }
+nonisolated struct Collection: Decodable, Hashable, Sendable { let id: String, title: String, albums: [String], added: Int }
+
+nonisolated struct Person: Decodable, Equatable, Sendable { let name: String, photo: String? }
 
 nonisolated struct Library: Decodable, Equatable, Sendable {
-    var albums: [Album] = [], playlists: [Playlist] = [], collections: [Collection] = []
+    var albums: [Album] = [], playlists: [Playlist] = [], collections: [Collection] = [], artists: [Person] = []
 }
 
 nonisolated struct HomeList: Decodable, Sendable {

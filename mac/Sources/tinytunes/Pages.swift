@@ -8,6 +8,11 @@ struct Heading {
     var back: (() -> Void)? = nil
     var play: (() -> Void)? = nil
     var sorts = false
+    /// Which list it is, because each has an order of its own.
+    var list: Tab?
+
+    /// The top of one of the lists, on its tab or opened from Home.
+    static func list(_ t: Tab, back: (() -> Void)? = nil) -> Heading { Heading(title: t.name, back: back, sorts: true, list: t) }
 }
 
 final class Flipped: NSView { override var isFlipped: Bool { true } }
@@ -135,6 +140,22 @@ class Page: NSScrollView {
 
     func place(_ s: Shelf, _ i: Int) -> CGRect { convert(s.cover(i), from: s) }
 
+    /// An artist's round photo on this page, which their page opens out of and closes back into.
+    func face(_ name: String) -> ArtistPage.Face? {
+        guard let (s, i) = round(name) else { return nil }
+        let e = s.entries[i], r = reveal(s, i)
+        guard let photo = e.photo.map({ model.art.ready(photo: $0) }) ?? model.art.ready(e.covers[0], ArtStore.small) else { return nil }
+        return .init(name: name, rect: r, photo: photo, path: e.photo)
+    }
+    /// The photo is up in the air.
+    func away(_ name: String) { if let (s, i) = round(name) { s.away = i } }
+    private func round(_ name: String) -> (Shelf, Int)? {
+        for s in shelves { if let i = s.entries.firstIndex(where: { $0.look == .face && $0.go == .artist(name) }) { return (s, i) } }
+        return nil
+    }
+    /// Covers and photos that were away are back.
+    func home() { for s in shelves { s.away = nil } }
+
     /// Moves the ring. It's instant, because arrow keys repeat.
     func move(_ dx: Int, _ dy: Int) {
         let all = shelves.filter { !$0.entries.isEmpty }
@@ -182,6 +203,8 @@ class Page: NSScrollView {
 
 final class GridPage: Page {
     let shelf: Shelf
+    /// Which list this is. None for what's in a collection.
+    let list: Tab?
     let filter: Filter?
     private var all: [Entry] = []
     private var heading: Heading
@@ -190,8 +213,9 @@ final class GridPage: Page {
     override var shelves: [Shelf] { [shelf] }
     override var title: TitleFlight.Shown? { heading.back == nil ? title(heading.title, filter?.isOn == true ? filter?.left : heading.count) : nil }
 
-    init(model: Model, heading: Heading, filters: Bool = false) {
+    init(model: Model, heading: Heading, list: Tab? = nil, filters: Bool = false) {
         self.heading = heading
+        self.list = list
         filter = filters ? Filter() : nil
         shelf = Shelf(model: model, .grid(model.coverSize))
         super.init(model: model)
@@ -317,7 +341,11 @@ private final class Rail: NSScrollView {
 
 final class HomePage: Page {
     private let again: Rail, new: Rail
-    override var shelves: [Shelf] { [again.shelf, new.shelf] }
+    /// The lists that aren't along the bottom.
+    private var rest: [(list: Tab, rail: Rail)] = []
+    override var shelves: [Shelf] { dealt + rest.map(\.rail.shelf) }
+    /// The rows whose covers fly in with a new library. The others fade in.
+    var dealt: [Shelf] { [again.shelf, new.shelf] }
     override var title: TitleFlight.Shown? { title(model.libraryName, nil) }
 
     init(model: Model) {
@@ -330,22 +358,42 @@ final class HomePage: Page {
     required init?(coder: NSCoder) { fatalError() }
 
     /// The names of the rows wait for their covers.
-    var arriving = false { didSet { if arriving != oldValue { arrange() } } }
+    var arriving = false {
+        didSet {
+            guard arriving != oldValue else { return }
+            arrange()
+            for r in rest { quietly { r.rail.layer!.fade(from: arriving ? 0 : r.rail.layer!.opacity, to: arriving ? 0 : 1, 0.36) } }
+        }
+    }
 
-    func show(_ a: [Entry], _ n: [Entry]) {
+    func show(_ a: [Entry], _ n: [Entry], _ lists: [(Tab, [Entry])]) {
         again.shelf.show(a)
         new.shelf.show(n)
+        show(lists)
+    }
+
+    func show(_ lists: [(Tab, [Entry])]) {
+        for r in rest where !lists.contains(where: { $0.0 == r.list }) { r.rail.removeFromSuperview() }
+        rest = lists.map { t, e in
+            let rail = rest.first { $0.list == t }?.rail ?? Rail(model: model)
+            if rail.superview == nil {
+                rail.wantsLayer = true
+                paper.addSubview(rail)
+            }
+            rail.shelf.show(e)
+            return (t, rail)
+        }
         arrange()
     }
 
     override func arrange() {
         guard bounds.width > 0 else { return }
         let side = min(148, max(112, ((bounds.height - 430) / 2).rounded())), margin = (bounds.width * 0.05).rounded()
-        var y: CGFloat = 140, titles: [(String, CGFloat)] = []
-        for (rail, name) in [(again, "Pick up again"), (new, "Newly added")] {
+        var y: CGFloat = 140, titles: [(name: String, list: Tab?, y: CGFloat)] = []
+        for (rail, name, list) in [(again, "Pick up again", nil), (new, "Newly added", nil)] + rest.map({ ($0.rail, $0.list.name, $0.list) }) as [(Rail, String, Tab?)] {
             rail.isHidden = rail.shelf.entries.isEmpty
             if rail.isHidden { continue }
-            titles.append((name, y))
+            titles.append((name, list, y))
             rail.shelf.shape = .row(side)
             let s = rail.shelf.arrange(width: bounds.width)
             rail.frame = CGRect(x: 0, y: y + 34, width: bounds.width, height: s.height)
@@ -353,16 +401,36 @@ final class HomePage: Page {
             rail.moved()
             y = rail.frame.maxY + 18
         }
-        let arriving = arriving
+        let arriving = arriving, model = model
         head.rootView = AnyView(ZStack(alignment: .topLeading) {
             HeadingView(heading: Heading(title: model.libraryName))
-            ForEach(titles, id: \.0) { t in
-                Text(t.0).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.leading, margin).offset(y: t.1 + (arriving ? 8 : 0))
-                    .opacity(arriving ? 0 : 1).animation(arriving ? nil : .smooth(duration: 0.36 * slow), value: arriving)
+            ForEach(titles, id: \.name) { t in
+                Group {
+                    if let l = t.list { RowName(name: t.name) { model.go(to: l) } } else { Text(t.name).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white) }
+                }
+                .padding(.leading, margin).offset(y: t.y + (arriving ? 8 : 0))
+                .opacity(arriving ? 0 : 1).animation(arriving ? nil : .smooth(duration: 0.36 * slow), value: arriving)
             }
         }.environment(model))
         head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y)
         paper.setFrameSize(NSSize(width: bounds.width, height: max(bounds.height, y + 72)))
+    }
+}
+
+/// The name of a row on Home that opens the whole list.
+private struct RowName: View {
+    let name: String, act: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: act) {
+            HStack(spacing: 6) {
+                Text(name).font(.system(size: 22, weight: .bold, design: .rounded))
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(Color(white: over ? 1 : 0.67)).offset(x: over ? 2 : 0)
+            }
+            .foregroundStyle(.white).contentShape(.rect)
+        }
+        .buttonStyle(Still()).onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over).focusEffectDisabled()
+        .accessibilityLabel(name).accessibilityHint("Shows all of them")
     }
 }
 
@@ -386,10 +454,8 @@ final class Pages: NSView {
         layer!.addSublayer(flight.layer)
         tabs = [
             .home: HomePage(model: model),
-            .albums: GridPage(model: model, heading: Heading(title: "Albums", sorts: true), filters: true),
-            .playlists: GridPage(model: model, heading: Heading(title: "Playlists")),
-            .collections: GridPage(model: model, heading: Heading(title: "Collections")),
         ]
+        for t in Tab.allCases.dropFirst() { tabs[t] = GridPage(model: model, heading: .list(t), list: t, filters: t == .albums) }
         for (t, p) in tabs {
             addSubview(p)
             p.isHidden = t != tab
@@ -403,7 +469,7 @@ final class Pages: NSView {
         for v in subviews { v.frame = bounds }
     }
 
-    func warm() { if bounds.width > 0 { flight.warm(Tab.allCases.compactMap { tabs[$0]?.title }) } }
+    func warm() { if bounds.width > 0 { flight.warm(model.tabs.compactMap { tabs[$0]?.title }) } }
 
     func scrolled(_ p: Page) { if p === current { flight.end() } }
 
@@ -431,6 +497,22 @@ final class Pages: NSView {
         push(p, from: from) { p.show(e, count: e.count) }
     }
 
+    /// The tab's own page, and the one opened from Home.
+    func lists(_ t: Tab) -> [GridPage] { subviews.compactMap { $0 as? GridPage }.filter { $0.list == t } }
+
+    func push(_ t: Tab, _ e: [Entry], back: @escaping () -> Void) {
+        let p = GridPage(model: model, heading: .list(t, back: back), list: t, filters: t == .albums)
+        push(p, from: nil) { p.show(e, count: e.count) }
+    }
+
+    /// A tab that's gone takes what was opened from it along.
+    func clear(_ t: Tab) {
+        for x in over[t] ?? [] { x.page.removeFromSuperview() }
+        over[t] = nil
+        tabs[t]?.home()
+        tabs[t]?.scroll(to: 0)
+    }
+
     func push(artist: String, _ e: [Entry], from: (Shelf, Int)?, face: ArtistPage.Face?, back: @escaping () -> Void, play: @escaping () -> Void) {
         let p = ArtistPage(model: model, name: artist, back: back, play: play)
         push(p, from: from, face: face) { p.show(e) }
@@ -443,16 +525,19 @@ final class Pages: NSView {
         if over[tab]!.count > 8 { over[tab]!.remove(at: 1).page.removeFromSuperview() }
         p.frame = bounds
         addSubview(p)
-        if face != nil, !model.calm { (p as? ArtistPage)?.came = true }
+        if let face, !model.calm { (p as? ArtistPage)?.comes(from: face) }
         show()
         p.layoutSubtreeIfNeeded()
         if let stack, !model.calm {
             from!.0.away = from!.1
             let s = p.shelves[0]
             s.fan(s.convert(stack, from: p), front: from!.0.entries[from!.1].covers.first, out: true) {}
-        } else if let face, !model.calm, let p = p as? ArtistPage { p.arrive(face) } else { p.appear(true, time: 0.13) }
+        } else if let face, !model.calm, let p = p as? ArtistPage {
+            p.arrive(face)
+            old.away(face.name)
+        } else { p.appear(true, time: 0.13) }
         // Behind an album that's closing, the page before would only shine through.
-        if model.isOpen { old.isHidden = true } else { old.appear(false, time: 0.13) { [weak self] in if let self, old !== self.current { old.isHidden = true } } }
+        if model.isOpen { old.isHidden = true } else { old.appear(false, time: face == nil || model.calm ? 0.13 : 0.18) { [weak self] in if let self, old !== self.current { old.isHidden = true } } }
     }
 
     /// Back to the page before, or all the way to the tab.
@@ -470,7 +555,8 @@ final class Pages: NSView {
         }
         let under = current
         under.isHidden = false
-        under.appear(true, time: 0.14)
+        let closing = p as? ArtistPage, to = all || from != nil || model.calm || closing?.closes != true ? nil : under.face(closing!.name)
+        under.appear(true, time: to == nil ? 0.14 : 0.3)
         if let (s, i) = from, s.entries.indices.contains(i), !model.calm {
             let to = under.reveal(s, i), mine = p.shelves[0]
             addSubview(p)
@@ -479,10 +565,16 @@ final class Pages: NSView {
                 p.removeFromSuperview()
                 s.away = nil
             }
-        } else if !all, !model.calm, let a = p as? ArtistPage, let to = (under as? ArtistPage)?.face(a.name), a.leave(to: to, done: { p.removeFromSuperview() }) {
+        } else if let a = closing, let to {
+            under.away(a.name)
+            a.leave(to: to) {
+                under.home()
+                p.removeFromSuperview()
+            }
             addSubview(p)
         } else {
             from?.0.away = nil
+            under.home()
             p.appear(false, time: 0.13) { p.removeFromSuperview() }
         }
     }
@@ -530,7 +622,9 @@ private struct HeadingView: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             HStack(alignment: .top, spacing: 8) {
                 if let filter { FilterButton(filter: filter).zIndex(filter.isOpen(model) ? 1 : 0) }
-                if heading.sorts { SortButton(open: model.sorting, sort: model.sort, hides: model.hidesSingles, show: { model.sorting = $0 }, pick: { model.sort = $0 }, hide: { model.hidesSingles.toggle() }).zIndex(model.sorting ? 1 : 0) }
+                if let t = heading.list, t != .albums {
+                    SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? "Name" : $0.rawValue }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
+                } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, hides: model.hidesSingles, show: { model.sorting = $0 }, pick: { model.sort = $0 }, hide: { model.hidesSingles.toggle() }).zIndex(model.sorting ? 1 : 0) }
                 if let play = heading.play {
                     Button(action: play) {
                         Label("Play", systemImage: "play.fill").font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.horizontal, 15).frame(height: 36).background(.white, in: .capsule)
@@ -546,22 +640,26 @@ private struct HeadingView: View {
 
 /// The button becomes the menu.
 struct SortButton: View {
-    let open: Bool, sort: Sort, hides: Bool
-    var choices = Sort.allCases
-    let show: (Bool) -> Void, pick: (Sort) -> Void, hide: () -> Void
+    let open: Bool, sort: Sort
+    var hides = false, choices = Sort.allCases, name: (Sort) -> String = \.rawValue
+    let show: (Bool) -> Void, pick: (Sort) -> Void
+    /// Without this there's nothing to hide.
+    var hide: (() -> Void)?
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if open {
                 VStack(spacing: 0) {
-                    ForEach(choices, id: \.self) { s in row(s.rawValue, on: sort == s) { pick(s) } }
-                    Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 14).padding(.vertical, 6)
-                    row("Hide singles and EPs", on: hides, hide)
+                    ForEach(choices, id: \.self) { s in row(name(s), on: sort == s) { pick(s) } }
+                    if let hide {
+                        Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 14).padding(.vertical, 6)
+                        row("Hide singles and EPs", on: hides, hide)
+                    }
                 }
                 .padding(8).frame(width: 240).transition(.opacity.animation(.easeOut(duration: 0.16).delay(0.08)))
             } else {
                 Button { show(true) } label: { label.contentShape(.capsule) }
-                    .buttonStyle(Dip()).fixedSize().accessibilityHint("Changes the order of the albums").transition(.opacity.animation(.easeOut(duration: 0.1)))
+                    .buttonStyle(Dip()).fixedSize().accessibilityHint("Changes the order").transition(.opacity.animation(.easeOut(duration: 0.1)))
             }
         }
         .background { RoundedRectangle(cornerRadius: open ? 20 : 18).fill(Color(white: 0.11)) }
@@ -571,7 +669,7 @@ struct SortButton: View {
     }
 
     private var label: some View {
-        Label(sort.rawValue, systemImage: "arrow.up.arrow.down").font(.system(size: 15, weight: .semibold, design: .rounded)).labelStyle(Snug()).padding(.horizontal, 15).frame(height: 36)
+        Label(name(sort), systemImage: "arrow.up.arrow.down").font(.system(size: 15, weight: .semibold, design: .rounded)).labelStyle(Snug()).padding(.horizontal, 15).frame(height: 36)
     }
 
     private func row(_ name: String, on: Bool, _ act: @escaping () -> Void) -> some View {
