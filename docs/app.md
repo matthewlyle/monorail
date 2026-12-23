@@ -57,6 +57,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Any of the genres or decades you pick can match, and different sections must all match. Each choice shows how many albums it would leave, and ones that would leave none are dimmed.
 - What you've chosen sits beside the title as white pills, and a click takes one off. Albums that stay slide to their new places. Play only plays what's shown. Filters are cleared when you quit.
 - Plex's many small genres are filed under a few large ones (`engine/src/genre.rs`). Lossless means every song on the album is.
+- A scrollbar shows on the right while a page scrolls, and you can drag it. On the Mac it's the system's own, wider when you point at it, and dragging it quickly brings up the large letter. A mouse gets the same one, not the wide bar that's always there. The iPhone has the system's too: hold it, then drag. Android draws its own, on pages at least three screens long.
 - Pinch, or Command-plus and Command-minus, changes the cover size, on every grid at once.
 
 ## Playlists
@@ -67,7 +68,22 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Playlists with no music in them, such as Electronic/Other Radar, are hidden. So are video playlists.
 - Smart playlists made in Plex, such as Recently Played, are included and keep updating.
 - Opening one shows Room, with the playing song's own cover. **Decided.**
-- Making and editing playlists stays in Plex for the first version.
+- Making and editing playlists stays in Plex for the first version. Liked Songs is the one the app makes itself.
+
+## Liked songs
+
+Built on 23 December 2026 from `mockups/likes`, on all three.
+
+- The playing song has a heart at the right end of its title in Room. It fills and beats twice, like the speaker in the icon. Emptying it only fades. With less movement on, both fade.
+- On the Mac, pointing at a song shows the plus and then a heart, and Command-L likes what's playing. Every song's menu has Like or Unlike.
+- A song you like has a small heart beside its time.
+- **Liked Songs** comes first in Playlists, in every order, once you like something. Its picture is a heart in the icon's speaker. It opens on its songs' own covers, like any playlist.
+- The newest is first, and each song says when you liked it: Today, Yesterday or Dec 21, with the year when it's another one. The phones show that in place of the time.
+- One you stop liking there goes dim and stays until you leave, so a mistake is easy to undo. Playing it plays its album from that song, and Room goes along.
+- A like is five stars in Plex, so every device has the same ones, and songs with five stars already are liked. Liking a song with fewer stars replaces them, and unliking takes the stars away.
+- It's saved here first and sent straight after. One that can't be sent waits, and goes before the library is next read. The code is `engine/src/likes.rs`.
+- On the iPhone, a song you like joins a downloaded Liked Songs at once. One you stop liking is removed when the library is next read.
+- **Not known yet:** whether a real server clears stars with a rating of -1, gives the date (`lastRatedAt`), and lets someone rate songs on a library shared with them. Without its date, the app uses the one it saved.
 
 ## Collections
 
@@ -122,7 +138,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Left and right go to the neighbouring album in the grid you came from, without playing it.
 - When a page scrolls, what goes under the top of the window blurs and fades to black. macOS's own scroll edge effect was tried and draws nothing on these pages.
 - Every cover has the same corners, 6 points, in grids, Room and the queue, and while it moves between them.
-- Right-click a cover, or a song in Room, for Play, Play Next and Add to Queue. In Room, pointing at a song also shows a plus that adds it. An album or a playlist is added as all of its songs.
+- Right-click a cover, or a song in Room, for Play, Play Next and Add to Queue. In Room, pointing at a song also shows a plus that adds it, and a heart. An album or a playlist is added as all of its songs.
 - The queue is a list of songs, each with the time it starts: the last five you played, the one playing, what's next, then something similar. **Decided.**
 - Open, it's 400 points wide and only as tall as its songs, up to three quarters of the window, then it scrolls. It stays clear of the bar, which doesn't change.
 - Songs in a row from one album share a cover, which stays in view while they scroll past. **Decided.**
@@ -286,7 +302,7 @@ The first time anyone sees the app. Built on 23 December 2026 from `mockups/welc
 A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 December 2026 from `mockups/settings`, and made tidier the day after from `mockups/settings-tidy` ("One row"), because the list of libraries had taken it over. **Decided.**
 
 - It opens on one row for the library in use, then the tabs, then your email address with Sign out. Phones also have downloads and data.
-- Clicking the library slides in the list, and the window grows or shrinks to fit. Back, Escape or the left arrow goes back. Settings always opens on the first page.
+- Clicking the library slides in the list, and the window grows or shrinks around its middle to fit. It's never taller than the app's window, and a long list scrolls. Back, Escape or the left arrow goes back. Settings always opens on the first page.
 - The list has every server with music on it, and each one's libraries. You use one library at a time. Going back while one is being fetched doesn't stop it: the row says "Getting" and carries on.
 - Choosing another gets it ready while the old albums stay. Then the music stops, the queue empties, and Home opens on the new one. A library that was open before is there at once.
 - Each library has a small stack of its own covers beside it, the ones Home would show first. The library in use has a tick there instead, because its covers are out on the page. Built on 22 December 2026 from `mockups/switching`.

@@ -51,6 +51,8 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
 @Serializable data class Person(val name: String, val photo: String? = null)
 @Serializable data class Library(
     val albums: List<Album> = emptyList(), val playlists: List<Playlist> = emptyList(), val collections: List<Collection> = emptyList(), val artists: List<Person> = emptyList(),
+    /** When you liked each song you do. 0 is a date nobody knows. */
+    val liked: Map<String, Long> = emptyMap(),
 )
 @Serializable data class HomeList(val again: List<Again>, val new: List<New>) {
     @Serializable data class Again(val album: String, val track: Int? = null, val title: String? = null, val from: Double = 0.0)

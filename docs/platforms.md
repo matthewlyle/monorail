@@ -23,9 +23,11 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Changing library, with the covers dealt out | Yes | Yes | Yes |
 | Search | Yes | Yes | Yes |
 | Sorting | Yes | Yes | Yes |
+| A scrollbar you can drag on every page | Yes | Yes | Yes |
 | Covers blend in place when sorting | Yes | Yes | Yes |
 | Singles and EPs always show, with no switch to hide them | Yes | Yes | Yes |
 | Filtering albums | Yes | Yes | Yes |
+| Liking songs, and Liked Songs first in Playlists | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
 | Artist pages | Yes | Yes | Yes |
 | Artist pages in the middle, not from the left | Yes | Yes | Yes |
 | **Playing** | | | |

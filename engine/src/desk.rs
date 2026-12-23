@@ -352,8 +352,11 @@ impl Desk {
                 // The song before on the same record, or else the last one played.
                 let before = match &self.now {
                     Some(s) if !s.mine && !s.stray && s.index > 0 && self.played.last().is_none_or(|p| p.from != s.from) => {
-                        let (f, i) = (s.from.clone(), s.index);
-                        self.waiting(l, &f).into_iter().rfind(|q| q.index < i && self.can(&q.track))
+                        let (f, i, id) = (s.from.clone(), s.index, s.track.id.clone());
+                        let all = self.waiting(l, &f);
+                        // Liked Songs changes while it plays, so there a song is found by name.
+                        let i = if f.id == crate::likes::ID { all.iter().position(|q| q.track.id == id).unwrap_or(i) } else { i };
+                        all.into_iter().rfind(|q| q.index < i && self.can(&q.track))
                     }
                     _ => None,
                 };
@@ -503,6 +506,21 @@ mod tests {
         t.act(Act::Previous);
         assert_eq!(t.show(), "0-0 | 1-1 | 1-2 1-3 | ");
         assert!(T::new().act(Act::Previous).get("play").is_none());
+    }
+
+    #[test]
+    fn previous_in_liked_songs_keeps_its_place_when_they_change() {
+        let mut t = T::new();
+        let liked = |l: &Library, songs: &[&str]| crate::Playlist { id: crate::likes::ID.into(), title: String::new(), played: None, added: 0, tracks: songs.iter().map(|s| l.tracks[&s[..1]].iter().find(|t| t.id == *s).unwrap().clone()).collect() };
+        t.l.playlists = vec![liked(&t.l, &["0-0", "1-0", "2-0", "3-0"])];
+        t.act(Act::Begin { from: Source { kind: Kind::Playlist, id: crate::likes::ID.into() }, at: 3 });
+        t.l.playlists = vec![liked(&t.l, &["0-0", "2-0", "3-0"])];
+        t.act(Act::Previous);
+        assert_eq!(t.show(), " | 2-0 | 3-0 | ");
+        // The one that's playing isn't liked any more, so it's the one before where it was.
+        t.l.playlists = vec![liked(&t.l, &["0-0", "3-0"])];
+        t.act(Act::Previous);
+        assert_eq!(t.show(), " | 0-0 | 2-0 3-0 | ");
     }
 
     #[test]

@@ -14,16 +14,35 @@ struct Controls: View {
     @State private var back = 0
     @State private var ahead = 0
 
+    /// One you've stopped liking plays from its album, and Room goes along.
+    private func play() {
+        guard let t = state.tracks[safe: state.pick] else { return }
+        let (r, at) = model.place(t, state.pick, in: state.record)
+        model.begin([r], at: at, from: state.from)
+        if r != state.record { leave() }
+    }
+
     var body: some View {
         let p = model.player, open = state.queue, here = state.here || (open && p.song != nil), c = open ? .plain : state.face.map { model.colours($0) } ?? .plain
         let track = here ? p.song?.track : state.tracks[safe: state.pick]
         let long = Double(track?.ms ?? 0) / 1000, at = here ? drag ?? min(p.seconds, long) : min(state.from, long)
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(track?.title ?? "").font(.system(size: Type.points(18), weight: .semibold, design: .rounded)).frame(height: Type.tall(23, 18))
-                Text(track?.artist ?? state.face?.artist ?? "").font(.system(size: Type.points(16), design: .rounded)).foregroundStyle(c.dim).frame(height: Type.tall(21, 16))
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(track?.title ?? "").font(.system(size: Type.points(18), weight: .semibold, design: .rounded)).frame(height: Type.tall(23, 18))
+                    Text(track?.artist ?? state.face?.artist ?? "").font(.system(size: Type.points(16), design: .rounded)).foregroundStyle(c.dim).frame(height: Type.tall(21, 16))
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                // Its right edge is the time bar's.
+                if let track {
+                    Button { Touch.tap(); model.like(track) } label: { Heart(music: model, track: track, size: 22, calm: model.calm).frame(width: 44, height: 44).contentShape(.rect) }
+                        .buttonStyle(Press()).padding(.trailing, -10).accessibilityLabel(model.isLiked(track) ? "Unlike \(track.title)" : "Like \(track.title)")
+                }
             }
-            .lineLimit(1).id(track?.id).transition(.opacity)
+            .frame(height: Self.words)
+            // A new song has a heart of its own, so that one doesn't beat.
+            .id(track?.id).transition(.opacity)
             // The list shows what's playing.
             .opacity(open ? 0 : 1).accessibilityHidden(open)
             bar(at, long, c, on: here).padding(.top, 4)
@@ -107,7 +126,7 @@ struct Controls: View {
                 key("forward.fill", "Next", 30, ahead) { ahead += 1; Touch.tap(); model.skip(1) }.offset(x: here ? 82 : 0)
             }
             .scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
-            key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 44) { Touch.tap(); here ? model.toggle() : model.begin([state.record], at: state.pick, from: state.from) }
+            key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 44) { Touch.tap(); here ? model.toggle() : play() }
                 .opacity(here || model.can(state.record) ? 1 : 0.4).disabled(!here && !model.can(state.record))
         }
         .frame(height: 60).buttonStyle(Press())

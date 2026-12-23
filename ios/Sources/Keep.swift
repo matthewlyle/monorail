@@ -170,6 +170,37 @@ final class KeepButton: UIButton {
     }
 }
 
+/// The small heart on a song you like.
+final class LikeMark: UIView {
+    static let side: CGFloat = 16
+    private let icon = UIImageView(image: UIImage(systemName: "heart.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)))
+    /// Nil where every song is one you like.
+    var track: Track? { didSet { if track != oldValue { update(false); setNeedsUpdateProperties() } } }
+    var colour = UIColor.white { didSet { icon.tintColor = colour } }
+    var changed: () -> Void = {}
+
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        isUserInteractionEnabled = false
+        isHidden = true
+        icon.contentMode = .center
+        icon.frame = bounds
+        addSubview(icon)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func updateProperties() { super.updateProperties(); update(true) }
+
+    private func update(_ moves: Bool) {
+        let on = track.map(model.isLiked) ?? false
+        guard on == isHidden else { return }
+        isHidden = !on
+        changed()
+        guard moves, on, window != nil else { return }
+        if model.calm { layer.fade(from: 0, to: 1, 0.18) } else { icon.layer.spring("transform.scale", 0.3, 1, time: 0.5, bounce: 0.45) }
+    }
+}
+
 /// Whether one song is on this phone, or on its way.
 final class SongMark: UIView {
     static let side: CGFloat = 17

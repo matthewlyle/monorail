@@ -27,7 +27,7 @@ final class ArtStore {
         WashPicture.clear()
     }
 
-    func ready(_ album: Album, _ size: Int) -> CGImage? { cache.object(forKey: "\(album.id)-\(size)" as NSString) }
+    func ready(_ album: Album, _ size: Int) -> CGImage? { album.id == Liked.id ? Liked.picture : cache.object(forKey: "\(album.id)-\(size)" as NSString) }
 
     func load(_ album: Album, _ size: Int) async -> CGImage? {
         if let i = ready(album, size) { return i }

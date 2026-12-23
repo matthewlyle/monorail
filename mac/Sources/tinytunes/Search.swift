@@ -70,7 +70,7 @@ private struct Results: View {
                 }
                 .frame(height: SearchPlace.letters).padding(.leading, SearchPlace.inset).padding(.bottom, SearchPlace.gap)
                 ForEach(Array(model.hits.enumerated()), id: \.element.id) { i, h in
-                    if let a = model.lists.byID[h.album] { Line(hit: h, album: a, on: i == model.chosen) { model.pick(i, NSEvent.modifierFlags) } }
+                    if let a = model.lists.cover(h) { Line(hit: h, album: a, on: i == model.chosen) { model.pick(i, NSEvent.modifierFlags) } }
                 }
                 Text(help(hit)).font(.system(size: 16, design: .rounded)).foregroundStyle(Color(white: 0.67)).padding(.leading, SearchPlace.inset).padding(.top, hit == nil ? 0 : 14)
             }

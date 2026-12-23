@@ -147,7 +147,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
     val large = Type.isLarge
     if (across == 0) across = saved()
     val n = if (large) 2 else across
-    LaunchedEffect(music.filled, music.era, music.offline, music.downloads.changes, p.sift?.turn, p.facts) { p.read(); if (p.kind == Kind.Songs && p.shelves.isEmpty() && deck.page === p) deck.pop() }
+    LaunchedEffect(music.filled, music.era, music.offline, music.downloads.changes, p.sift?.turn, p.facts, music.liked) { p.read(); if (p.kind == Kind.Songs && p.shelves.isEmpty() && deck.page === p) deck.pop() }
     var still by remember { mutableStateOf(false) }
     val picture = rememberGraphicsLayer(); var pinching by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf<ImageBitmap?>(null) }; val zoom = remember { Animatable(1f) }
@@ -227,6 +227,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
         }
         if (lead == null) {
             Box(Modifier.fillMaxWidth().height(top + 10.dp).background(Brush.verticalGradient(0.55f to Color.Black, 1f to Color.Transparent)))
+            if (p.shelves.lastOrNull()?.shape == Shape.Grid) ScrollBar(p.list, k, top, bottom)
             val none = music.library.albums.isEmpty()
             if (none || p.shelves.isEmpty() && music.offline) Words(if (none) music.trouble ?: "Reading your library" else p.bare, round(16, align = TextAlign.Center), grey, Modifier.align(Alignment.Center).padding(horizontal = 40.dp), 6)
         }

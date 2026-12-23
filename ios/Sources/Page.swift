@@ -55,7 +55,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         list = UICollectionView(frame: view.bounds, collectionViewLayout: layout())
         list.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         list.backgroundColor = .black
-        list.showsVerticalScrollIndicator = false
+        list.indicatorStyle = .white
         list.alwaysBounceVertical = true
         list.dataSource = self
         list.delegate = self

@@ -190,6 +190,12 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         }
     }
 
+    /// Liked Songs came, went or has another number of songs.
+    func liked() {
+        retab()
+        pages[Tab.playlists.rawValue].regather()
+    }
+
     /// Home changes when you go to it, never under your finger.
     func freshen() { fillHome(); kept() }
 

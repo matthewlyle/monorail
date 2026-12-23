@@ -2,7 +2,7 @@ import Foundation
 
 /// Turns the library into tiles.
 struct Lists {
-    let library: Library
+    private(set) var library: Library
     let byID: [String: Album]
 
     init(_ l: Library) {
@@ -55,11 +55,24 @@ struct Lists {
 
     func record(_ p: Playlist) -> Record { Record(kind: .playlist, id: p.id, title: p.title, line: Self.count(p.count, "song"), artist: nil, albums: p.covers) }
 
-    /// `heard` has the ones played here, which the server doesn't know about.
+    /// Liked Songs, when there are any.
+    var liked: Playlist? { library.playlists.first { $0.id == Liked.id } }
+
+    mutating func like(_ track: String, at: Int?, _ p: Playlist?) {
+        library.liked[track] = at
+        library.playlists.removeAll { $0.id == Liked.id }
+        if let p { library.playlists.insert(p, at: 0) }
+    }
+
+    /// The picture for something you searched for.
+    func cover(_ h: Hit) -> Album? { h.kind == .playlist && h.source == Liked.id ? Liked.cover : byID[h.album] }
+
+    /// Liked Songs comes first, whatever the order. `heard` has the ones played here, which the server doesn't know about.
     func playlists(_ sort: Sort = .played, heard: [String: Int] = [:]) -> [Entry] {
         func played(_ p: Playlist) -> Int { max(p.played ?? 0, heard[p.id] ?? 0) }
-        return order(library.playlists, sort, title: \.title, added: \.added, played: played).map { p, mark in
-            Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: p.covers.compactMap { byID[$0] }, look: .mosaic, mark: mark)
+        let l = order(library.playlists, sort, title: \.title, added: \.added, played: played)
+        return (l.filter { $0.0.id == Liked.id } + l.filter { $0.0.id != Liked.id }).map { p, mark in
+            p.id == Liked.id ? Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: [Liked.cover], look: .cover, mark: mark) : Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: p.covers.compactMap { byID[$0] }, look: .mosaic, mark: mark)
         }.filter { !$0.covers.isEmpty }
     }
 

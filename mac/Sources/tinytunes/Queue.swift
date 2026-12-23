@@ -858,12 +858,12 @@ final class QueueView: NSView {
         }
         guard first != now || !ids.isEmpty else { return nil }
         let m = NSMenu(), track = ids.count == 1 ? lines.first { ids.contains($0.song.id) }?.song.track : nil
-        let radio = track.map { t in Choice.item("Start Radio") { [model] in model.startRadio(t) } }
-        if ids == [now] { return radio.map { m.addItem($0); return m } }
+        let more = track.map { t in [Choice.item(model.isLiked(t) ? "Unlike" : "Like") { [model] in model.like(t) }, Choice.item("Start Radio") { [model] in model.startRadio(t) }] } ?? []
+        if ids == [now] { more.forEach(m.addItem); return more.isEmpty ? nil : m }
         if first != now { m.addItem(Choice.item("Play") { [model] in if let i = model.line.firstIndex(where: { $0.id == first }) { model.jump(i) } }) }
         m.addItem(Choice.item("Play Next") { [model] in model.playNext(ids) })
         m.addItem(Choice.item(ids.count == 1 ? "Remove" : "Remove \(ids.count) Songs") { [model] in model.remove(ids) })
-        if let radio { m.addItem(.separator()); m.addItem(radio) }
+        if !more.isEmpty { m.addItem(.separator()); more.forEach(m.addItem) }
         return m
     }
 

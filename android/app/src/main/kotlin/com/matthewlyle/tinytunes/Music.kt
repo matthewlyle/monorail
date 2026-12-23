@@ -20,6 +20,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -143,7 +144,7 @@ class Music(val app: Application) {
 
     private fun shifted() {
         allow()
-        if (!offline) player.moved()
+        if (!offline) { player.moved(); sendLikes() }
         player.report()
         downloads.check()
         filled++
@@ -268,7 +269,9 @@ class Music(val app: Application) {
             if (mine != era) return
             trouble = null
             updated = System.currentTimeMillis()
-            val l = engine.call<Library>("library")
+            var l: Library
+            // Again if you liked something meanwhile, because the answer may be from before.
+            do { val b = beat; l = engine.call("library") } while (b !== beat)
             if (mine != era) return
             if (l != library) { read(l); filled++ }
             downloads.check()
@@ -450,7 +453,31 @@ class Music(val app: Application) {
         art.clear()
         trouble = null
         updated = 0
+        unliked.clear()
+        beat = null
     }
+
+    // Likes
+
+    val liked get() = library.playlists.find { it.id == Liked.ID }
+    fun isLiked(t: Track) = t.id in library.liked
+    /** When you liked it. A song you've just stopped liking still has its date. */
+    fun liked(t: Track) = library.liked[t.id] ?: unliked[t.id] ?: 0
+    private val unliked = HashMap<String, Long>()
+    var beat by mutableStateOf<Beat?>(null); private set
+
+    @Serializable private class Reply(val at: Long? = null, val playlist: Playlist? = null)
+    /** It's kept here at once, and the server hears about it as soon as it can. */
+    fun like(t: Track) {
+        val l = library; val on = !isLiked(t)
+        val r = runCatching { engine.now<Reply>("like") { put("track", t.id); put("on", on) } }.getOrNull() ?: return
+        l.liked[t.id]?.let { unliked[t.id] = it }
+        library = l.copy(liked = if (r.at != null) l.liked + (t.id to r.at) else l.liked - t.id, playlists = listOfNotNull(r.playlist) + l.playlists.filter { it.id != Liked.ID })
+        beat = Beat(t.id, on)
+        if (on && r.playlist != null && downloads.isWanted(r.playlist.record())) downloads.check()
+        if (!offline) sendLikes()
+    }
+    private fun sendLikes() { scope.launch { engine.tell("send_likes") } }
 
     // The queue
 

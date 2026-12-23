@@ -586,16 +586,19 @@ private struct SongRow: View {
                     Text(album.title).font(.system(size: 14, design: .rounded)).foregroundStyle(Color(white: 0.67)).frame(height: 19)
                 }
                 .lineLimit(1)
-                Spacer(minLength: 0)
+                Spacer(minLength: over || model.isLiked(track) ? 34 : 0)
             }
             .padding(.horizontal, 8).frame(height: ArtistPlace.song).background(.white.opacity(over ? 0.1 : 0), in: .rect(cornerRadius: 10)).contentShape(.rect)
         }
-        .buttonStyle(Still()).onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over)
+        .buttonStyle(Still())
+        .overlay(alignment: .trailing) { if over || model.isLiked(track) { HeartButton(track: track, ink: .white).padding(.trailing, 4) } }
+        .onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over)
         .contextMenu {
             Button("Play") { model.play(track) }
             Button("Play Next") { model.enqueue(track, next: true) }
             Button("Add to Queue") { model.enqueue(track) }
             Divider()
+            Button(model.isLiked(track) ? "Unlike" : "Like") { model.like(track) }
             Button("Start Radio") { model.startRadio(track) }
         }
         .accessibilityLabel("\(track.title), \(album.title)").accessibilityHint("Plays it")

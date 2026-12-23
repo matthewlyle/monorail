@@ -1,5 +1,5 @@
 //! Finds records, artists, songs, playlists and collections as you type. Everything is in memory, so each letter gets its answer at once.
-use crate::{Album, Library, Track};
+use crate::{Album, Library, Playlist, Track};
 use serde::Serialize;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
@@ -100,9 +100,7 @@ impl Index {
             let cover = list.iter().find(|a| a.thumb.is_some()).unwrap_or(&list[0]);
             rows.push(Row { name: Name::new(name), artist: none(), boost: 0.8 + (list.len() as f32 / 200.0).min(0.15), hit: Hit { kind: Kind::Artist, id: name.into(), title: name.into(), album: cover.id.clone(), n: list.len() } });
         }
-        for p in l.playlists.iter().filter(|p| !p.tracks.is_empty()) {
-            rows.push(Row { name: Name::new(&p.title), artist: none(), boost: 0.6, hit: Hit { kind: Kind::Playlist, id: p.id.clone(), title: p.title.clone(), album: p.tracks[0].album.clone(), n: p.tracks.len() } });
-        }
+        rows.extend(l.playlists.iter().filter(|p| !p.tracks.is_empty()).map(Self::row));
         for c in l.collections.iter().filter(|c| !c.albums.is_empty()) {
             rows.push(Row { name: Name::new(&c.title), artist: none(), boost: 0.6, hit: Hit { kind: Kind::Collection, id: c.id.clone(), title: c.title.clone(), album: c.albums[0].clone(), n: c.albums.len() } });
         }
@@ -115,6 +113,16 @@ impl Index {
             }
         }
         Index(rows)
+    }
+
+    fn row(p: &Playlist) -> Row {
+        Row { name: Name::new(&p.title), artist: Name { words: String::new(), joined: String::new() }, boost: 0.6, hit: Hit { kind: Kind::Playlist, id: p.id.clone(), title: p.title.clone(), album: p.tracks[0].album.clone(), n: p.tracks.len() } }
+    }
+
+    /// Changes one playlist, or takes it away.
+    pub(crate) fn playlist(&mut self, id: &str, p: Option<&Playlist>) {
+        self.0.retain(|r| r.hit.kind != Kind::Playlist || r.hit.id != id);
+        self.0.extend(p.filter(|p| !p.tracks.is_empty()).map(Self::row));
     }
 
     pub fn find(&self, text: &str, limit: usize) -> Vec<&Hit> {

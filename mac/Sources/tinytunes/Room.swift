@@ -49,13 +49,13 @@ private struct Songs: View {
                         if let artist = record.artist {
                             Name(artist: artist, colours: c)
                             if let y = album.year { Text(", \(String(y))") }
-                        } else { Text(record.line) }
+                        } else { Text(record.isLiked ? Lists.count(model.lists.liked?.count ?? 0, "song") : record.line).contentTransition(.numericText()) }
                     }
                     .lineLimit(1).font(.system(size: 20, design: .rounded)).foregroundStyle(c.dim).padding(.top, 6).padding(.bottom, 18)
                     LazyVStack(spacing: 0) {
                         // The same song can be in a playlist twice, so its place is its identity.
                         ForEach(Array(model.tracks.enumerated()), id: \.offset) { i, t in
-                            Row(track: t, number: i + 1, on: model.pick == i, colours: c, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) }).id(i)
+                            Row(track: t, number: i + 1, on: model.pick == i, colours: c, inLikes: record.isLiked, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) }).id(i)
                         }
                     }
                 }
@@ -85,37 +85,59 @@ private struct Name: View {
     }
 }
 
-private struct Row: View {
-    let track: Track, number: Int, on: Bool, colours: Colours, play: () -> Void, add: (Bool) -> Void, radio: () -> Void
-    @State private var over = false
+struct Row: View {
+    @Environment(Model.self) private var model
+    let track: Track, number: Int, on: Bool, colours: Colours, inLikes: Bool, play: () -> Void, add: (Bool) -> Void, radio: () -> Void
+    @State var over = false
 
     var body: some View {
+        let liked = model.isLiked(track)
         Button(action: play) {
             HStack(spacing: 14) {
                 Text(number, format: .number).monospacedDigit().frame(width: 26, alignment: .trailing)
                 Text(track.artist.map { "\(track.title), \($0)" } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
-                // The add button appears in this gap, so it never covers a long title.
-                Spacer(minLength: 34)
-                Text(clock(Double(track.ms) / 1000)).monospacedDigit()
+                // The buttons appear in this gap, so they never cover a long title.
+                Spacer(minLength: inLikes ? 0 : 54)
+                if inLikes { Text(Liked.day(model.liked(track) ?? 0)).lineLimit(1).fixedSize().frame(minWidth: 68, alignment: .trailing).opacity(over ? 0 : 1) }
+                Text(clock(Double(track.ms) / 1000)).monospacedDigit().frame(minWidth: 40, alignment: .trailing)
             }
             .font(.system(size: 16, design: .rounded)).foregroundStyle(on || over ? colours.ink : colours.dim)
             .frame(height: 34).contentShape(.rect)
+            // One you stop liking stays until you leave, so a wrong click is easy to undo.
+            .opacity(inLikes && !liked && !over ? 0.45 : 1)
         }
         .contextMenu {
             Button("Play", action: play)
             Button("Play Next") { add(true) }
             Button("Add to Queue") { add(false) }
             Divider()
+            Button(liked ? "Unlike" : "Like") { model.like(track) }
             Button("Start Radio", action: radio)
         }
         .buttonStyle(Still())
         .overlay(alignment: .trailing) {
-            if over {
-                Button { add(false) } label: { Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(colours.ink).frame(width: 34, height: 34).contentShape(.rect) }
-                    .buttonStyle(Dip(round: colours.ink)).help("Add to Queue").accessibilityLabel("Add \(track.title) to Queue").padding(.trailing, 52)
+            HStack(spacing: 0) {
+                if over {
+                    Button { add(false) } label: { Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(colours.ink).frame(width: 34, height: 34).contentShape(.rect) }
+                        .buttonStyle(Dip(round: colours.ink)).help("Add to Queue").accessibilityLabel("Add \(track.title) to Queue")
+                }
+                if over || liked && !inLikes { HeartButton(track: track, ink: on || over ? colours.ink : colours.dim) }
             }
+            .padding(.trailing, 46)
         }
         .padding(.leading, -40).onHover { over = $0 }
+    }
+}
+
+/// Likes a song, or stops.
+struct HeartButton: View {
+    @Environment(Model.self) private var model
+    let track: Track, ink: Color
+    var size: CGFloat = 14
+    var body: some View {
+        let on = model.isLiked(track)
+        Button { model.like(track) } label: { Heart(music: model, track: track, size: size, calm: model.calm).foregroundStyle(ink).frame(width: 34, height: 34).contentShape(.rect) }
+            .buttonStyle(Dip(round: ink)).help(on ? "Unlike" : "Like").accessibilityLabel(on ? "Unlike \(track.title)" : "Like \(track.title)")
     }
 }
 
@@ -134,15 +156,21 @@ private struct Transport: View {
 
     var body: some View {
         let c = model.colours(album), p = model.player, here = model.showsPlaying
-        let i = here ? p.song!.index : model.pick
-        let track = model.tracks.indices.contains(i) ? model.tracks[i] : nil
+        let i = here ? model.row(p.song!, in: model.tracks) : model.pick
+        let track = model.tracks.indices.contains(i) ? model.tracks[i] : here ? p.song!.track : nil
         let length = Double(track?.ms ?? 0) / 1000, at = here ? drag ?? min(p.seconds, length) : 0
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
                 Text(track?.title ?? "").font(.system(size: 18, weight: .semibold, design: .rounded)).frame(height: 26)
                 Text(track?.artist ?? album.artist).font(.system(size: 16, design: .rounded)).foregroundStyle(c.dim).frame(height: 22)
+              }
+              .lineLimit(1).contentTransition(.opacity)
+              Spacer(minLength: 0)
+              // Its right edge is the time bar's. A new song has a heart of its own, so that one doesn't beat.
+              if let track { HeartButton(track: track, ink: c.ink, size: 20).id(track.id).padding(.top, 6).padding(.trailing, -6) }
             }
-            .lineLimit(1).contentTransition(.opacity).frame(height: 60, alignment: .top)
+            .frame(height: 60, alignment: .top)
 
             bar(at, length, c, on: here)
             HStack {

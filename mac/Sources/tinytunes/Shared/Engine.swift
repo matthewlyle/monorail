@@ -20,6 +20,8 @@ nonisolated struct Person: Decodable, Equatable, Sendable { let name: String, ph
 
 nonisolated struct Library: Decodable, Equatable, Sendable {
     var albums: [Album] = [], playlists: [Playlist] = [], collections: [Collection] = [], artists: [Person] = []
+    /// When you liked each song you do. 0 is a date nobody knows.
+    var liked: [String: Int] = [:]
 }
 
 nonisolated struct HomeList: Decodable, Sendable {

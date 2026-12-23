@@ -74,7 +74,7 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
 
     /** Reads what it shows, if anything has changed since. */
     fun read(fresh: Boolean = false) {
-        val now = listOf(music.filled, music.era, music.offline, music.downloads.changes, sift?.turn, facts)
+        val now = listOf(music.filled, music.era, music.offline, music.downloads.changes, sift?.turn, facts, music.liked)
         if (!fresh && now == made) return
         // Home changes when you go to it, never under your finger.
         val home = fresh || made == null || made!![0] != now[0] || made!![1] != now[1] || made!![2] != now[2]
@@ -286,7 +286,7 @@ class Deck(val motion: CoroutineScope) {
         val radio = song?.let { t -> { Touch.tap(); music.startRadio(t); announce("${t.title} radio") } } ?: artist?.let { a -> { radio(a) } }
         val last = record?.let(::keeping) ?: song?.let(::keeping) ?: artist?.let { keeping(it) } ?: emptyList()
         return listOf(Pick("Play", R.drawable.ic_play_arrow) { Touch.tap(); play() }, Pick("Play Next", R.drawable.ic_playlist_play) { add(true) }, Pick("Add to Queue", R.drawable.ic_playlist_add) { add(false) }) +
-            listOfNotNull(radio?.let { Pick("Start Radio", R.drawable.ic_graphic_eq, act = it) }) + last.mapIndexed { i, p -> if (i == 0) Pick(p.name, p.icon, true, act = p.act) else p }
+            listOfNotNull(song?.let { t -> if (music.isLiked(t)) Pick("Unlike", R.drawable.ic_favorite_fill) { Touch.tap(); music.like(t) } else Pick("Like", R.drawable.ic_favorite) { Touch.tap(); music.like(t) } }, radio?.let { Pick("Start Radio", R.drawable.ic_graphic_eq, act = it) }) + last.mapIndexed { i, p -> if (i == 0) Pick(p.name, p.icon, true, act = p.act) else p }
     }
 
     private fun states(s: Keep, get: Pick?, done: List<Pick>, stop: Pick) = when (s) {
@@ -315,7 +315,7 @@ class Deck(val motion: CoroutineScope) {
         val n = music.queue.size - before
         if (n <= 0) return
         announce(if (next) "Playing next" else "Added to queue")
-        val a = l.firstOrNull()?.let { (r, t) -> music.byID[t?.album ?: r.albums.firstOrNull()] }
+        val a = l.firstOrNull()?.let { (r, t) -> if (t == null && r.isLiked) Liked.cover else music.byID[t?.album ?: r.albums.firstOrNull()] }
         val done = { Touch.done(); if (room != null) room!!.added(n) else landed++ }
         if (a == null || from == null || calm || quiet && room == null) done() else { landing = { done() }; flight = Flight(a, from) }
     }

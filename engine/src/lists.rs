@@ -1,5 +1,5 @@
 //! The order of every list, and what filters leave in it. The reply is ids, because the app already has the library.
-use crate::{Album, Library, search};
+use crate::{Album, Library, likes, search};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::{BTreeMap, HashMap, HashSet}};
@@ -134,6 +134,7 @@ pub(crate) fn list(l: &Library, played: &dyn Fn(&Album) -> Option<u64>, q: &Ask)
             all.sort_by_cached_key(|x| key(x.1));
             let dated = q.sort == Sort::Added || q.sort == Sort::Played;
             if dated { latest(&mut all, |x| x.2) }
+            all.sort_by_key(|x| x.0 != likes::ID);
             json!({ "whole": all.len(), "ids": all.iter().map(|x| x.0).collect::<Vec<_>>(), "marks": all.iter().map(|x| if dated { when(x.2) } else { json!(letter(x.1)) }).collect::<Vec<_>>() })
         }
     }

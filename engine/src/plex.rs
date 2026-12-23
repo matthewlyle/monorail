@@ -116,6 +116,8 @@ pub struct Item {
     pub thumb: Option<String>,
     pub art: Option<String>,
     pub view_count: u32,
+    pub user_rating: Value,
+    pub last_rated_at: Value,
     #[serde(rename = "Media")]
     pub media: Vec<Media>,
     #[serde(rename = "Genre")]
@@ -203,6 +205,15 @@ impl Client {
             .config().timeout_global(Some(Duration::from_secs(15))).build()
             .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
             .header("X-Plex-Token", &s.token).call().map(drop).map_err(fail)
+    }
+
+    /// Gives a song its stars, or takes them away.
+    pub fn rate(&self, s: &Server, track: &str, stars: Option<f64>) -> Result<()> {
+        if !track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
+        self.agent.put(format!("{}/:/rate?identifier=com.plexapp.plugins.library&key={track}&rating={}", s.url, stars.unwrap_or(-1.0)))
+            .config().timeout_global(Some(Duration::from_secs(15))).build()
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Token", &s.token).send_empty().map(drop).map_err(fail)
     }
 
     /// Shows a song on the server's dashboard. The answer is whether the server has ended it.

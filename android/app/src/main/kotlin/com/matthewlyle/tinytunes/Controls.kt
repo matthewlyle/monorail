@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,7 +71,11 @@ object Controls {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp + low)) {
         val shown by animateFloatAsState(if (open) 0f else 1f, tween(200), label = "words")
         AnimatedContent(track, Modifier.graphicsLayer { alpha = shown }.then(if (open) Modifier.clearAndSetSemantics { } else Modifier), { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }, contentKey = { it?.id }, label = "song") { t ->
-            Column(Modifier.fillMaxWidth()) { Words(t?.title ?: "", round(18, 600), ink, Modifier.height(Type.tall(23, 18))); Words(t?.artist ?: t?.let { music.byID[it.album]?.artist } ?: "", round(16), dim, Modifier.height(Type.tall(21, 16))) }
+            Row(Modifier.fillMaxWidth().height(Controls.words()), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Words(t?.title ?: "", round(18, 600), ink, Modifier.height(Type.tall(23, 18))); Words(t?.artist ?: t?.let { music.byID[it.album]?.artist } ?: "", round(16), dim, Modifier.height(Type.tall(21, 16))) }
+                // The heart's edge is the time bar's. Behind the queue it can't be touched.
+                if (t != null && (!open || shown > 0f)) HeartButton(t, ink, Modifier.offset(x = 13.dp))
+            }
         }
         val go by rememberUpdatedState(here); val all by rememberUpdatedState(long)
         Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(26.dp).systemGestureExclusion().pointerInput(Unit) {
@@ -106,7 +111,7 @@ object Controls {
                 if (come > 0.01f) Box(Modifier.graphicsLayer { translationX = d * (82.dp.toPx() * come + 5.dp.toPx() * nudge.value); val s = mix(0.4f, 1f, come); scaleX = s; scaleY = s; alpha = come.coerceIn(0f, 1f) }.size(66.dp, 60.dp).press(name, 0.86f, enabled = here) { n++; Touch.tap(); if (d > 0) music.next() else music.previous() }, Alignment.Center) { Icon(icon, 38.dp, ink) }
             }
             val can = here || music.can(r.record)
-            Box(Modifier.graphicsLayer { alpha = if (can) 1f else 0.4f }.size(72.dp, 60.dp).press(if (playing) "Pause" else "Play", 0.86f, enabled = can) { Touch.tap(); if (here) music.toggle() else music.begin(r.record, r.pick, r.from) }, Alignment.Center) { Swap(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, 60.dp, ink) }
+            Box(Modifier.graphicsLayer { alpha = if (can) 1f else 0.4f }.size(72.dp, 60.dp).press(if (playing) "Pause" else "Play", 0.86f, enabled = can) { Touch.tap(); if (here) music.toggle() else r.play(r.pick, r.from) }, Alignment.Center) { Swap(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, 60.dp, ink) }
             // The black circle under it is the queue itself.
             Box(Modifier.align(Alignment.CenterEnd).offset(x = 2.dp).size(48.dp).onSpot("queue").press(if (open) "Close the queue" else "Queue", 0.86f) { r.queue.toggle() }, Alignment.Center) {
                 val n = r.added

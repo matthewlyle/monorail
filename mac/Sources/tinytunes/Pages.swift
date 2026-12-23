@@ -71,8 +71,12 @@ class Page: NSScrollView {
         edge = Edge(tall: tall, solid: solid)
         super.init(frame: .zero)
         drawsBackground = false
-        hasVerticalScroller = false
+        hasVerticalScroller = true
+        scrollerStyle = .overlay
+        scrollerKnobStyle = .light
         automaticallyAdjustsContentInsets = false
+        // Below the queue button, and above the window's round corner.
+        scrollerInsets = NSEdgeInsets(top: 48, left: 0, bottom: 12, right: 0)
         wantsLayer = true
         documentView = paper
         head = NSHostingView(rootView: AnyView(EmptyView()))
@@ -84,6 +88,12 @@ class Page: NSScrollView {
         NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: contentView)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// With a mouse, macOS would rather have a wide bar that's always there and takes room from the covers.
+    override var scrollerStyle: NSScroller.Style {
+        get { .overlay }
+        set { super.scrollerStyle = .overlay }
+    }
 
     /// How far below the top of the window a tile has to be to count as in view.
     var inset: CGFloat { 84 }

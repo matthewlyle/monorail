@@ -68,7 +68,7 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
     if (Typed.era != music.era) { Typed.era = music.era; Typed.text = TextFieldValue("") }
     val focus = remember { FocusRequester() }; val manager = LocalFocusManager.current; val keys = LocalSoftwareKeyboardController.current; val list = rememberLazyListState(); val up = WindowInsets.isImeVisible
     val t = Typed.text.text.trim()
-    val hits = remember(t, music.filled, music.offline) { if (t.isEmpty()) emptyList() else runCatching { music.engine.now<List<Hit>>("search") { put("text", t); put("limit", 30) } }.getOrDefault(emptyList()).mapNotNull { h -> music.byID[h.album]?.let { Found(h, it) } }.filter { (it.go != null || it.song != null) && it.can }.distinctBy { it.key } }
+    val hits = remember(t, music.filled, music.offline, music.liked) { if (t.isEmpty()) emptyList() else runCatching { music.engine.now<List<Hit>>("search") { put("text", t); put("limit", 30) } }.getOrDefault(emptyList()).mapNotNull { h -> (if (h.kind == "playlist" && h.id == Liked.ID) Liked.cover else music.byID[h.album])?.let { Found(h, it) } }.filter { (it.go != null || it.song != null) && it.can }.distinctBy { it.key } }
     LaunchedEffect(Unit) { if (deck.room == null && deck.page === p) { Typed.text = Typed.text.copy(selection = TextRange(0, Typed.text.text.length)); focus.requestFocus(); keys?.show() } }
     LaunchedEffect(t) { list.scrollToItem(0) }
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) keys?.hide() }

@@ -249,7 +249,7 @@ impl App {
         self.stop_preparing();
         self.found.lock().unwrap().clear();
         self.speakers.forget();
-        for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "folders.json", "listing.json", "pile.json"] { let _ = fs::remove_file(self.dir.join(n)); }
+        for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "likes.json", "folders.json", "listing.json", "pile.json"] { let _ = fs::remove_file(self.dir.join(n)); }
         for n in ["covers", "artists", "libraries"] { let _ = fs::remove_dir_all(self.dir.join(n)); }
         *f = Folders::default();
         *self.now.write().unwrap() = Arc::new(Engine::new(&self.dir, self.client.clone(), self.speakers.clone()));

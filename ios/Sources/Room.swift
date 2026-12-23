@@ -79,7 +79,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let r = state.record
         state.tracks = model.songs(r)
         let s = model.player.song
-        state.pick = state.here ? s!.index : min(r.start, max(0, state.tracks.count - 1))
+        state.pick = state.here ? model.row(s!, in: state.tracks) : min(r.start, max(0, state.tracks.count - 1))
         state.face = state.here ? s!.album : state.tracks[safe: state.pick].flatMap { model.lists.byID[$0.album] } ?? r.albums.first.flatMap { model.lists.byID[$0] }
     }
 
@@ -168,6 +168,12 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let resting = state.here && !model.player.playing
         spring(0.5, 0.1) { [self] in box.subviews.forEach { ($0 as? Slab)?.rest(resting) } }
         _ = (state.pick, state.here, model.offline)
+        if state.record.isLiked, whoLabel.text != likedLine {
+            UIView.transition(with: whoLabel, duration: 0.18, options: .transitionCrossDissolve) { self.whoLabel.text = self.likedLine }
+            who.accessibilityLabel = likedLine
+            measure()
+            lay()
+        }
         apart = model.downloads.state(state.record) == .none
         let coming = model.downloads.arriving, landed = arriving.subtracting(coming)
         arriving = coming
@@ -336,7 +342,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let r = state.record, c = tone, ink = UIColor(c.ink)
         name.text = r.title
         let year = r.kind == .album ? state.face?.year : nil
-        whoLabel.text = (r.artist ?? r.line) + (year.map { ", \($0)" } ?? "")
+        whoLabel.text = r.isLiked ? likedLine : (r.artist ?? r.line) + (year.map { ", \($0)" } ?? "")
         who.isEnabled = r.artist != nil
         who.accessibilityLabel = whoLabel.text
         name.textColor = ink
@@ -349,6 +355,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         setNeedsStatusBarAppearanceUpdate()
     }
 
+    private var likedLine: String { Lists.count(model.lists.liked?.count ?? 0, "song") }
+
     func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { state.tracks.count }
 
     func tableView(_ t: UITableView, cellForRowAt p: IndexPath) -> UITableViewCell {
@@ -359,7 +367,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     private func dress(_ c: SongCell, _ i: Int) {
         guard let t = state.tracks[safe: i] else { return }
-        c.show(t, i + 1, of: state.tracks.count, on: i == state.pick, here: state.here, playing: model.player.playing, coming: arriving.contains(t.id), apart: apart, can: !model.offline || model.downloads.has(t), tone)
+        c.show(t, i + 1, of: state.tracks.count, on: i == state.pick, here: state.here, playing: model.player.playing, coming: arriving.contains(t.id), apart: apart, can: !model.offline || model.downloads.has(t), inLikes: state.record.isLiked, tone)
     }
 
     func tableView(_ t: UITableView, didSelectRowAt p: IndexPath) {
@@ -367,14 +375,23 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         if state.here, state.pick == p.row { Touch.tap(); return model.toggle() }
         guard let song = state.tracks[safe: p.row], model.canPlay(song) else { return model.refuse(t.cellForRow(at: p)) }
         Touch.tap()
-        model.begin([state.record], at: p.row)
+        play(song, p.row)
+    }
+
+    private func play(_ t: Track, _ i: Int) {
+        let (r, at) = model.place(t, i, in: state.record)
+        model.begin([r], at: at)
+        if r != state.record { showPlaying() }
     }
 
     func tableView(_ t: UITableView, contextMenuConfigurationForRowAt p: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
         let r = state.record, i = p.row
         guard let song = state.tracks[safe: i], model.canPlay(song) else { return nil }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu(song: song) { model.begin([r], at: i) } add: { next in model.add(model.waiting(r).filter { $0.index == i }, next: next, from: self?.front?.art) }
+            Model.menu(song: song) { self?.play(song, i) } add: { next in
+                let (from, at) = model.place(song, i, in: r)
+                model.add(model.waiting(from).filter { $0.index == at }, next: next, from: self?.front?.art)
+            }
         }
     }
 
@@ -508,7 +525,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         guard let s = model.player.song else { return }
         let d = model.player.forward ? 1 : -1
         if s.record == state.record {
-            state.pick = s.index
+            state.pick = model.row(s, in: state.tracks)
             if s.album != state.face { state.face = s.album; change(to: s.album, d); fill() }
         } else if was == state.record {
             // Room was on the last record, so it goes along to the next one.
@@ -673,7 +690,7 @@ private final class Wash: UIImageView {
 
 /// A song in Room.
 final class SongCell: UITableViewCell {
-    private let number = label(.digits(17), .white), title = label(.round(17)), time = label(.digits(15)), bars = Bars(), spinner = Spinner(), lamp = UIView(), mark = SongMark()
+    private let number = label(.digits(17), .white), title = label(.round(17)), time = label(.digits(15)), bars = Bars(), spinner = Spinner(), lamp = UIView(), mark = SongMark(), heart = LikeMark()
 
     /// Where the song names start, past the longest number.
     private var names: CGFloat = 54
@@ -691,20 +708,22 @@ final class SongCell: UITableViewCell {
         lamp.layer.cornerRadius = 12
         lamp.layer.cornerCurve = .continuous
         spinner.isHidden = true
-        for v in [lamp, number, title, time, bars, spinner, mark] { contentView.addSubview(v) }
+        for v in [lamp, number, title, time, bars, spinner, mark, heart] { contentView.addSubview(v) }
         mark.spins = false
         mark.changed = { [weak self] in self?.setNeedsLayout() }
+        heart.changed = { [weak self] in self?.setNeedsLayout() }
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ t: Track, _ n: Int, of all: Int, on: Bool, here: Bool, playing: Bool, coming: Bool, apart: Bool, can: Bool, _ c: Colours) {
+    func show(_ t: Track, _ n: Int, of all: Int, on: Bool, here: Bool, playing: Bool, coming: Bool, apart: Bool, can: Bool, inLikes: Bool, _ c: Colours) {
         let ink = UIColor(on ? c.ink : c.dim)
         number.text = String(n)
         names = 20 + CGFloat(max(2, String(all).count)) * 10.5 * Type.scale(17) + 13
         title.text = t.artist.map { "\(t.title), \($0)" } ?? t.title
-        time.text = clock(Double(t.ms) / 1000)
+        // In Liked Songs, when you liked it matters more than how long it is.
+        time.text = inLikes ? Liked.day(model.liked(t) ?? 0) : clock(Double(t.ms) / 1000)
         title.font = .round(17, on ? .semibold : .regular)
         for l in [number, title, time] { l.textColor = ink }
         bars.colour = ink
@@ -715,11 +734,16 @@ final class SongCell: UITableViewCell {
         spinner.colour = ink
         mark.track = apart ? t : nil
         mark.colour = ink
+        heart.track = inLikes ? nil : t
+        heart.colour = ink
         lamp.backgroundColor = UIColor(c.ink)
-        for v in [number, title, time] { v.alpha = can ? 1 : 0.4 }
+        // One you stop liking stays until you leave, so a wrong tap is easy to undo.
+        let liked = model.isLiked(t)
+        for v in [number, title, time] { v.alpha = !can ? 0.4 : inLikes && !liked ? 0.45 : 1 }
         bars.moving = on && here && playing
         accessibilityLabel = "\(n), \(title.text!), \(time.text!)"
-        accessibilityValue = coming ? "Downloading" : can ? mark.words : "Not downloaded"
+        accessibilityValue = [liked ? "Liked" : nil, coming ? "Downloading" : can ? mark.words : "Not downloaded"].compactMap(\.self).joined(separator: ", ")
+        setNeedsLayout()
         accessibilityTraits = on ? [.button, .selected] : .button
     }
 
@@ -736,11 +760,13 @@ final class SongCell: UITableViewCell {
         // Numbers start where the title and the controls do.
         number.frame = CGRect(x: 20, y: 0, width: names - 20, height: h)
         bars.frame.origin = CGPoint(x: 20, y: (h - 16) / 2)
-        let tw = time.isHidden ? 0 : Type.tall(60, 15)
+        let tw = time.isHidden ? 0 : max(Type.tall(60, 15), time.intrinsicContentSize.width + 6)
         time.frame = CGRect(x: w - 20 - tw, y: 0, width: tw, height: h)
         // In one column, whatever the times are.
         let end = w - 20 - (time.isHidden ? 0 : max(Type.tall(42, 15), time.intrinsicContentSize.width + 6))
-        mark.center = CGPoint(x: end - SongMark.side / 2, y: h / 2)
-        title.frame = CGRect(x: names, y: 0, width: (mark.isHidden ? w - 24 - tw : end - SongMark.side - 10) - names, height: h)
+        heart.center = CGPoint(x: end - 4 - LikeMark.side / 2, y: h / 2)
+        let marks = heart.isHidden ? end : end - LikeMark.side - 10
+        mark.center = CGPoint(x: marks - SongMark.side / 2, y: h / 2)
+        title.frame = CGRect(x: names, y: 0, width: (!mark.isHidden ? marks - SongMark.side - 10 : !heart.isHidden ? marks : w - 24 - tw) - names, height: h)
     }
 }

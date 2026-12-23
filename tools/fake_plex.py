@@ -27,8 +27,11 @@ for t in R['tracks']:
     if seen(t):LAST[t['a']]=max(LAST.get(t['a'],0),seen(t))
 TR={t['id']:t for t in R['tracks']}
 def heard(i,at):t=TR[i];SEEN[i]=at;LAST[t['a']]=max(LAST.get(t['a'],0),at)
+# Stars, and when they were given. A few songs have five already, from days ago.
+STARS={};RATES=[]
+for n,i in enumerate(range(40,min(4000,len(R['tracks'])),330) if os.environ.get('STARS')!='0' else []):STARS[R['tracks'][i]['id']]=(10.0,int(time.time())-n*n*86400*2)
 def track(t):
-    a=BY.get(t['a'],{});return dict(ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t),'viewCount':VN.get((a.get('artist'),a.get('title'),t['title']),1)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),bitrate=1000,Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac",size=os.path.getsize(SONG))])])
+    a=BY.get(t['a'],{});return dict(**({'userRating':STARS[t['id']][0],'lastRatedAt':STARS[t['id']][1]} if t['id'] in STARS else {}),ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t),'viewCount':VN.get((a.get('artist'),a.get('title'),t['title']),1)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),bitrate=1000,Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac",size=os.path.getsize(SONG))])])
 def meta(t):
     if t=='8':return [person(i) for i in ANAME]
     if t=='9':return [dict(ratingKey=str(a['id']),title=a['title'],parentTitle=a['artist'],parentRatingKey=AID[a['artist']],year=a['year'] or 0,addedAt=a['added'],Genre=[dict(tag=g) for g in a.get('genres',[])],**({'lastViewedAt':LAST[a['id']]} if a['id'] in LAST else {}),**({'thumb':f"/library/metadata/{a['id']}/thumb/1"} if str(a['id']) in ART else {})) for a in R['albums']]
@@ -56,6 +59,7 @@ class H(BaseHTTPRequestHandler):
         try:s.go()
         except (BrokenPipeError,ConnectionResetError):pass
     def do_POST(s):s.rfile.read(int(s.headers.get('Content-Length',0)));s.do_GET()
+    def do_PUT(s):s.do_GET()
     def go(s):
         u=urlparse(s.path);q=parse_qs(u.query)
         if u.path.startswith(('/photo','/library/metadata','/audiodb')):time.sleep(float(os.environ.get('LAG','0')))
@@ -77,7 +81,7 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith('/plextv/api/v2/pins'):
             if u.path.endswith('/pins'):HOW['asked']=0;return s.out(json.dumps({'id':7,'code':'test'}).encode(),'application/json',201)
             HOW['asked']=HOW.get('asked',0)+1;return s.out(json.dumps({'id':7,'code':'test','authToken':'test' if HOW.get('allow',HOW['asked']>2) else None}).encode(),'application/json')
-        if u.path not in ('/identity','/plays','/shows','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        if u.path not in ('/identity','/rates','/plays','/shows','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
         # A stand-in for plex.tv, with this server and the second one.
         if u.path=='/plextv/api/v2/user':return s.out(json.dumps({'email':'sam@example.com'}).encode(),'application/json')
         # For the first time someone signs in: alone is one library, empty is none, mine is a server of their own that's off, and theirs is someone else's.
@@ -87,6 +91,7 @@ class H(BaseHTTPRequestHandler):
             if HOW.get('mine') or HOW.get('theirs'):return s.out(json.dumps([r('gone','Home server' if HOW.get('mine') else 'Cabin',bool(HOW.get('mine')),'http://127.0.0.1:1')]).encode(),'application/json')
             return s.out(json.dumps([r('fake','Home server',True,'http://'+s.headers['Host'])]+([] if HOW.get('alone') or HOW.get('empty') else [r('cabin','Cabin',False,'http://127.0.0.1:1' if HOW.get('dark') else os.environ['OTHER'])] if 'OTHER' in os.environ else [])).encode(),'application/json')
         # For the checks: what's on the dashboard, everything that was on it, what was reported as played, plays from another device, and a server that's too busy.
+        if u.path=='/rates':return j({'rates':RATES})
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/shows':return j({'shows':SHOWS,'on':list(ON.values())})
         if u.path=='/do':
@@ -94,6 +99,15 @@ class H(BaseHTTPRequestHandler):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
+        if u.path=='/:/rate':
+            if HOW.get('busy'):return s.out(b'','text/plain',503)
+            i,r=int(q['key'][0]),float(q['rating'][0])
+            if s.command!='PUT' or q['identifier']!=['com.plexapp.plugins.library'] or not(r==-1 or 0<=r<=10):return s.out(b'','text/plain',400)
+            if i not in TR:return s.out(b'','text/plain',404)
+            RATES.append({'track':str(i),'rating':r})
+            if r<0:STARS.pop(i,None)
+            else:STARS[i]=(r,int(time.time()))
+            return s.out(b'','text/plain')
         if u.path=='/:/timeline':
             if HOW.get('busy'):return s.out(b'','text/plain',503)
             i=int(q['ratingKey'][0])

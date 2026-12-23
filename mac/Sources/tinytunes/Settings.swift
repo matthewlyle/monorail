@@ -70,10 +70,12 @@ final class SettingsWindow: NSWindow {
         }
     }
 
-    /// Makes room for the page showing. `tall` is without the title.
+    /// Makes room for the page showing, without outgrowing the main window. `tall` is without the title.
     func fit(_ tall: CGFloat) {
-        let h = (min(tall, 660) + frame.height - contentLayoutRect.height).rounded()
+        let most = (model.view?.window?.frame.height ?? .infinity) - 48
+        let h = min(min(tall, 660) + frame.height - contentLayoutRect.height, most).rounded()
         guard h != goal else { return }
+        if frame != placed { middle = frame.midY }
         (begun, start, goal) = (CACurrentMediaTime(), frame.height, h)
         guard over == nil, !model.calm, isVisible else { return setHeight(h) }
         guard link == nil else { return }
@@ -88,14 +90,26 @@ final class SettingsWindow: NSWindow {
         setHeight((start + (goal - start) * (1 - pow(1 - t, 4))).rounded())
         if t >= 1 { l.invalidate(); link = nil }
     }
-    private func setHeight(_ h: CGFloat) { setFrame(NSRect(x: frame.minX, y: frame.maxY - h, width: frame.width, height: h), display: true) }
+    /// It grows and shrinks around `middle`, which only moves when you drag the window.
+    private var middle: CGFloat = 0
+    private var placed: CGRect?
+    private var placing = false
+    private func setHeight(_ h: CGFloat) {
+        var y = (middle - h / 2).rounded()
+        if let s = screen?.visibleFrame { y = max(s.minY, min(y, s.maxY - h)) }
+        placing = true
+        setFrame(NSRect(x: frame.minX, y: y, width: frame.width, height: h), display: true)
+        placing = false
+        placed = frame
+        if over != nil { middle = frame.midY }
+    }
 
-    /// It opens over the middle of the main window. After that its top stays where it is.
+    /// It opens over the middle of the main window.
     override func setFrame(_ r: NSRect, display: Bool) {
         var r = r
         if let m = over {
             r.origin = NSPoint(x: (m.midX - r.width / 2).rounded(), y: (m.midY - r.height / 2).rounded())
-        } else if r.size != frame.size { r.origin.y = frame.maxY - r.height }
+        } else if !placing, r.size != frame.size { r.origin.y = frame.maxY - r.height }
         super.setFrame(r, display: display)
     }
 

@@ -46,7 +46,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationDidBecomeActive(_ n: Notification) { model.returned() }
 
     @objc func showSettings(_ s: Any?) { SettingsWindow.show(model, quiet: quiet) }
-    func validateMenuItem(_ i: NSMenuItem) -> Bool { i.action != #selector(showSettings(_:)) || model.stage == .ready }
+    func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        if i.action == #selector(like) {
+            i.title = model.player.song.map { model.isLiked($0.track) } == true ? "Unlike" : "Like"
+            return model.player.song != nil
+        }
+        return i.action != #selector(showSettings(_:)) || model.stage == .ready
+    }
 
     /// Command and a number goes to a tab. A list without one opens from here too, on Home.
     func retab() {
@@ -57,6 +63,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc func tab(_ i: NSMenuItem) { Tab(rawValue: i.tag).map(model.go(to:)) }
+    @objc func like() { model.likePlaying() }
     @objc func larger() { model.zoom(1) }
     @objc func smaller() { model.zoom(-1) }
 
@@ -76,6 +83,7 @@ func menu() -> NSMenu {
     }
     add("tinytunes", [("About tinytunes", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
     add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), "") } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
+    add("Song", [("Like", #selector(Delegate.like), "l")])
     add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
     return bar
 }

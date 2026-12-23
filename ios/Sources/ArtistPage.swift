@@ -452,13 +452,15 @@ private final class LeadView: UICollectionReusableView {
 final class SongTile: UICollectionViewCell {
     static var high: CGFloat { 18 + Type.tall(21, 16) + Type.tall(19, 14) }
     let cover = CoverView()
-    private let title = label(.round(16, .medium)), album = label(.round(14), grey), time = label(.digits(15), grey), mark = SongMark()
+    private let title = label(.round(16, .medium)), album = label(.round(14), grey), time = label(.digits(15), grey), mark = SongMark(), heart = LikeMark()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         mark.colour = grey
+        heart.colour = grey
         mark.changed = { [weak self] in self?.setNeedsLayout() }
-        for v in [cover, title, album, time, mark] { contentView.addSubview(v) }
+        heart.changed = { [weak self] in self?.setNeedsLayout() }
+        for v in [cover, title, album, time, mark, heart] { contentView.addSubview(v) }
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityHint = "Plays it"
@@ -476,14 +478,16 @@ final class SongTile: UICollectionViewCell {
         time.text = alone ? clock(Double(t.ms) / 1000) : nil
         mark.saysHere = !alone
         mark.track = t
+        heart.track = t
         accessibilityLabel = [t.title, album.text ?? ""].joined(separator: ", ")
         setNeedsLayout()
     }
-    override var accessibilityValue: String? { get { mark.words } set {} }
+    override var accessibilityValue: String? { get { [heart.isHidden ? nil : "Liked", mark.words].compactMap(\.self).joined(separator: ", ") } set {} }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let end = contentView.bounds.width, tw = time.text == nil ? 0 : time.intrinsicContentSize.width, all = end - (tw > 0 ? tw + 10 : 0), w = all - (mark.isHidden ? 0 : SongMark.side + 12), one = Type.tall(21, 16)
+        let end = contentView.bounds.width, tw = time.text == nil ? 0 : time.intrinsicContentSize.width, most = end - (tw > 0 ? tw + 10 : 0), all = most - (heart.isHidden ? 0 : LikeMark.side + 8), w = all - (mark.isHidden ? 0 : SongMark.side + 12), one = Type.tall(21, 16)
+        heart.center = CGPoint(x: most - LikeMark.side / 2, y: contentView.bounds.midY)
         mark.center = CGPoint(x: all - SongMark.side / 2, y: contentView.bounds.midY)
         time.frame = CGRect(x: end - tw, y: 0, width: tw, height: contentView.bounds.height)
         cover.frame = CGRect(x: 0, y: (contentView.bounds.height - 44) / 2, width: 44, height: 44)

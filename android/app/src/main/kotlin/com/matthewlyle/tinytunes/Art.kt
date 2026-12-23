@@ -34,7 +34,7 @@ class Art(private val engine: Engine) {
     fun clear() { turn++; cache.evictAll(); files.clear(); washes.evictAll(); halos.evictAll() }
 
     private fun key(a: Album, size: Int) = "${a.id}-$size"
-    fun ready(a: Album, size: Int): ImageBitmap? = cache[key(a, size)]
+    fun ready(a: Album, size: Int): ImageBitmap? = if (a.id == Liked.ID) Liked.picture else cache[key(a, size)]
     fun ready(photo: String): ImageBitmap? = cache[photo]
     fun file(a: Album, size: Int): File? = files[key(a, size)]?.let(::File)
 

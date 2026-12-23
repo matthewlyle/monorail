@@ -200,10 +200,11 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
     DisposableEffect(k) { onDispose { Spots.drop(k) } }
     Row(modifier.fillMaxWidth().height(18.dp + Type.tall(21, 16) + Type.tall(19, 14)).press(small = 0.98f, hint = "Play", held = {
         Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = play) { n -> a?.let { deck.add(listOf(it.record() to t), n, at) } } }, k, a?.let { Lists.tile(it) }) }
-    }) { Touch.tap(); play() }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(t.title, sub, m.words(!alone)).joinToString(", ") }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    }) { Touch.tap(); play() }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(t.title, sub, m.words(!alone), if (music.isLiked(t)) "Liked" else null).joinToString(", ") }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (a != null) CoverArt(a, Modifier.size(44.dp).spot(k)) else Spacer(Modifier.size(44.dp))
         Column(Modifier.weight(1f).clearAndSetSemantics { }) { Words(t.title, round(16, 500)); Words(sub ?: "", round(14), grey) }
         SongMark(m, grey, saysHere = !alone)
+        if (!alone) Heart(t, 17.dp, grey)
         if (alone) Words(clock(t.ms / 1000.0), round(15, digits = true), grey, Modifier.clearAndSetSemantics { })
     }
 }

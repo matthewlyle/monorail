@@ -298,6 +298,12 @@ import SwiftUI
     /// The tabs beside search. Apple's bar fits four, and turns a fifth into a list of its own.
     var bar: [Tab] { Array(tabs.prefix(Self.most)) }
     static let most = 4
+    override func likesChanged() {
+        screens?.liked()
+        spotlight.changed()
+        // With Liked Songs downloaded, a new one comes too. One that left goes when the library is next read, so a wrong tap costs nothing.
+        if beat?.on == true, let p = lists.liked, downloads.state(lists.record(p)) != .none { downloads.check() }
+    }
     override func retabbed() { screens?.retab(); screens?.freshen() }
 
     /// Opens a record from a page, or from the small player.
@@ -381,7 +387,7 @@ import SwiftUI
         func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
         let last = r.map(keeping) ?? t.map(keeping) ?? artist.map { keeping(radio: $0) } ?? []
         let radio = t.map { t in { model.startRadio(t) } } ?? artist.map { a in { model.startRadio(a) } }
-        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (radio.map { [item("Start Radio", Self.waves, $0)] } ?? []) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]))
+        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (t.map { t in [model.isLiked(t) ? item("Unlike", "heart.slash") { Touch.tap(); model.like(t) } : item("Like", "heart") { Touch.tap(); model.like(t) }] } ?? []) + (radio.map { [item("Start Radio", Self.waves, $0)] } ?? []) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]))
     }
 
     /// Downloading something, stopping that, or removing it.

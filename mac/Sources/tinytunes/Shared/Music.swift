@@ -374,6 +374,7 @@ let settings: UserDefaults = {
         silence()
         (played, queue, after) = ([], [], [])
         (seed, passed, justPlayed, turning) = (nil, [], [], false)
+        (unliked, beat) = ([:], nil)
         left = nil
         player.stop()
         // Stopping can look for something to follow. There's nothing any more.
@@ -411,6 +412,8 @@ let settings: UserDefaults = {
     func signedIn() {}
     /// The library is new or different.
     func filled() {}
+    /// A song joined or left Liked Songs.
+    func likesChanged() {}
     /// The server is at another address, or wants another key.
     func relocated() {}
     /// Without a connection, only some songs can.
@@ -572,11 +575,42 @@ let settings: UserDefaults = {
         throw EngineError(code: "unreachable")
     }
 
+    // MARK: Likes
+
+    func isLiked(_ t: Track) -> Bool { lists.library.liked[t.id] != nil }
+    /// When you liked it. A song you've just stopped liking still has its date.
+    func liked(_ t: Track) -> Int? { lists.library.liked[t.id] ?? unliked[t.id] }
+    @ObservationIgnored private var unliked: [String: Int] = [:]
+    private(set) var beat: Beat?
+
+    /// It's kept here at once, and the server hears about it as soon as it can.
+    func like(_ t: Track) {
+        nonisolated struct Reply: Decodable { let at: Int?, playlist: Playlist? }
+        let on = !isLiked(t), was = lists.library.liked[t.id]
+        guard let r: Reply = try? engine.now("like", ["track": t.id, "on": on]) else { return }
+        unliked[t.id] = was
+        withAnimation(.easeOut(duration: 0.18)) { lists.like(t.id, at: r.at, r.playlist) }
+        beat = Beat(track: t.id, on: on, n: (beat?.n ?? 0) + 1)
+        likesChanged()
+        Task { [engine] in let _: Done? = try? await engine.call("send_likes") }
+    }
+
     // MARK: Queue
 
     func songs(_ r: Record) -> [Track] {
         (try? r.kind == .playlist ? engine.now("playlist_tracks", ["id": r.id]) : engine.now("tracks", ["albums": r.albums])) ?? []
     }
+
+    /// Liked Songs changes while it's open, so there a song is found by name. One you've stopped liking is found in its album.
+    func place(_ t: Track, _ i: Int, in r: Record) -> (Record, Int) {
+        guard r.isLiked else { return (r, i) }
+        if let n = songs(r).firstIndex(where: { $0.id == t.id }) { return (r, n) }
+        guard let a = lists.byID[t.album].map({ Lists.record($0) }), let n = songs(a).firstIndex(where: { $0.id == t.id }) else { return (r, i) }
+        return (a, n)
+    }
+
+    /// Which row a song is on, or -1 when Liked Songs no longer has it.
+    func row(_ s: Queued, in l: [Track]) -> Int { s.record.isLiked ? l.firstIndex { $0.id == s.track.id } ?? -1 : s.index }
 
     /// Plays without opening it. After the first record, the rest follow.
     func start(_ l: [Record]) {
@@ -683,7 +717,7 @@ let settings: UserDefaults = {
 
     /// What Previous plays: the song before on the same record, or else the last one played.
     private func previous() -> Queued? {
-        if let s = player.song, !s.mine, !s.stray, s.index > 0, played.last?.record != s.record, let q = waiting(s.record).last(where: { $0.index < s.index && canPlay($0.track) }) {
+        if let s = player.song, !s.mine, !s.stray, s.index > 0, played.last?.record != s.record, case let l = waiting(s.record), case let now = row(s, in: l.map(\.track)), case let at = now < 0 ? s.index : now, let q = l.last(where: { $0.index < at && canPlay($0.track) }) {
             queue.insert(s, at: 0)
             return q
         }

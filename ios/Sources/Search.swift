@@ -211,7 +211,7 @@ private final class HitCell: UITableViewCell {
 
     func show(_ h: Hit, _ song: Track?) {
         mark.track = song
-        guard let a = model.lists.byID[h.album] else { return }
+        guard let a = model.lists.cover(h) else { return }
         let face = h.kind == .artist ? model.lists.library.artists.first { $0.name == h.source }?.photo : nil
         hasPhoto = face != nil
         if let face { cover.show(photo: face) } else { cover.show(a) }

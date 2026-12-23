@@ -5,6 +5,7 @@ pub mod colour;
 mod desk;
 mod genre;
 pub mod home;
+mod likes;
 mod libraries;
 mod lists;
 mod live;
@@ -104,6 +105,9 @@ pub(crate) struct Library {
     collections: Vec<Collection>,
     #[serde(default)]
     artists: Vec<Person>,
+    /// Songs you like, and when you did. 0 is a date nobody knows.
+    #[serde(default)]
+    liked: HashMap<String, u64>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -125,6 +129,9 @@ pub struct Engine {
     /// Plays the server hasn't been told about, oldest first.
     plays: Mutex<Vec<Play>>,
     reporting: Mutex<()>,
+    /// Locked before the library, by whatever changes both.
+    likes: Mutex<Vec<likes::Like>>,
+    rating: Mutex<()>,
     live: Arc<live::Live>,
     /// Held while artists are being looked up, so it only happens once at a time.
     learning: Mutex<()>,
@@ -172,6 +179,10 @@ enum Request {
     /// What's playing, for the server's dashboard. The app says so whenever that changes, and every ten seconds or so.
     /// It answers at once, unless the app is `quitting`. The answer is whether the server has ended it, and then the app should pause.
     Playing { #[serde(default)] song: Option<live::Song>, #[serde(default)] quitting: bool },
+    /// A song you like, or don't any more. It's saved here at once, and `SendLikes` tells the server.
+    /// The reply is when you did, and Liked Songs as it is now, which is nothing without any.
+    Like { track: String, on: bool },
+    SendLikes,
     Sync,
     Search { text: String, limit: usize },
     /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
@@ -246,6 +257,13 @@ fn save<T: Serialize>(p: &Path, v: &T) -> Result<()> {
     write(p, &serde_json::to_vec(v).map_err(|e| e.to_string())?)
 }
 
+/// A playlist as the apps have it: its songs only when they're asked for.
+fn shown(p: &Playlist) -> Value {
+    let mut covers: Vec<&str> = Vec::new();
+    for t in &p.tracks { if covers.len() < 4 && !covers.contains(&t.album.as_str()) { covers.push(&t.album) } }
+    json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers, "added": p.added, "played": p.played })
+}
+
 /// Joins artists' sort names to their albums: one artist's records together, oldest first.
 fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Album>, HashMap<String, Vec<Track>>) {
     let order: HashMap<String, String> = artists.into_iter().map(|a| (a.rating_key, a.title_sort.unwrap_or(a.title).to_lowercase())).collect();
@@ -280,7 +298,9 @@ impl Engine {
         let _ = fs::create_dir_all(dir.join("covers"));
         let palettes = read::<Palettes>(&dir.join("palettes.json")).filter(|p| p.version == colour::VERSION)
             .unwrap_or(Palettes { version: colour::VERSION, all: HashMap::new() });
-        let library: Library = read(&dir.join("library.json")).unwrap_or_default();
+        let mut library: Library = read(&dir.join("library.json")).unwrap_or_default();
+        let likes: Vec<likes::Like> = read(&dir.join("likes.json")).unwrap_or_default();
+        likes::over(&mut library, &likes);
         Engine {
             dir: dir.into(),
             index: RwLock::new(search::Index::new(&library)),
@@ -294,6 +314,8 @@ impl Engine {
             aired: RwLock::new(read(&dir.join("aired.json")).unwrap_or_default()),
             plays: Mutex::new(read(&dir.join("plays.json")).unwrap_or_default()),
             reporting: Mutex::new(()),
+            likes: Mutex::new(likes),
+            rating: Mutex::new(()),
             learning: Mutex::new(()),
             fresh: AtomicBool::new(false),
             reached: AtomicU32::new(0),
@@ -335,11 +357,44 @@ impl Engine {
         let _ = save(&self.dir.join("plays.json"), &*l);
     }
 
+    fn like(&self, track: String, on: bool) -> Result<Value> {
+        let mut likes = self.likes.lock().unwrap();
+        let mut l = self.library.write().unwrap();
+        let x = likes::Like { server: l.server.clone(), track, on, at: now(), sent: false };
+        likes.retain(|o| o.track != x.track || o.server != x.server);
+        likes.push(x.clone());
+        save(&self.dir.join("likes.json"), &*likes)?;
+        likes::over(&mut l, &[x.clone()]);
+        likes::index(&mut self.index.write().unwrap(), &l);
+        Ok(json!({ "at": on.then_some(x.at), "playlist": l.playlists.iter().find(|p| p.id == likes::ID).map(shown) }))
+    }
+
+    /// Tells the server what you like. What can't be sent now waits.
+    fn send_likes(&self) {
+        let _one = self.rating.lock().unwrap();
+        let Ok(s) = self.server() else { return };
+        loop {
+            let Some(x) = self.likes.lock().unwrap().iter().find(|x| x.server == s.id && !x.sent).cloned() else { return };
+            let gone = match self.client.rate(&s, &x.track, x.on.then_some(likes::STARS)) {
+                Ok(()) => false,
+                // It never will be, so the next time the library is read, it's what the server says.
+                Err(e) if ["status 400", "status 403", "status 404"].contains(&e.as_str()) => true,
+                Err(_) => return,
+            };
+            let mut l = self.likes.lock().unwrap();
+            // Unless you've changed your mind since.
+            if let Some(i) = l.iter().position(|o| *o == x) { if gone { l.remove(i); } else { l[i].sent = true } }
+            let _ = save(&self.dir.join("likes.json"), &*l);
+        }
+    }
+
     fn sync(&self) -> Result<()> {
         // It was fetched a moment ago, to be opened.
         if self.fresh.swap(false, Ordering::Relaxed) { return Ok(()) }
         // First, so the library that comes back already knows about them.
         self.report();
+        self.send_likes();
+        let begun = now();
         let s = self.server()?;
         let wanted = |_, _| self.server().is_ok();
         let (artists, albums, tracks) = thread::scope(|sc| {
@@ -353,13 +408,25 @@ impl Engine {
         });
         let artists = artists?;
         let people = artists.iter().map(|a| Person { id: a.rating_key.clone(), name: a.title.clone(), photo: a.thumb.clone(), art: a.art.clone() }).collect();
-        let (albums, tracks) = arrange(artists, albums?, tracks?);
+        let tracks = tracks?;
+        // A server that doesn't say when leaves the date there was.
+        let liked = {
+            let old = self.library.read().unwrap();
+            tracks.iter().filter(|t| t.user_rating.as_f64().is_some_and(|r| r >= likes::STARS))
+                .map(|t| (t.rating_key.clone(), t.last_rated_at.as_u64().or_else(|| old.liked.get(&t.rating_key).copied()).unwrap_or(0))).collect()
+        };
+        let (albums, tracks) = arrange(artists, albums?, tracks);
         let (playlists, collections) = self.lists(&s, &albums)?;
-        let l = Library { server: s.id, albums, tracks, playlists, collections, artists: people };
+        let mut l = Library { server: s.id, albums, tracks, playlists, collections, artists: people, liked };
         // Signed out, or moved to another library, in the meantime.
         self.server()?;
         save(&self.dir.join("library.json"), &l)?;
-        let index = search::Index::new(&l);
+        let mut index = search::Index::new(&l);
+        let mut mine = self.likes.lock().unwrap();
+        mine.retain(|x| !x.sent || x.at >= begun);
+        let _ = save(&self.dir.join("likes.json"), &*mine);
+        likes::over(&mut l, &mine);
+        likes::index(&mut index, &l);
         *self.library.write().unwrap() = l;
         *self.index.write().unwrap() = index;
         Ok(())
@@ -609,13 +676,9 @@ impl Engine {
                     let tracks = l.tracks.get(&a.id).map_or(0, Vec::len);
                     json!({ "id": a.id, "title": a.title, "artist": a.artist, "year": a.year, "added": a.added, "played": home::last_played(a, &heard), "thumb": a.thumb, "tracks": tracks, "letter": a.letter, "genres": a.genres, "lossless": a.lossless })
                 }).collect();
-                let playlists: Vec<Value> = l.playlists.iter().map(|p| {
-                    let mut covers: Vec<&str> = Vec::new();
-                    for t in &p.tracks { if covers.len() < 4 && !covers.contains(&t.album.as_str()) { covers.push(&t.album) } }
-                    json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers, "added": p.added, "played": p.played })
-                }).collect();
+                let playlists: Vec<Value> = l.playlists.iter().map(shown).collect();
                 let artists: Vec<Value> = l.artists.iter().map(|p| json!({ "name": p.name, "photo": p.photo })).collect();
-                Ok(json!({ "albums": albums, "playlists": playlists, "collections": l.collections, "artists": artists }))
+                Ok(json!({ "albums": albums, "playlists": playlists, "collections": l.collections, "artists": artists, "liked": l.liked }))
             }
             Request::Tracks { albums } => {
                 let l = self.library.read().unwrap();
@@ -674,6 +737,8 @@ impl Engine {
                 let heard = self.heard.read().unwrap();
                 Ok(lists::list(&self.library.read().unwrap(), &|a| home::last_played(a, &heard), &ask))
             }
+            Request::Like { track, on } => self.like(track, on),
+            Request::SendLikes => { self.send_likes(); Ok(Value::Null) }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
             Request::Artist { name, ask } => self.artist(&name, ask),
             Request::PrepareArtists => { self.prepare_artists(); Ok(Value::Null) }
