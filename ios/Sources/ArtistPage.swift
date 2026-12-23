@@ -249,12 +249,14 @@ final class ArtistPage: Page {
     private func scenery() {
         wash.frame = scene.bounds
         guard aspect != nil else { return }
-        sharp.frame = span
-        for v in [small, pic] { v.frame = sharp.bounds }
-        let melts = span.minY > 4
-        melt.frame = sharp.bounds
-        sharp.mask = melts ? melt : nil
-        soft.frame = scene.bounds
+        // A photo that comes late fades in where it belongs, while the rest of the page makes room.
+        UIView.performWithoutAnimation {
+            sharp.frame = span
+            for v in [small, pic] { v.frame = sharp.bounds }
+            melt.frame = sharp.bounds
+            sharp.mask = span.minY > 4 ? melt : nil
+            soft.frame = scene.bounds
+        }
         guard melted != span, let i = small.image?.cgImage else { return }
         melted = span
         soft.image = Melt.of(i, span, scene.bounds.size).map { UIImage(cgImage: $0) }

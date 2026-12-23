@@ -24,7 +24,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four, and the cover under your fingers stays put. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top.
 
-**Artists and choosing tabs.** An iPhone fits Home and three more tabs beside search. Tried on 22 December 2026: with a fifth, iOS moves it into a "More" tab and drops the search button. You choose the three in Settings, where a white tile is a tab you have. With three on, tapping a fourth bumps the white ones and lights up the sentence that says why. Artists has no tab to start with. **Decided.** A list without a tab is a row on Home under Newly added, with the 20 you played last. Its name opens the whole list. A list with nothing in it has no tab, row or tile. **Decided.** **Built 22 December 2026.**
+**Artists and choosing tabs.** An iPhone fits Home and three more tabs beside search. Tried on 22 December 2026: with a fifth, iOS moves it into a "More" tab and drops the search button. You choose the three in Settings, where a white tile is a tab you have. With three on, tapping a fourth bumps the white ones and lights up the heading, "Tabs, up to three". Artists has no tab to start with. **Decided.** A list without a tab is a row on Home under Newly added, with the 20 you played last. Its name opens the whole list. A list with nothing in it has no tab, row or tile. **Decided.** **Built 22 December 2026.**
 
 **Radio** is the Mac's, with the same songs and rules. A Radio button sits beside Play on an artist's page, and Start Radio is in the menu when you hold a song or a round photo. There's no screen for it. The songs are in the queue under "High Vis radio", with the same button for other songs and the same switch, and they aren't dimmed. Holding a song in the queue still picks it up to move it. **Built 22 December 2026,** after `../mockups/iphone/artists.html`.
 
@@ -70,11 +70,13 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Opening an artist** from a round photo, or from their name in Room, is a fade, as on the Mac. The page you're on fades out where it is, their picture fades in, soft at first, and the words come just after. From Room, Room itself fades away over their page. Going back is a plain fade, and swiping back is Apple's slide, which follows your finger. **Decided** 22 December 2026, after trying the round photo growing into the picture. A pile of covers still grows open. Without a photo, the page starts with the colours of the artist's newest album, never black.
 
-**Settings** opens from a round button at the top of Home, which grows into a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's.
+**Settings** opens from a round button at the top of Home, which grows into a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's. **Made tidier on 23 December 2026:** the list of libraries had taken it over, so it's now one row that opens a page of its own.
 
-- It lists every server with music and its libraries. Choosing another gets it ready while the old one stays, then the music stops and the sheet fades into the new Home.
+- The first page has the library in use with its covers, then "Downloads and data", the tabs as one row of four small tiles, and your email address with "Sign out". It always opens here.
+- "Downloads and data" has Offline, the switches for smaller songs and for downloading on mobile data, and how much is downloaded, with "Remove all".
+- The library row opens the list, which slides in from the right while the sheet changes height with it. The back button or a swipe to the right goes back. With Reduce Motion the pages fade.
+- The list has every server with music and its libraries, and opens showing the one in use. Choosing another gets it ready while the old one stays, then the music stops and the sheet makes way for the new Home. Back on the first page, the row says which one is on its way.
 - Signing out asks once, then goes back to the first screen.
-- It has switches for smaller songs and for downloading on mobile data, and shows how much space downloads use, with "Remove all".
 - Signing out removes every download. Changing library keeps them.
 - Each library has a small stack of its own covers beside it, and the one in use has a tick. While a library is fetched for the first time its row grows, and covers drop onto the stack as they arrive.
 - Then the stack lifts out of Settings, the sheet drops away, and the covers are dealt into Home. A touch finishes it early. With Reduce Motion the page only fades.
@@ -119,7 +121,7 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 - Downloads only use Wi-Fi, unless you turn on "Download on mobile data" in Settings. The app doesn't ask each time.
 - They're left out of iCloud backup, because they can be fetched again.
 - With no connection, only what's on the phone shows, on every tab, on artist pages and in search. The rest comes back with the connection. Newly added goes from Home, and Downloaded stays. In an album that's only partly downloaded, the missing songs are dimmed. **Changed 22 December 2026:** at first, everything stayed in place and was dimmed.
-- **Offline,** a switch at the top of Settings, acts as if there's no connection. Nothing streams, not even a song that had already loaded to play next, and downloads wait, including any on their way. A streamed song that's playing when you turn it on carries on. It stays on until you turn it off. **Built 22 December 2026.**
+- **Offline,** a switch in Settings, acts as if there's no connection. Nothing streams, not even a song that had already loaded to play next, and downloads wait, including any on their way. A streamed song that's playing when you turn it on carries on. It stays on until you turn it off. **Built 22 December 2026.**
 - When the queue runs out with no connection, a downloaded record of a similar genre follows. **Decided.**
 
 ## Streaming

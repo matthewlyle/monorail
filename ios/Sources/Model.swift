@@ -275,8 +275,14 @@ import SwiftUI
         guard stage == .ready, let was = screens else { return replace(UIHostingController(rootView: SignIn(model: self))) }
         let t = Tabs(model: self), r = room?.record
         screens = t
-        t.select(was)
+        let w = was.words
+        if w == nil { t.select(was) }
         replace(t)
+        // Apple only puts the field at the bottom when search is opened from another tab that's on screen.
+        if let w {
+            window?.layoutIfNeeded()
+            t.search(w)
+        }
         if let r { open(r, from: nil, moving: false) }
     }
 
