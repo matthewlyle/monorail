@@ -75,7 +75,7 @@ final class QueueView: NSView {
         list.masksToBounds = true
         head.string = "Up next"
         empty.isWrapped = true
-        then.string = "Then something similar"
+        then.string = "Similar"
         similar.cornerRadius = 11
         knob.bounds = CGRect(x: 0, y: 0, width: 18, height: 18)
         knob.cornerRadius = 9
@@ -110,9 +110,9 @@ final class QueueView: NSView {
 
     private var place: RoomPlace { RoomPlace(bounds.size) }
     private var panel: CGRect {
-        // As tall as its songs, up to a height that stays clear of the bar.
-        let list = lines.isEmpty ? 44 : tall - rest, most = max(420, bounds.height * 0.75).rounded(), w = min(400, bounds.width - 24)
-        return CGRect(x: bounds.width - 12 - w, y: 12, width: w, height: min(most, 96 + Self.inset + list + Self.foot))
+        // As tall as its songs, but never a small box, and never so tall that it meets the bar.
+        let list = lines.isEmpty ? 44 : tall - rest, most = min(bounds.height - 98, max(420, bounds.height * 0.86)).rounded(), least = lines.isEmpty ? 0 : min(most, max(380, bounds.height * 0.62)).rounded(), w = min(400, bounds.width - 24)
+        return CGRect(x: bounds.width - 12 - w, y: 12, width: w, height: max(least, min(most, 96 + Self.inset + list + Self.foot)))
     }
     private var next: Queued? { model.queue.first ?? model.after.first }
     var button: CGRect { CGRect(x: bounds.width - 48, y: 12, width: 36, height: 36) }
@@ -122,7 +122,7 @@ final class QueueView: NSView {
     /// The switch, in the list, on the line that introduces the similar songs.
     private var similarPlace: CGRect { CGRect(x: Self.edge + wide - 12 - 38, y: (heading ?? 0) + 11, width: 38, height: 22) }
     /// What the line above the songs that follow says.
-    private var title: String { model.radio.map { "\($0.name) radio" } ?? "Then something similar" }
+    private var title: String { model.radio.map { "\($0.name) radio" } ?? "Similar" }
     private var crossPlace: CGRect { CGRect(x: panel.width - 50, y: 10, width: 40, height: 40) }
     private var texts: [CALayer] { [list, head, until, empty, cross] }
     private var limit: CGFloat { max(rest, hold, tall + Self.foot + Self.inset - port.height) }
@@ -347,7 +347,8 @@ final class QueueView: NSView {
         let was = seen(), size = (shape.presentation() ?? shape).bounds, home = !open || abs(scroll - rest) < 1
         let line = rail.position.y + (then.presentation() ?? then).position.y, slid = (knob.presentation() ?? knob).position.x
         let turning = turning && open && !model.calm && press == nil
-        if turning { hold = scroll }
+        // With nothing after them, your own songs come back into view.
+        if turning { hold = model.after.isEmpty ? 0 : scroll }
         quietly {
             let old = turning ? lift() : nil
             plan()

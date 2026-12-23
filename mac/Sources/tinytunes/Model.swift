@@ -266,7 +266,7 @@ import SwiftUI
             origin = (s, i)
             fromBar = false
             let plate = e.look == .hero ? p.convert(s.rect(i), from: s) : nil
-            open(r, first: e.covers[0], from: p.place(s, i), plate: plate, radius: e.look == .hero ? 16 : e.look == .mosaic && e.covers.count > 3 ? 0 : coverCorner)
+            open(r, first: e.covers[0], four: e.four, from: p.picture(s, i), plate: plate, radius: e.look == .hero ? 16 : coverCorner)
             s.away = i
         case .collection(let c): push(c.title, lists.inside(c), from: (s, i))
         case .artist(let a) where e.look == .face:
@@ -319,11 +319,11 @@ import SwiftUI
 
     // MARK: Room
 
-    private func open(_ r: Record, first: Album, from rect: CGRect, plate: CGRect?, radius: CGFloat) {
+    private func open(_ r: Record, first: Album, four: [Album] = [], from rect: CGRect, plate: CGRect?, radius: CGFloat) {
         let song = player.song?.record == r ? player.song : nil
         let f = song?.album ?? first
         // The cover sets off before anything else hears about it, so redrawing the bar can't hold it up.
-        view?.open(first, to: f, from: rect, plate: plate ?? rect, radius: radius)
+        view?.open(first, four: four, to: f, from: rect, plate: plate ?? rect, radius: radius)
         shown = r
         face = f
         hushed = true
@@ -370,7 +370,7 @@ import SwiftUI
             if s.selected != nil { s.selected = i }
             s.away = i
             let plate = e.look == .hero ? v.pages.current.convert(s.rect(i), from: s) : to
-            v.close(to: to, plate: plate, radius: e.look == .hero ? 16 : e.look == .mosaic && e.covers.count > 3 ? 0 : coverCorner, as: e.covers[0], was: f, done: done)
+            v.close(to: to, plate: plate, radius: e.look == .hero ? 16 : coverCorner, as: e.covers[0], four: e.four, was: f, done: done)
         } else if player.song?.record == r {
             let b = bar
             v.close(to: b.cover, plate: b.pillFrame, radius: 29, as: f, was: f, done: done)

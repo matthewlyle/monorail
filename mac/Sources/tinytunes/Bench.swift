@@ -315,6 +315,7 @@ final class Bench: NSObject {
                 await click(q.refreshAt.x, q.refreshAt.y); await wait(400); let two = m.after.first?.album
                 check("refresh finds another", two != nil && two != one && m.queueOpen && q.stray == 0); await still("another")
                 q.scrollTo(q.similarTop); await wait(100); await click(q.similarAt.x, q.similarAt.y); await wait(500); check("the switch turns it off", !m.similar && m.after.isEmpty && q.stray == 0); await still("off")
+                check("what's playing is still in view", m.player.song.flatMap { q.middle($0.id) }.map { $0.y > 108 && $0.y < q.similarAt.y } ?? false); for (n, h) in [("off-small", 560), ("off-large", 950)] { w.setContentSize(NSSize(width: h == 560 ? 720 : 1500, height: h)); await wait(600); await still(n) }; w.setContentSize(NSSize(width: 1100, height: 740)); await wait(600)
                 await click(q.similarAt.x, q.similarAt.y); await found(); await wait(400); check("and on again", m.similar && !m.after.isEmpty && q.stray == 0)
                 let ids = Set(m.after.map(\.id)), was = m.after.first?.album; m.remove(Set([m.after[0].id])); await wait(400); check("removing one of its songs leaves the rest", m.after.count == ids.count - 1); m.remove(ids); await wait(900); check("removing them all finds another", !m.after.isEmpty && m.after.first?.album != was)
                 await key(53); await wait(500); check("closed, nothing is left over \(q.why)", q.count == 0 && q.stray == 0)
@@ -707,6 +708,34 @@ final class Bench: NSObject {
             if only == "switcher" { return await part27() }
             if only == "film" { return await part28() }
             if only == "artists" { return await part30() }
+            @_optimize(none) @MainActor func part34() async {
+                func film(_ name: String, _ f: () -> Void) async { let t = Reel.start(w.windowNumber, "\(mark)/\(name)", 0.9); await wait(60); f(); await t.value; await wait(500) }
+                await until(5) { !m.isEmptyLibrary }
+                m.go(to: .albums); m.sort = .artist; await wait(1500)
+                for s in [Sort.year, .added, .title] { m.sort = s; await wait(1500) }
+                m.sort = .artist; await wait(1500)
+                await film("albums-cold") { m.sort = .played }; m.sort = .artist; await wait(1200)
+                await film("albums-title") { m.sort = .title }; await film("albums-artist") { m.sort = .artist }
+                m.go(to: .collections); await wait(1500); m.order(.collections, by: .added); await wait(1200); m.order(.collections, by: .artist); await wait(1200)
+                await film("collections-added") { m.order(.collections, by: .added) }; await film("collections-name") { m.order(.collections, by: .artist) }
+                m.go(to: .albums); await wait(900); v.pages.current.scroll(to: 300); await wait(400); await film("albums-scrolled") { m.sort = .title }
+                answers = []; await b.part("sorting") { for i in 0..<6 { timed { m.sort = i % 2 == 0 ? .artist : .title }; await wait(700) } }; said("sort"); let s = v.pages.current.shelves[0]
+                for k in [Sort.artist, .title, .year, .artist, .title] { m.sort = k; await ms(70) }; await wait(900); check("quick changes settle \(s.stray == 0 ? "" : s.why)", s.stray == 0)
+                NSApp.terminate(nil)
+            }
+            if only == "sortfilm" { return await part34() }
+            @_optimize(none) @MainActor func part35() async {
+                func film(_ name: String, _ f: () -> Void) async { let t = Reel.start(w.windowNumber, "\(mark)/\(name)", 0.7); await wait(60); f(); await t.value; await wait(400) }
+                m.go(to: .playlists); await wait(1200)
+                let p = v.pages.current, s = p.shelves[0], i = s.entries.indices.first { !s.entries[$0].four.isEmpty }!
+                check("a playlist's whole picture flies", p.picture(s, i).width == s.rect(i).width && p.place(s, i).width == s.rect(i).width / 2)
+                await film("open") { m.go(s, i) }; check("it opens", m.isOpen && s.away == i); await film("back") { m.close() }; check("and all four covers are back", !m.isOpen && s.stray == 0)
+                for gap in [0, 60, 130, 220, 320] { m.go(s, i); await wait(gap); m.close(); await wait(700); check("back after \(gap) ms leaves nothing missing", !m.isOpen && s.away == nil && s.stray == 0) }
+                m.go(s, i); await wait(700); w.setContentSize(NSSize(width: 1300, height: 860)); await wait(400); await film("back-resized") { m.close() }; check("and after the window changed size", s.stray == 0)
+                m.toggle(); if let e = s.entries.indices.first(where: { s.entries[$0].four.isEmpty }) { m.go(s, e); await wait(600); m.close(); await wait(600); check("one with a single cover still works", s.stray == 0) }
+                NSApp.terminate(nil)
+            }
+            if only == "mosaic" { return await part35() }
             if only == "artistfilm" { return await part31() }
             if only == "turn" || only == "rslow" { return await part11() }
             @_optimize(none) @MainActor func part12() async {
@@ -774,6 +803,22 @@ final class Bench: NSObject {
                 let fl = (v.pages.tabs[.albums] as! GridPage).filter!; m.go(to: .albums); await ms(800); fl.toggle(genre: "Rock"); await ms(700); m.go(to: .playlists); await ms(800); m.go(to: .albums); await ms(560); await still("filtered-7"); await settled("with a filter on"); await still("filtered-0"); return NSApp.terminate(nil)
             }
             if only == "titlecheck" { return await part17() }
+            @_optimize(none) @MainActor func part33() async {
+                let f = v.pages.flight; m.go(to: .collections); await ms(900)
+                let s = v.pages.current.shelves[0], long = s.entries.indices.max { s.entries[$0].title.count < s.entries[$1].title.count }!
+                @MainActor func settled(_ n: String) async { await ms(900); check(n, !f.flying && !m.titleFlying && s.stray == 0) }
+                for (n, i) in [("open", 3), ("long", long)] {
+                    m.go(s, i); check("\(n): the letters stay out of it", !f.flying && v.pages.isDeep); for k in 1...6 { await ms(k == 1 ? 20 : 40); await still("\(n)-\(k)") }; await settled("\(n): it settles")
+                    m.back(); check("\(n): and closes", !f.flying && !v.pages.isDeep); for k in 1...4 { await ms(k == 1 ? 20 : 40); await still("\(n)-back-\(k)") }; await settled("\(n): and settles again")
+                }
+                m.go(s, 3); await ms(90); m.back(); await ms(60); m.go(s, 2); await ms(120); m.back(); await settled("quick opening and closing")
+                m.go(s, 3); await ms(900); v.pages.current.scroll(to: 400); await ms(100); m.back(); await settled("back from far down")
+                m.go(to: .home); await ms(100); m.go(to: .collections); await ms(100); m.go(s, 1); await settled("opening one while a tab's letters travel"); m.back(); await ms(900)
+                m.go(to: .home); await wait(900); v.pages.push(.albums, m.lists.albums(m.sort, hidesSingles: false), back: { m.back() }); await ms(90); await still("home-list"); await ms(900); m.back(); await ms(900); check("a list from Home opens and closes", !f.flying && !v.pages.isDeep)
+                m.go(to: .collections); await wait(900); answers = []; await b.part("open and close") { for i in 0..<5 { timed { m.go(s, i) }; await wait(700); m.back(); await wait(700) } }; said("open")
+                return NSApp.terminate(nil)
+            }
+            if only == "deeptitle" { return await part33() }
             @_optimize(none) @MainActor func part18() async {
                 m.go(to: .home); await ms(900); await still("stack-0")
                 var differ = 0
@@ -889,7 +934,7 @@ final class Bench: NSObject {
                 for y in [120, 200, 260, 310, 360, 420] as [CGFloat] { p.scroll(to: y); await wait(120); await still("scroll-\(Int(y))") }
                 var both: Float = 0; for y in stride(from: 0, through: 700, by: 10) { p.scroll(to: CGFloat(y)); await wait(4); both = max(both, min(p.look.photo, Float(p.look.top))) }; check("the photo is gone before the top turns solid (\(both))", both < 0.06)
                 p.scroll(to: 240); await wait(150); check("tiles are where they belong partway down", p.shelf.stray == 0)
-                p.scroll(to: 900); await wait(120); let small = p.look.mark; check("scrolled, the logo is small, level with the back button and still in the middle", small.height < 40 && abs(small.midY - 66) < 1 && abs(small.midX - v.bounds.midX) < 1); await still("scroll-900"); p.scroll(to: 90_000); await wait(400); await still("foot"); check("every row is in place at the end", p.shelf.stray == 0 && p.shelf.rect(p.shelf.columns).minY == p.shelf.rect(0).height + Shelf.line)
+                p.scroll(to: 900); await wait(120); let small = p.look.mark; check("scrolled, the logo is small, level with the back button and still in the middle", small.height > 20 && small.height < 48 && abs(small.midY - 66) < 1 && abs(small.midX - v.bounds.midX) < 1); await still("scroll-900"); p.scroll(to: 90_000); await wait(400); await still("foot"); check("every row is in place at the end", p.shelf.stray == 0 && p.shelf.rect(p.shelf.columns).minY == p.shelf.rect(0).height + Shelf.line)
                 p.scroll(to: 0); await wait(200); check("back at the top, it's as it was", p.look.mark == was)
                 m.openArtist(a.similar[0].name); await wait(900); check("a similar artist opens over it", page().name == a.similar[0].name); await key(53); check("Escape goes back to the first", page() === p && p.look.settled); await still("again")
                 if let t = a.top.first { m.play(t); await wait(700); check("a most played song plays", m.player.song?.track.id == t.id); check("without leaving the page", !m.isOpen && page() === p) }

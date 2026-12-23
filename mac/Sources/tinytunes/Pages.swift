@@ -126,7 +126,7 @@ class Page: NSScrollView {
             let to = t.minX - x < 40 ? t.minX - 60 : t.maxX - x > bounds.width - 40 ? t.maxX - bounds.width + 60 : x
             rail.contentView.setBoundsOrigin(NSPoint(x: max(0, min(to, s.frame.width - bounds.width)), y: 0))
         }
-        return place(s, i)
+        return picture(s, i)
     }
 
     /// Scrolls to a tile that's about to do something.
@@ -138,6 +138,7 @@ class Page: NSScrollView {
     }
 
     func place(_ s: Shelf, _ i: Int) -> CGRect { convert(s.cover(i), from: s) }
+    func picture(_ s: Shelf, _ i: Int) -> CGRect { convert(s.picture(i), from: s) }
 
     /// An artist's round photo on this page.
     func face(_ name: String) -> CGImage? {
@@ -230,9 +231,12 @@ final class GridPage: Page {
             filter.changed = { [weak self] in self?.sift(moving: true) }
             filter.count()
         }
-        head.rootView = AnyView(HeadingView(heading: heading, filter: filter).environment(model))
+        top()
         sift(moving: moving)
     }
+
+    private func top(gone: Bool = false) { head.rootView = AnyView(HeadingView(heading: heading, filter: filter, gone: gone).environment(model)) }
+    override func fadeHead() { top(gone: true) }
 
     /// Shows what the filters let through.
     private func sift(moving: Bool) {
@@ -557,6 +561,7 @@ final class Pages: NSView {
         } else {
             from?.0.away = nil
             under.home()
+            if p is GridPage, !model.calm { p.fadeHead() }
             p.appear(false, time: 0.13) { p.removeFromSuperview() }
         }
     }
@@ -568,8 +573,13 @@ private struct HeadingView: View {
     @Environment(Model.self) private var model
     let heading: Heading
     var filter: Filter?
+    /// On its way out, back to the page before.
+    var gone = false
+    @State private var came = false
 
     var body: some View {
+        // On a page opened from another, the back button and the title come in as one. A tab's are just there.
+        let here = heading.back == nil || model.calm || came && !gone
         let margin = (model.size.width * 0.05).rounded(), filter = filter.flatMap { $0.isWorthIt ? $0 : nil }
         ZStack(alignment: .topTrailing) {
             if heading.sorts && model.sorting || filter?.isOpen(model) == true {
@@ -599,6 +609,7 @@ private struct HeadingView: View {
                 .layoutPriority(1)
                 if let filter { Chosen(filter: filter).frame(height: 48) } else { Spacer(minLength: 0) }
             }
+            .offset(x: here ? 0 : 16).opacity(here ? 1 : 0)
             .padding(.trailing, (filter == nil ? 0 : 44) + (heading.sorts ? 150 : 0))
             .frame(height: 48).padding(.horizontal, margin).padding(.top, 68)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -608,9 +619,12 @@ private struct HeadingView: View {
                     SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? "Name" : $0.rawValue }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
                 } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, hides: model.hidesSingles, show: { model.sorting = $0 }, pick: { model.sort = $0 }, hide: { model.hidesSingles.toggle() }).zIndex(model.sorting ? 1 : 0) }
             }
-            .padding(.top, 74).padding(.trailing, margin)
+            .padding(.top, 74).padding(.trailing, margin).opacity(here ? 1 : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).foregroundStyle(.white).focusEffectDisabled()
+        // The title before it is nearly gone by the time this one shows.
+        .animation(gone ? .easeOut(duration: 0.12 * slow) : .smooth(duration: 0.34 * slow).delay(0.06 * slow), value: here)
+        .onAppear { came = true }
     }
 }
 

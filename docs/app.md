@@ -86,7 +86,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 - **An artist's:** a Radio button beside Play on their page. It starts with one of their songs, usually one you play a lot, and comes back to them about every four songs.
 - **A song's:** Start Radio in a song's right-click menu, in Room, on an artist's page and in the queue. It starts with that song and wanders further. If the song is already playing, it carries on.
-- There's no screen for it. The songs are in the queue, under "High Vis radio", where "Then something similar" usually is, with the same refresh button and switch. They aren't dimmed, because you asked for them. **Decided.**
+- There's no screen for it. The songs are in the queue, under "High Vis radio", where "Similar" usually is, with the same refresh button and switch. They aren't dimmed, because you asked for them. **Decided.**
 - It keeps going until you play something else. Songs you add yourself play first.
 - Your server says which songs sound alike. The app picks from those, so no artist plays twice in a row and no song plays twice until it has been through everything. If the server can't say, it goes by genre. Anything under a minute is left out.
 - It doesn't use Plex's own artist radio, which has no version for songs and can't promise that order.
@@ -140,8 +140,8 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - When the queue runs out, a similar whole album follows, and another after that, until you pause.
 - Plex has already analysed how each album sounds, and the server says which ones are closest. The closest one plays, unless it's by the same artist, has three songs or fewer, is already queued, or was played in the last week.
 - If the server can't say, the album that shares the most genres plays, closest in year first.
-- It's found as soon as the end of the queue changes, so there's no wait. Its songs show dimmed at the end of the queue under "Then something similar", with a refresh button that finds another.
-- A switch on that same line turns it on or off, and it's remembered. The line stays when it's off, and the music stops after the last song. **Decided.**
+- It's found as soon as the end of the queue changes, so there's no wait. Its songs show dimmed at the end of the queue under "Similar", with a refresh button that finds another.
+- A switch on that same line turns it on or off, and it's remembered. The line stays when it's off, and the music stops after the last song. Your own songs come back into view, and the queue never shrinks below about 60% of the window. **Decided.**
 - Refresh blurs the cover and every song into the new album's, in one slow wave down the list. They arrive bright, then dim. The switch makes them melt away and back. The refresh button doesn't move, so it can be pressed again and again.
 - Return or a click plays it now. Delete picks another.
 
@@ -160,6 +160,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 | This | Turns into this |
 |---|---|
 | A cover in a grid | Room's cover |
+| A playlist's four covers | Room's cover, and back into all four |
 | The small cover in the bar | Room's cover |
 | A search result's cover | Room's cover |
 | The queue button | The black queue |
@@ -169,6 +170,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 | Play icon | Pause icon |
 | The old song's times | The new song's times |
 | The sort button | The sort menu |
+| A cover, when you sort | The one that takes its place. It stays solid until the new one hides it, so the page never darkens |
 | The filter button | The filter menu |
 | The Sonos button | The list of speakers |
 | The full bar | One round button |
@@ -203,7 +205,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 
 ## Titles, hover and press
 
-- **Page titles:** changing tab makes the letters travel. Letters both names share move to their new place, the rest blur in or out, and the number counts to its new value. **Decided** ("Letters travel", `../mockups/titles`).
+- **Page titles:** changing tab makes the letters travel. Letters both names share move to their new place, the rest blur in or out, and the number counts to its new value. Opening a collection, or a list from Home, is quieter, because names there can be long: the back button and the title fade in together with a small slide. **Decided** ("Letters travel", `../mockups/titles`).
 - Opened collections and artists, and titles you've scrolled away, fade instead. So does everything with Reduce Motion on.
 - **Press:** a cover shrinks slightly while held, and comes back if you slide off it. Buttons dip.
 - **Hover:** buttons brighten a little under the pointer. Covers don't react to hover.

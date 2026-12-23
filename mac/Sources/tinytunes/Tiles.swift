@@ -110,7 +110,7 @@ final class Tile {
     /// The cover is still in the air. The rest of the tile follows once it lands.
     func wait(_ base: CFTimeInterval, _ go: Double) {
         guard let entry else { return }
-        away(true)
+        hideFront()
         func appear(_ l: CALayer, _ at: Double, _ time: Double) {
             let a = CABasicAnimation(keyPath: "opacity")
             a.fromValue = 0
@@ -144,22 +144,33 @@ final class Tile {
         for l in [art, title, sub, note] { l.removeAnimation(forKey: "arrive") }
     }
 
-    /// The cover that has flown into the window isn't in the grid too.
-    func away(_ gone: Bool) { covers.first?.layer.isHidden = gone }
+    /// What has flown into the window isn't in the grid too: the cover, or all four of a playlist's.
+    func away(_ gone: Bool) { for c in covers.prefix(max(1, entry?.four.count ?? 1)) { c.layer.isHidden = gone } }
+
+    /// For the checks: every cover it should show is there.
+    var isWhole: Bool { !covers.prefix(max(1, entry?.four.count ?? 1)).contains { $0.layer.isHidden } }
+
+    /// Only the front cover flies in when the library changes.
+    func hideFront() { covers.first?.layer.isHidden = true }
 
     func fade(_ o: Float) { for l in [title, sub] { l.opacity = o } }
-    func fadeWords(from: Float, to: Float) {
+    func fadeWords(from: Float, to: Float, _ time: Double = 0.2, after: Double? = nil) {
         for l in [title, sub] {
             let a = CABasicAnimation(keyPath: "opacity")
-            a.fromValue = l.presentation()?.opacity ?? from
+            a.fromValue = after == nil ? l.presentation()?.opacity ?? from : from
             a.toValue = to
-            a.duration = 0.2 * slow
-            a.beginTime = to == 1 ? CACurrentMediaTime() + 0.2 * slow : 0
+            a.duration = time * slow
+            a.beginTime = to == 1 ? CACurrentMediaTime() + (after ?? 0.2) * slow : 0
             a.fillMode = .backwards
             l.opacity = to
             l.add(a, forKey: "opacity")
         }
     }
+}
+
+extension Entry {
+    /// A playlist's four covers, when its picture is made of them.
+    var four: [Album] { look == .mosaic && covers.count > 3 ? Array(covers.prefix(4)) : [] }
 }
 
 /// Tiles in a grid, or in one row. Only the ones near the screen exist.
@@ -229,6 +240,12 @@ final class Shelf: NSView {
         return Tile.front(e.look, r.size, covers: e.covers.count).offsetBy(dx: r.minX, dy: r.minY)
     }
 
+    /// All of the picture on the tile, which is more than the front cover when there are four.
+    func picture(_ i: Int) -> CGRect {
+        let r = rect(i)
+        return entries[i].four.isEmpty ? cover(i) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)
+    }
+
     /// Fits the tiles to a width, and says how much room they need.
     func arrange(width: CGFloat) -> CGSize {
         margin = (width * 0.05).rounded()
@@ -285,8 +302,9 @@ final class Shelf: NSView {
     /// Tiles that already show the right record and only have to move.
     private var kept: Set<ObjectIdentifier> = []
 
-    /// Swaps the entries. What stays moves to its new place, the rest fades. `settle` lays the page out again, back at its top.
+    /// Swaps the entries. In a new order, each tile blends into the one that takes its place. With some added or taken out, what stays moves to its new place and the rest fades. `settle` lays the page out again, back at its top.
     func change(to e: [Entry], scrolled y: CGFloat, height: CGFloat, settle: () -> Void) {
+        if e.count == entries.count { return blend(into: e, scrolled: y, height: height, settle: settle) }
         let view = CGRect(x: 0, y: y - 140, width: bounds.width, height: height + 140)
         var was: [Go: (Tile, CGPoint, Float)] = [:]
         for (i, t) in tiles where rect(i).intersects(view) {
@@ -324,24 +342,64 @@ final class Shelf: NSView {
             t.box.removeAllAnimations()
             t.box.zPosition = 0
             t.box.position = from
-            leaving.append(t)
-            CATransaction.begin()
-            CATransaction.setCompletionBlock { [weak self] in
-                guard let self else { return }
-                quietly { t.box.isHidden = true }
-                leaving.removeAll { $0 === t }
-                spare.append(t)
-            }
-            t.box.fade(from: o, to: 0, 0.14)
-            if !model.calm { t.box.spring("transform.scale", 1, 0.92, time: 0.2) }
-            CATransaction.commit()
+            leave(t, from: o, 0.14)
         }
+        CATransaction.commit()
+    }
+
+    private func blend(into e: [Entry], scrolled y: CGFloat, height: CGFloat, settle: () -> Void) {
+        let view = CGRect(x: 0, y: y - 140, width: bounds.width, height: height + 140)
+        // Scrolled down, the old rows and the new ones line up and slide to the top together.
+        let off = y < 1 || model.calm ? 0 : y.remainder(dividingBy: side + Self.caption + Self.line), aligned = y < 1 || !model.calm
+        quietly {
+            var old: [(Tile, CGPoint, Float)] = [], same: [Int: Tile] = [:]
+            for (i, t) in tiles {
+                let l = t.box.presentation() ?? t.box
+                if y < 1, e[i].go == entries[i].go { same[i] = t } else if rect(i).intersects(view) { old.append((t, CGPoint(x: l.position.x, y: l.position.y - y), l.opacity)) } else { t.box.isHidden = true; spare.append(t) }
+            }
+            tiles = same
+            entries = e
+            away = nil
+            kept = Set(same.values.map { ObjectIdentifier($0) })
+            settle()
+            let screen = CGRect(x: 0, y: -140, width: bounds.width, height: height + 140)
+            for (i, t) in tiles where !kept.contains(ObjectIdentifier(t)) && rect(i).intersects(screen) {
+                t.box.zPosition = 1
+                t.box.fade(from: 0, to: 1, 0.26)
+                t.fadeWords(from: 0, to: 1, 0.2, after: 0.08)
+                if abs(off) > 0.5 { t.box.spring("position", CGPoint(x: t.box.position.x, y: t.box.position.y - off), t.box.position, time: 0.36) }
+            }
+            kept = []
+            for (t, from, o) in old {
+                t.box.removeAllAnimations()
+                t.box.zPosition = 0
+                t.box.position = CGPoint(x: from.x, y: from.y + off)
+                if abs(off) > 0.5 { t.box.spring("position", from, t.box.position, time: 0.36) }
+                t.fadeWords(from: 1, to: 0, 0.14)
+                // The old cover stays solid until the new one hides it, so the page never darkens.
+                let covered = aligned && t.box.frame.minY > -side / 2
+                leave(t, from: o, 0.12, after: covered ? 0.2 : 0.01)
+            }
+        }
+    }
+
+    private func leave(_ t: Tile, from o: Float, _ time: Double, after: Double = 0) {
+        leaving.append(t)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self else { return }
+            quietly { t.box.isHidden = true }
+            leaving.removeAll { $0 === t }
+            spare.append(t)
+        }
+        t.box.fade(from: o, to: 0, time, after: after)
+        if after == 0, !model.calm { t.box.spring("transform.scale", 1, 0.92, time: 0.2) }
         CATransaction.commit()
     }
 
     /// For the checks: tiles that aren't where they belong, or are shown twice.
     var stray: Int {
-        let bad = tiles.filter { i, t in !entries.indices.contains(i) || t.entry?.go != entries[i].go || t.box.isHidden || t.box.opacity != 1 || abs(t.box.frame.minX - rect(i).minX) + abs(t.box.frame.minY - rect(i).minY) > 0.5 }.count
+        let bad = tiles.filter { i, t in !entries.indices.contains(i) || t.entry?.go != entries[i].go || t.box.isHidden || t.box.opacity != 1 || i != away && !t.isWhole || abs(t.box.frame.minX - rect(i).minX) + abs(t.box.frame.minY - rect(i).minY) > 0.5 }.count
         let boxes = (layer!.sublayers ?? []).filter { $0 !== ring && !$0.isHidden }.count
         return bad + abs(boxes - tiles.count) + leaving.count
     }
@@ -381,7 +439,8 @@ final class Shelf: NSView {
         t.box.opacity = 1
         let r = rect(i), e = entries[i]
         if kept.contains(ObjectIdentifier(t)), let was = t.entry, was.go == e.go, was.sub == e.sub, was.look == e.look, t.box.bounds.size == r.size { t.box.frame = r } else { t.set(e, r, model) }
-        t.away(flying || i == away)
+        t.away(i == away)
+        if flying { t.hideFront() }
     }
 
     private func drop(_ i: Int) {

@@ -405,7 +405,7 @@ final class ArtistPage: Page {
         shelf.low = model.calm ? nil : contentView.bounds.maxY - p.top
         shelf.fill(contentView.bounds.offsetBy(dx: 0, dy: -p.top))
         guard box.height > 0 else { return }
-        let small = min(1, (logo == nil ? 32 : 26) / box.height, 220 / box.width), end = p.from + box.height / 2 - ArtistPlace.mid
+        let small = min(1, (logo == nil ? 40 : 44) / box.height, 280 / box.width), end = p.from + box.height / 2 - ArtistPlace.mid
         let t = min(1, max(0, y / max(1, end))), s = Self.soft(t), top = Self.soft((y / max(1, end) - 0.82) / 0.3), z = 1 + (small - 1) * s
         quietly {
             mark.transform = CATransform3DMakeScale(z, z, 1)
