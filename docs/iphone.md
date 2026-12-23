@@ -30,7 +30,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 - With no connection, a radio only picks songs that are downloaded: the artist's own first in turn, then the closest by genre, then anything else that's here. If the connection goes while one is on, the songs that can't play leave the queue and downloaded ones take their place.
 - **Downloaded radios.** Hold an artist's Radio button, or their round photo, and choose Download Radio. It picks 50 songs by the radio's usual rules, and they join the Downloaded row on Home as a round photo that says "Radio, 50 songs". Tapping it plays them, starting from a different one of the artist's songs each time, and then the radio carries on. Holding it offers Play, Get New Songs and Remove Download. **Built 22 December 2026,** after `../mockups/iphone/downloaded.html`.
-- Get New Songs keeps the old songs until all the new ones are here, or until there's no space for both. Stopping it goes back to the old ones.
+- Get New Songs keeps the old songs until all the new ones are here. When there's no space for both, each new song takes the place of an old one, so the radio is never empty. Stopping it goes back to the old ones, with any new ones that took a place.
 - With no connection, the Radio button of an artist whose radio is downloaded plays that one.
 
 **Sort and filter** are round buttons at the top of Albums, and beside "Albums" on an artist's page. A collection has only the filter. No list has a Play button at its top. Only an artist's page does, beside Radio. **Decided 22 December 2026.** Artists, Playlists and Collections sort by name, newly added or last played, and each remembers its own order.
