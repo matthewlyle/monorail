@@ -174,7 +174,7 @@ struct PlayOn: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play"
     static let description = IntentDescription("Carries on with what you last played.")
     @MainActor func perform() async throws -> some IntentResult {
-        guard let l = Siri.last else { throw model.stage == .signedOut ? Siri.Trouble.signedOut : .nothing }
+        guard let l = Siri.last else { throw model.stage == .ready ? Siri.Trouble.nothing : .signedOut }
         try Siri.play(l)
         return .result()
     }
@@ -200,7 +200,7 @@ final class Request: NSObject, INPlayMediaIntentHandling {
     nonisolated func resolveMediaItems(for i: INPlayMediaIntent) async -> [INPlayMediaMediaItemResolutionResult] {
         let words = Self.words(i.mediaSearch)
         let (out, found): (Bool, (key: String, title: String, artist: String?)?) = await MainActor.run {
-            guard model.stage != .signedOut else { return (true, nil) }
+            guard model.stage == .ready else { return (true, nil) }
             guard let s = words.isEmpty ? Siri.last : Siri.find(words) else { return (false, nil) }
             return (false, (s.key, s.names.0, s.names.1))
         }
@@ -359,7 +359,7 @@ enum Siri {
     }
 
     static func play(_ s: Said, _ place: PlayWhere? = nil) throws {
-        guard model.stage != .signedOut else { throw Trouble.signedOut }
+        guard model.stage == .ready else { throw Trouble.signedOut }
         model.settle()
         if let place { return try queue(s, next: place == .next) }
         if isOn(s) {

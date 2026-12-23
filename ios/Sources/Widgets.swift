@@ -18,7 +18,7 @@ final class Widgets {
         let files = FileManager.default, mine = model.shelfmark.map { "\($0.server)-\($0.section)" } ?? ""
         try? files.createDirectory(at: folder, withIntermediateDirectories: true)
         var s = Shelf(), kept: Set<String> = ["shelf.json"]
-        if model.stage != .signedOut {
+        if model.stage == .ready {
             var l: [(Album, String?)] = model.player.song.map { [($0.album, $0.track.title)] } ?? []
             if let h: HomeList = try? model.engine.now("home", l.first.map { ["playing": $0.0.id] } ?? [:]) {
                 l += model.here(model.lists.home(h).again).compactMap { e in e.covers.first.map { ($0, e.paused) } }
