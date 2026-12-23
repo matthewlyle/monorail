@@ -171,7 +171,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
 
     Box(Modifier.fillMaxSize().then(if (clear) Modifier else Modifier.background(Color.Black))) {
         val k = n
-        fun <T> LazyGridItemScope.finds(): Modifier = if (still) Modifier else Modifier.animateItem(tween(if (calm) 160 else 200), if (calm) null else spring<IntOffset>(0.44f, 0.16f, IntOffset(1, 1)), tween(160))
+        fun <T> LazyGridItemScope.finds(): Modifier = if (still || deck.arriving) Modifier else Modifier.animateItem(tween(if (calm) 160 else 200), if (calm) null else spring<IntOffset>(0.44f, 0.16f, IntOffset(1, 1)), tween(160))
         LazyVerticalGrid(
             GridCells.Fixed(k), Modifier.fillMaxSize().pointerInput(large) {
                 if (large) return@pointerInput
@@ -199,14 +199,14 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
             val all: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             item("head", all, "head") { if (lead != null) Box(Modifier.bleed(20.dp)) { lead() } else Head(p) }
             for (s in p.shelves) {
-                if (s.name.isNotEmpty()) item("name ${s.name}", all, "name") { Box(finds<Unit>()) { Name(p, s) } }
+                if (s.name.isNotEmpty()) item("name ${s.name}", all, "name") { Box(finds<Unit>().then(if (p.isHome) Modifier.graphicsLayer { alpha = Landing.names; translationY = 8.dp.toPx() * (1 - Landing.names) } else Modifier)) { Name(p, s) } }
                 when {
                     s.isNone -> item("none", all) { Nothing { p.sift?.clear() } }
                     s.shape == Shape.Hero -> items(s.entries, { "hero" }, { GridItemSpan(maxLineSpan) }, { "hero" }) { Box(Modifier.padding(top = 14.dp)) { Tile(it, p, s) } }
                     s.shape == Shape.Row -> item("row ${s.name}", all, "row") {
                         val w = Sizes.wide()
                         LazyRow(finds<Unit>().bleed(20.dp).fillMaxWidth(), p.row(s.name), PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(s.entries, { it.key }, { it.look }) { Tile(it, p, s, Modifier.width(w).height(w + 4.dp + Sizes.under()).animateItem()) }
+                            items(s.entries, { it.key }, { it.look }) { Tile(it, p, s, Modifier.width(w).height(w + 4.dp + Sizes.under()).then(if (deck.arriving) Modifier else Modifier.animateItem())) }
                         }
                     }
                     s.shape == Shape.Faces -> item("faces", all) {

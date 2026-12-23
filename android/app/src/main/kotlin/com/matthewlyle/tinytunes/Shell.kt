@@ -52,7 +52,9 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -62,10 +64,10 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -83,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -107,7 +110,15 @@ var wantsRoom by mutableStateOf(false)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     SideEffect { Permits.request = { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
     val out = music.stage != Stage.Ready
-    AnimatedContent(out, Modifier.fillMaxSize().background(Color.Black), { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "stage") { if (it) SignIn() else Pages(d) }
+    remember { d.greeting = out }; val veil = remember { Animatable(if (out) 1f else 0f) }; var over by remember { mutableStateOf(false) }
+    // Nothing on Home changes while covers are on their way to it.
+    LaunchedEffect(Unit) { music.settled = { androidx.compose.runtime.snapshotFlow { d.arriving }.first { !it } } }
+    LaunchedEffect(out, over) { if (out) { over = false; d.greeting = true; veil.to(1f, tween(300)) } else if (over) { veil.to(0f, tween(200)); d.greeting = false; over = false } }
+    val covered by remember { androidx.compose.runtime.derivedStateOf { veil.value == 1f } }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (!out || !covered) Pages(d)
+        if (d.greeting || out) Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }) { WelcomeView(d) { over = true } }
+    }
 }
 
 @Composable private fun Pages(d: Deck) {
@@ -116,6 +127,7 @@ var wantsRoom by mutableStateOf(false)
     val has = music.song != null || music.queue.isNotEmpty()
     val bottom = foot + 8.dp + 64.dp + (if (has) 64.dp else 0.dp) + 28.dp
     LaunchedEffect(music.bar) { d.retab() }
+    LaunchedEffect(music.song?.album?.id) { music.song?.album?.let { music.art.halo(it, music.colours(it).key) } }
     LaunchedEffect(wantsRoom, has) {
         if (!wantsRoom || !has) return@LaunchedEffect
         withFrameNanos { }; wantsRoom = false
@@ -141,7 +153,8 @@ var wantsRoom by mutableStateOf(false)
     val dark = r != null && r.tone.isLight && r.open.targetValue == 1f && !r.queue.over && r.pullY.value < 60 && d.menu == null
     SideEffect { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).run { isAppearanceLightStatusBars = dark; isAppearanceLightNavigationBars = dark && !r!!.queue.isOpen } } }
 
-    Box(Modifier.fillMaxSize()) {
+    val film = androidx.compose.ui.graphics.rememberGraphicsLayer(); SideEffect { d.layer = film }
+    Box(Modifier.fillMaxSize().drawWithContent { if (d.filming) { film.record { this@drawWithContent.drawContent() }; drawLayer(film) } else drawContent() }) {
         // The page waits a little smaller and darker behind Room.
         Box(Modifier.fillMaxSize().graphicsLayer { val o = r?.open?.value ?: 0f; if (!calm) { val s = 1 - 0.07f * o; scaleX = s; scaleY = s } }.then(if (r != null && r.settled) Modifier.clearAndSetSemantics { } else Modifier)) {
             Box(Modifier.fillMaxSize().nestedScroll(scroll)) {
@@ -175,6 +188,7 @@ var wantsRoom by mutableStateOf(false)
         MenuView(d)
         FilterSheet(d)
         SettingsSheet(d)
+        DealView(d)
         Saying(d, top)
     }
 }
@@ -209,7 +223,7 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
             fun Density.row() = mix(64.dp.toPx(), 54.dp.toPx(), slim.value)
             val w = LocalWindowInfo.current.containerSize.width - with(real) { 28.dp.toPx() }; val h = with(real) { full.toPx() }; val gap = with(real) { 8.dp.toPx() }
             fun Density.pill() = row().let { r -> Rect(Offset(0f, h - r), Size(mix(w - r - gap, r, slim.value), r)) }
-            Box(Modifier.put { with(real) { pill() } }.dropShadow(CircleShape, shadow).clip(CircleShape).background(panel)) {
+            Box(Modifier.put { with(real) { pill() } }.onPlaced { Spots.put("tabs", it) }.dropShadow(CircleShape, shadow).clip(CircleShape).background(panel)) {
                 Box(Modifier.fillMaxSize().then(if (d.slim) Modifier.press("Show the tabs") { d.slim = false } else Modifier))
                 fun Density.left(n: Float): Float { val r = pill(); val c = (r.width - 12.dp.toPx() * (1 - slim.value)) / tabs.size; return mix(6.dp.toPx() + n * c + c / 2, r.width / 2, slim.value) }
                 Box(Modifier.graphicsLayer { translationX = left(at.value) - 28.dp.toPx(); translationY = mix(8.dp.toPx(), (row() - 32.dp.toPx()) / 2, slim.value); alpha = lit * (1 - slim.value) }.size(56.dp, 32.dp).background(Color.White.copy(alpha = 0.16f), CircleShape))
@@ -224,7 +238,7 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
                 }
             }
             val find = d.tab == null
-            Box(Modifier.put { with(real) { val r = row(); Rect(Offset(w - r, h - r), Size(r, r)) } }.press("Search", 0.9f, role = Role.Tab) { d.select(null) }.semantics { selected = find }.dropShadow(CircleShape, shadow).background(if (find) Color.White else panel, CircleShape), Alignment.Center) { Icon(R.drawable.ic_search, 26.dp, if (find) Color.Black else Color.White) }
+            Box(Modifier.put { with(real) { val r = row(); Rect(Offset(w - r, h - r), Size(r, r)) } }.onPlaced { Spots.put("search", it) }.press("Search", 0.9f, role = Role.Tab) { d.select(null) }.semantics { selected = find }.dropShadow(CircleShape, shadow).background(if (find) Color.White else panel, CircleShape), Alignment.Center) { Icon(R.drawable.ic_search, 26.dp, if (find) Color.Black else Color.White) }
             if (has || here.value > 0.01f) Box(Modifier.graphicsLayer { alpha = here.value.coerceIn(0f, 1f); translationY = (1 - here.value) * 40.dp.toPx() }.put {
                 with(real) { val s = slim.value; val r = row(); val x = mix(0f, r + gap, s); val tall = mix(56.dp.toPx(), r, s); Rect(Offset(x, mix(h - 64.dp.toPx() - gap - 56.dp.toPx(), h - r, s)), Size(mix(w, w - 2 * (r + gap), s), tall)) }
             }) { Small(d) { slim.value } }
@@ -291,15 +305,4 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
         val t = to; val v = p.value; val e = if (t == null) f.from.center else { val a = f.from.center; val b = t.center; Offset(mix(a.x, b.x, v), mix(a.y, b.y, v) - kotlin.math.sin(v * Math.PI.toFloat()) * 40.dp.toPx()) }
         val s = mix(1f, (t?.width ?: side).coerceAtMost(side) / side, v); translationX = e.x - side / 2; translationY = e.y - side / 2; scaleX = s; scaleY = s; alpha = if (v > 0.9f) (1 - v) * 10 else 1f
     }.size(with(LocalDensity.current) { side.toDp() }).dropShadow(RoundedCornerShape(coverCorner), shadow)) { CoverArt(f.album, Modifier.fillMaxSize()) }
-}
-
-@Composable private fun SignIn() {
-    val waiting = music.stage == Stage.Waiting
-    Column(Modifier.fillMaxSize().padding(horizontal = 36.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        androidx.compose.foundation.Image(painterResource(R.drawable.icon_flat), null, Modifier.size(104.dp).clip(RoundedCornerShape(26.dp)))
-        Words("tinytunes", round(34, 700), modifier = Modifier.padding(top = 22.dp))
-        Words(if (waiting) "Finish signing in on Plex's page." else music.trouble ?: "Your albums, from your Plex server.", round(17, align = TextAlign.Center), grey, Modifier.padding(top = 8.dp), 4)
-        Pill(if (waiting) "Cancel" else "Sign in with Plex", !waiting, Modifier.padding(top = 34.dp)) { Touch.tap(); if (waiting) music.stopSigningIn() else music.signIn() }
-        Spacer(Modifier.height(60.dp))
-    }
 }

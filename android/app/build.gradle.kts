@@ -1,8 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+/// The key for the app people are given, kept outside the project. See docs/android.md.
+val key = Properties().apply { file(System.getProperty("user.home") + "/.android/tinytunes/signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 
 android {
     namespace = "com.matthewlyle.tinytunes"
@@ -14,12 +19,15 @@ android {
         minSdk = 34
         // Android 17 asks everyone for permission to use the home network once an app says it's made for it. See docs/android.md.
         targetSdk = 36
-        versionCode = 1
+        // Goes up with every commit, so a later build installs over an earlier one.
+        versionCode = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
         versionName = "0.1"
         ndk { abiFilters += "arm64-v8a" }
     }
 
     buildFeatures { compose = true; buildConfig = true }
+
+    signingConfigs { if (!key.isEmpty) create("given") { storeFile = file(key.getProperty("file")); storePassword = key.getProperty("password"); keyAlias = key.getProperty("alias"); keyPassword = key.getProperty("password") } }
 
     buildTypes {
         // Whether it can be pointed at a pretend server.
@@ -32,11 +40,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("given")
         }
         // As fast as the real one, and it can be pointed at a pretend server.
         create("bench") {
             initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".bench"
             matchingFallbacks += "release"
             isProfileable = true
@@ -55,6 +64,9 @@ val rust = tasks.register<Exec>("rust") {
     workingDir = file("../native")
     environment("ANDROID_NDK_HOME", "$sdk/ndk/28.2.13676358")
     environment("PATH", System.getProperty("user.home") + "/.cargo/bin:" + System.getenv("PATH"))
+    // Leaves this Mac's folders out of the engine.
+    val flags = "--remap-path-prefix=${System.getProperty("user.home")}=~"
+    environment("RUSTFLAGS", flags); inputs.property("flags", flags)
     commandLine("cargo", "ndk", "-t", "arm64-v8a", "-P", "34", "-o", layout.buildDirectory.dir("rust").get().asFile.path, "build", "--release")
     inputs.files(fileTree("../native") { include("src/**", "Cargo.*") }, fileTree("../../engine") { include("src/**", "Cargo.*") })
     outputs.dir(layout.buildDirectory.dir("rust"))

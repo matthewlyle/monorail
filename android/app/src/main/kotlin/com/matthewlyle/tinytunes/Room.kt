@@ -141,7 +141,11 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
         fromBar = spot == Spots.BAR
         origin = Spots.of(spot)
         deck.away = spot
-        deck.motion.launch { open.animateTo(1f, spring(0.42f)); music.art.halo(face ?: return@launch, tone.key) }
+        deck.motion.launch {
+            open.animateTo(1f, spring(0.42f))
+            // The light of the ones beside it, before you swipe to them.
+            for (by in listOf(1, -1)) beside(by)?.albums?.firstOrNull()?.let(music.byID::get)?.let { music.art.halo(it, music.colours(it).key) }
+        }
     }
 
     /** `plain` fades it out where it is, for a page that's opening behind it. */
@@ -423,12 +427,13 @@ private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 
 /** A cover with its shadow and its own light behind it. Paused, it sits back a little and its light goes down. */
 @Composable private fun Slab(a: Album, side: Dp, rest: () -> Float, corner: () -> Float, shine: () -> Float, open: () -> Float) {
     val c = music.colours(a); var halo by remember(a.id) { mutableStateOf<ImageBitmap?>(music.art.halo(a)) }; val glow = remember(a.id) { Animatable(if (halo != null) 1f else 0f) }
-    LaunchedEffect(a.id, c) { if (halo == null) { halo = music.art.halo(a, c.key); glow.to(1f, tween(if (calm) 0 else 500)) } }
+    LaunchedEffect(a.id, c) { if (halo == null) { halo = music.art.halo(a, c.key); glow.to(1f, tween(if (calm) 0 else 120)) } }
     // Light doesn't show on a pale background, where other colours would only look like a smudge.
     val strength = if (c.isLight) 0.4f else 1f
     Box(Modifier.size(side)) {
-        halo?.let { i -> Box(Modifier.fillMaxSize().graphicsLayer { alpha = strength * glow.value * mix(1f, 0.45f, rest()) * open().coerceIn(0f, 1f) }.drawBehind { val e = size.width * Art.SPILL; drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset(-e.toInt(), -e.toInt()), IntSize((size.width + 2 * e).toInt(), (size.height + 2 * e).toInt())) }) }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = open().coerceIn(0f, 1f) }.dropShadow(RoundedCornerShape(coverCorner), Shadow(22.dp, Color.Black, offset = DpOffset(0.dp, 18.dp), alpha = 0.34f)))
+        // Faded any other way, Android cuts both off at the cover's edges.
+        halo?.let { i -> Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = strength * glow.value * mix(1f, 0.45f, rest()) * open().coerceIn(0f, 1f) }.drawBehind { val e = size.width * Art.SPILL; drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset(-e.toInt(), -e.toInt()), IntSize((size.width + 2 * e).toInt(), (size.height + 2 * e).toInt())) }) }
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = open().coerceIn(0f, 1f) }.dropShadow(RoundedCornerShape(coverCorner), Shadow(22.dp, Color.Black, offset = DpOffset(0.dp, 18.dp), alpha = 0.34f)))
         Box(Modifier.fillMaxSize().graphicsLayer { clip = true; shape = RoundedCornerShape(corner()) }.drawWithContent {
             drawContent()
             val p = shine(); if (p > 0 && p < 0.75f) { val x = mix(-0.6f, 1.6f, FastOutSlowInEasing.transform(p / 0.75f)) * size.width; drawRect(Brush.linearGradient(0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.6f), 1f to Color.Transparent, start = Offset(x - size.width * 0.15f, 0f), end = Offset(x + size.width * 0.15f, size.height * 0.12f))) }

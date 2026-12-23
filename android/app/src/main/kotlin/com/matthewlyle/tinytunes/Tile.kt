@@ -1,5 +1,6 @@
 package com.matthewlyle.tinytunes
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -58,10 +59,10 @@ object Sizes {
     @Composable fun wide() = if (Type.isLarge) 164.dp else 124.dp
 }
 
-fun DrawScope.wash(i: androidx.compose.ui.graphics.ImageBitmap) = drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset.Zero, IntSize(size.width.toInt() + 1, size.height.toInt() + 1), filterQuality = FilterQuality.High)
+fun DrawScope.wash(i: androidx.compose.ui.graphics.ImageBitmap, alpha: Float = 1f) = drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset.Zero, IntSize(size.width.toInt() + 1, size.height.toInt() + 1), alpha, filterQuality = FilterQuality.High)
 
 /** Remembers where this is on screen, and goes when its picture is somewhere else. */
-fun Modifier.spot(k: String): Modifier = onPlaced { Spots.put(k, it) }.graphicsLayer { alpha = if (deck.away == k) 0f else 1f }
+fun Modifier.spot(k: String): Modifier = onPlaced { Spots.put(k, it) }.graphicsLayer { alpha = if (deck.away == k || Landing.hides(k)) 0f else 1f }
 
 /** Its covers, in the shape that says what it is. */
 @Composable fun Covers(e: Entry, modifier: Modifier = Modifier) {
@@ -148,7 +149,7 @@ private const val BLEND = 0.36f
             Covers(e, Modifier.fillMaxSize())
             if (shelf.keeps) Box(Modifier.fillMaxSize().clip(shape).drawBehind { if (low > 0) drawRect(Color.Black, size = Size(size.width, size.height * low), alpha = 0.66f) })
         }
-        if (named) Under(e, words, shelf.keeps, under)
+        if (named) Under(e, words, shelf.keeps, if (page.isHome) under.graphicsLayer { alpha = Landing.words(k) } else under)
     }
 }
 
@@ -169,18 +170,26 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
 @Composable private fun Hero(e: Entry, k: String, modifier: Modifier) {
     val a = e.covers[0]; val c = music.colours(a); val w = remember(a.id, c) { music.art.wash(a, c) }
     val left = if (e.from >= 1) clock(e.from) else null
-    Row(modifier.fillMaxWidth().height(Sizes.hero()).clip(RoundedCornerShape(16.dp)).drawBehind { wash(w) }.padding(horizontal = 16.dp)
+    // The first time, its colours arrive after it does, and bloom in.
+    val was = remember(a.id) { arrayOf(w, w) }; val bloom = remember(w) { Animatable(if (was[1] === w) 1f else 0f) }
+    if (was[1] !== w) { was[0] = was[1]; was[1] = w }
+    LaunchedEffect(w) { if (bloom.value < 1f) bloom.to(1f, tween(600)) }
+    val ink by animateColorAsState(c.ink, tween(600), label = "ink"); val dim by animateColorAsState(c.dim, tween(600), label = "dim")
+    Box(modifier) {
+    Box(Modifier.fillMaxWidth().height(Sizes.hero()).graphicsLayer { val o = Landing.opens(k); alpha = (o * 4).coerceAtMost(1f); clip = true; shape = if (o < 1) Cut(androidx.compose.ui.geometry.Rect(0f, 0f, mix(144.dp.toPx(), size.width, o), size.height), 16.dp.toPx()) else RoundedCornerShape(16.dp) }.drawBehind { if (bloom.value < 1f) wash(was[0]); wash(w, bloom.value) })
+    Row(Modifier.fillMaxWidth().height(Sizes.hero()).padding(horizontal = 16.dp)
         .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(e.title, e.sub, e.paused?.let { if (left != null) "Paused at $left in $it" else "Paused in $it" }).joinToString(", ") }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         CoverArt(a, Modifier.size(112.dp).spot(k))
-        Column(Modifier.weight(1f).clearAndSetSemantics { }) {
-            Words(e.title, round(22, 700), c.ink, lines = 3)
+        Column(Modifier.weight(1f).graphicsLayer { alpha = ease((Landing.opens(k) - 0.8f) / 0.2f) }.clearAndSetSemantics { }) {
+            Words(e.title, round(22, 700), ink, lines = 3)
             Spacer(Modifier.height(4.dp))
-            Words(e.sub, round(16), c.dim)
+            Words(e.sub, round(16), dim)
             if (e.paused != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(R.drawable.ic_pause, 15.dp, c.dim, Modifier.offset(x = (-2).dp))
-                Words(listOfNotNull(left, e.paused).joinToString(" · "), round(16, digits = true), c.dim, Modifier.padding(start = 3.dp), if (Type.isLarge) 2 else 1)
+                Icon(R.drawable.ic_pause, 15.dp, dim, Modifier.offset(x = (-2).dp))
+                Words(listOfNotNull(left, e.paused).joinToString(" · "), round(16, digits = true), dim, Modifier.padding(start = 3.dp), if (Type.isLarge) 2 else 1)
             }
         }
+    }
     }
 }
 

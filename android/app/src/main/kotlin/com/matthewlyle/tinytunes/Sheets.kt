@@ -48,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -114,9 +115,9 @@ private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestu
 }
 
 /** A sheet from the bottom, as tall as what's in it. Drag it down, tap above it or go back to close it. */
-@Composable fun Sheet(open: Boolean, name: String, veil: Float, most: Float, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+@Composable fun Sheet(open: Boolean, name: String, veil: Float, most: Float, close: () -> Unit, gone: () -> Boolean = { false }, content: @Composable ColumnScope.() -> Unit) {
     var here by remember { mutableStateOf(false) }; val p = remember { Animatable(0f) }; var tall by remember { mutableFloatStateOf(1f) }; val pull = remember { Animatable(0f) }; val motion = rememberMotion()
-    LaunchedEffect(open) { if (open) { here = true; pull.snapTo(0f); p.to(1f, spring(0.42f)) } else if (here) { p.to(0f, spring(0.36f, still = 0.002f)); here = false } }
+    LaunchedEffect(open) { if (open) { here = true; pull.snapTo(0f); p.to(1f, spring(0.42f)) } else if (here) { if (gone()) p.snapTo(0f) else p.to(0f, spring(0.36f, still = 0.002f)); here = false } }
     if (!here) return
     BackHandler(open, close)
     fun drag(by: Float) { motion.launch { pull.snapTo((pull.value + by).coerceAtLeast(0f)) } }
@@ -133,7 +134,7 @@ private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestu
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = p.value * veil * (1 - pull.value / tall).coerceIn(0f, 1f) }.background(Color.Black).wall(close))
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = with(density) { (window.height * most).toDp() }).onSizeChanged { tall = it.height.toFloat() }
             .graphicsLayer { translationY = if (calm) 0f else (1 - p.value) * size.height + pull.value; alpha = if (calm) p.value else 1f }
-            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(panel).pointerInput(Unit) { detectTapGestures { } }
+            .onPlaced { Spots.put("sheet $name", it) }.clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(panel).pointerInput(Unit) { detectTapGestures { } }
             .draggable(rememberDraggableState { drag(it) }, Orientation.Vertical, onDragStopped = { end(it) }).nestedScroll(nested)) {
             Box(Modifier.fillMaxWidth().height(24.dp), Alignment.Center) { Box(Modifier.size(32.dp, 4.dp).background(Color.White.copy(alpha = 0.35f), CircleShape)) }
             content()

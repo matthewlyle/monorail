@@ -11,12 +11,12 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** The sign-in, locked with a key that never leaves the phone's secure store. It can be read while the phone is locked, because music starts then too. */
-class Safe(context: Context) {
-    private val file = File(context.noBackupFilesDir, "account")
+class Safe(context: Context, private val name: String) {
+    private val file = File(context.noBackupFilesDir, name)
     private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    private fun key(): SecretKey = store.getKey("account", null) as? SecretKey ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-        init(KeyGenParameterSpec.Builder("account", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+    private fun key(): SecretKey = store.getKey(name, null) as? SecretKey ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+        init(KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         generateKey()
     }
@@ -34,5 +34,5 @@ class Safe(context: Context) {
         t.renameTo(file)
     }
 
-    fun forget() { file.delete(); store.deleteEntry("account") }
+    fun forget() { file.delete(); store.deleteEntry(name) }
 }

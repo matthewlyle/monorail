@@ -37,14 +37,17 @@ import java.util.UUID
 lateinit var music: Music
 lateinit var settings: SharedPreferences
 
-enum class Stage { SignedOut, Waiting, Ready }
+/** `Choosing` is signed in, with no library opened yet. */
+enum class Stage { SignedOut, Waiting, Choosing, Ready }
 enum class Net { None, Mobile, Wifi }
 
 /** Everything about the music that no screen decides: signing in, the library, the connection and the queue. */
 class Music(val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val folder = File(app.filesDir, if (Checks.server != null) "checks" else "library")
-    private val safe = Safe(app)
+    private val safe = Safe(app, if (Checks.server != null) "checks" else "account")
+    /** Other checks never touch an account. */
+    private val keeps = Checks.server == null || Checks.fresh
     private val client = if (Checks.server != null) "tinytunes-test" else app.getSharedPreferences("settings", Context.MODE_PRIVATE).run {
         getString("client", null) ?: UUID.randomUUID().toString().also { edit().putString("client", it).apply() }
     }
@@ -69,7 +72,7 @@ class Music(val app: Application) {
     val downloads = Downloads(this)
 
     fun start() {
-        account = Checks.server?.let { Account("test", Server("fake", "Test", it, "test", "5")) } ?: safe.load()
+        account = Checks.server?.takeIf { !Checks.fresh }?.let { Account("test", Server("fake", "Test", it, "test", "5")) } ?: safe.load() ?: if (Checks.half) Account("test") else null
         shelfmark = account?.library?.let { Shelfmark(it.id, it.section) }
         read(runCatching { engine.now<Library>("library") }.getOrDefault(Library()))
         colour(runCatching { engine.now<Map<String, Palette>>("palettes") }.getOrDefault(emptyMap()))
@@ -77,15 +80,18 @@ class Music(val app: Application) {
         tell("set") { put("similar", similar) }
         rename()
         downloads.open()
-        if (account == null) stage = Stage.SignedOut
+        stage = if (account == null) Stage.SignedOut else if (account?.library == null) Stage.Choosing else Stage.Ready
         watchNet()
-        if (account != null) {
-            scope.launch { update() }
+        when (stage) {
+            Stage.Ready -> scope.launch { update() }
+            Stage.Choosing -> find()
             // Signing in was under way when Android closed the app.
-        } else settings.getString("pin", null)?.split(' ')?.takeIf { it.size == 3 && System.currentTimeMillis() - it[2].toLong() < 600_000 }?.let { stage = Stage.Waiting; waitFor(it[0].toLong(), it[1]) }
+            else -> settings.getString("pin", null)?.split(' ')?.takeIf { it.size == 4 && System.currentTimeMillis() - it[2].toLong() < 600_000 }?.let { stage = Stage.Waiting; plexPage = it[3]; waitFor(it[0].toLong(), it[1]) }
+        }
     }
 
     private fun read(l: Library) { byID = l.albums.associateBy { it.id }; library = l }
+    private suspend fun palettesNow(): Map<String, Palette> = runCatching { engine.call<Map<String, Palette>>("palettes") }.getOrDefault(emptyMap())
     private fun colour(p: Map<String, Palette>) { palettes = p.mapValues { Colours(it.value) } }
 
     // Connection
@@ -188,15 +194,21 @@ class Music(val app: Application) {
     /** It worked, so that page can go. */
     var signedIn: () -> Unit = {}
     private var waiting: Job? = null
+    private var plexPage: String? = null
 
+    /** Asking again while it waits only shows Plex's page again. */
     fun signIn() {
+        if (stage == Stage.Waiting) { plexPage?.let(showSignIn); return }
+        if (stage != Stage.SignedOut) return
         trouble = null
+        plexPage = null
         stage = Stage.Waiting
         waiting?.cancel()
         waiting = scope.launch {
             try {
                 val p = engine.call<Pin>("pin") { put("platform", "Android") }
-                settings.edit().putString("pin", "${p.id} ${p.code} ${System.currentTimeMillis()}").apply()
+                settings.edit().putString("pin", "${p.id} ${p.code} ${System.currentTimeMillis()} ${p.url}").apply()
+                plexPage = p.url
                 showSignIn(p.url)
                 waitFor(p.id, p.code)
             } catch (e: EngineError) { stage = Stage.SignedOut; trouble = "Couldn't reach Plex." }
@@ -218,9 +230,9 @@ class Music(val app: Application) {
                 account = Account(token)
                 settings.edit().remove("pin").apply()
                 remember()
-                stage = Stage.Ready
+                stage = Stage.Choosing
                 signedIn()
-                update()
+                find()
                 return@launch
             }
             if (stage == Stage.Waiting) stage = Stage.SignedOut
@@ -232,8 +244,7 @@ class Music(val app: Application) {
     private fun remember() {
         shelfmark = account?.library?.let { Shelfmark(it.id, it.section) }
         rename()
-        // Checks never touch a real account.
-        if (Checks.server == null) account?.let(safe::save)
+        if (keeps) account?.let(safe::save)
     }
 
     private var updated = 0L
@@ -246,16 +257,14 @@ class Music(val app: Application) {
         if (updating == mine) return
         updating = mine
         try {
-            val s = account?.library
-            if (s != null) {
-                engine.tell("use_server") { put("server", json.encodeToJsonElement(s)) }
-                downloads.check()
-                if (!engine.tell("sync")) {
-                    if (mine != era) return
-                    locate()
-                    if (!engine.tell("sync")) { if (mine == era) checkSignIn(); return }
-                }
-            } else if (!find()) return
+            val s = account?.library ?: return
+            engine.tell("use_server") { put("server", json.encodeToJsonElement(s)) }
+            downloads.check()
+            if (!engine.tell("sync")) {
+                if (mine != era) return
+                locate()
+                if (!engine.tell("sync")) { if (mine == era) checkSignIn(); return }
+            }
             if (mine != era) return
             trouble = null
             updated = System.currentTimeMillis()
@@ -281,21 +290,6 @@ class Music(val app: Application) {
         } catch (e: EngineError) { if (e.code == "signed-out") signOut() else trouble = "Can't reach your Plex server." }
     }
 
-    private suspend fun find(): Boolean {
-        val a = account ?: return false
-        try {
-            val s = engine.call<Server>("find_server") { put("account", a.token) }
-            if (account?.token != a.token) return false
-            account = a.copy(library = s)
-            remember()
-            downloads.open()
-            return engine.tell("sync").also { if (!it) trouble = "Can't reach your Plex server." }
-        } catch (e: EngineError) {
-            if (e.code == "signed-out") signOut() else trouble = if (e.code == "no-server") "There's no server with music on this account." else "Can't reach your Plex server."
-            return false
-        }
-    }
-
     // Which library
 
     var listing by mutableStateOf(Listing()); private set
@@ -307,6 +301,8 @@ class Music(val app: Application) {
     var libraryName by mutableStateOf("Home"); private set
     /** The library is about to change, and the screen has a last look at the old one. */
     var leaving: suspend () -> Unit = {}
+    /** Waits for the new one to be on screen. Nothing on it changes before then. */
+    var settled: suspend () -> Unit = {}
 
     private fun known(): Listing = runCatching { engine.now<Listing>("libraries") { put("account", account?.token ?: ""); put("ask", false) } }.getOrDefault(Listing())
     private fun rename() {
@@ -329,10 +325,10 @@ class Music(val app: Application) {
     }
 
     private var choices = 0
-    /** Changes to another library. Choosing the one in use stays there after all. */
+    /** Changes to another library, or opens the first. Choosing the one in use stays there after all. */
     fun change(to: Shelfmark) {
         val a = account ?: return
-        if (a.library == null || heading == to) return
+        if (heading == to) return
         refusal = null
         if (heading != null) runCatching { engine.ask("stop_preparing") {} }
         heading = if (to == shelfmark) null else to
@@ -342,8 +338,9 @@ class Music(val app: Application) {
             fun args(b: JsonObjectBuilder) { b.put("server", to.server); b.put("section", to.section) }
             try {
                 val new = engine.call<Server>("prepare_library") { put("account", a.token); args(this) }
+                if (a.library == null) poured()
                 if (heading != to || mine != choices || account?.token != a.token) return@launch
-                leaving()
+                if (a.library != null) leaving()
                 leaveLibrary()
                 engine.ask("open_library") { args(this) }
                 account = a.copy(library = new)
@@ -353,19 +350,81 @@ class Music(val app: Application) {
                 tell("set") { put("similar", similar) }
                 downloads.open()
                 filled++
+                stage = Stage.Ready
+                // The first time, its colours are found while its covers are dealt.
+                val now = era
+                if (palettes.isEmpty()) scope.launch {
+                    val all = launch { engine.tell("prepare_covers") }
+                    // The large card on Home doesn't wait for the others.
+                    val large = Lists.home().first.firstOrNull()?.covers?.firstOrNull()?.id
+                    while (all.isActive) { delay(250); val p = palettesNow(); if (now != era) return@launch; if (large in p) { colour(p); break } }
+                    all.join()
+                    if (now == era) colour(palettesNow())
+                }
+                settled()
                 update()
             } catch (e: EngineError) {
                 if (heading == to && mine == choices) { heading = null; refusal = "Couldn't get that library." }
             }
         }
     }
+
+    // The first time
+
+    /** The first library is ready. Returns once the welcome has shown enough of its covers. */
+    var poured: suspend () -> Unit = {}
+    private var lack by mutableStateOf<Welcome?>(null)
+    /** What the welcome shows, until there's a library. */
+    val welcome: Welcome? get() = when (stage) {
+        Stage.SignedOut -> Welcome.Hello
+        Stage.Waiting -> Welcome.Waiting
+        Stage.Choosing -> heading?.let { Welcome.Getting(it) } ?: lack ?: if (listed) Welcome.Choosing else Welcome.Finding
+        Stage.Ready -> null
+    }
+
+    /** Finds every library there is. A single one opens by itself. */
+    fun find() {
+        val a = account ?: return
+        if (stage != Stage.Choosing || heading != null) return
+        val again = lack != null
+        lack = null; listed = false; refusal = null
+        scope.launch {
+            // Asking again takes long enough to see, even when the answer is the same.
+            val least = async { if (again) delay(900) }
+            fun here() = account?.token == a.token && stage == Stage.Choosing
+            try {
+                val l = engine.call<Listing>("libraries") { put("account", a.token); put("ask", true) }
+                least.await()
+                if (!here()) return@launch
+                listing = l
+                listed = true
+                val all = l.servers.filter { it.reached }.flatMap { s -> s.libraries.map { Shelfmark(s.id, it.section) } }
+                if (all.isEmpty()) lack = (l.servers.find { !it.reached }?.name ?: l.silent.firstOrNull())?.let { Welcome.Away(it) } ?: Welcome.None
+                else if (all.size == 1 && l.servers.size == 1) change(all[0])
+            } catch (e: EngineError) {
+                least.await()
+                if (here()) { if (e.code == "signed-out") signOut() else lack = Welcome.Away(null) }
+            }
+        }
+    }
+
+    /** Stops fetching the first library, to choose another one. */
+    fun chooseAgain() {
+        if (stage != Stage.Choosing || heading == null) return
+        runCatching { engine.ask("stop_preparing") {} }
+        heading = null
+        choices++
+    }
+
     suspend fun progress(): Float = runCatching { engine.call<Float>("progress") }.getOrDefault(0f)
 
     fun signOut() {
-        if (stage != Stage.Ready) return
+        if (stage != Stage.Ready && stage != Stage.Choosing) return
+        if (heading != null) runCatching { engine.ask("stop_preparing") {} }
+        lack = null
         leaveLibrary()
         runCatching { engine.ask("forget") {} }
-        if (Checks.server == null) safe.forget()
+        if (keeps) safe.forget()
         account = null
         shelfmark = null
         listing = Listing()

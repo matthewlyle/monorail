@@ -115,7 +115,7 @@ class Art(private val engine: Engine) {
         }
 
         private fun light(art: Bitmap, key: Color): ImageBitmap {
-            val side = 96; val pad = (side * SPILL).toInt(); val n = side + 2 * pad
+            val side = 64; val pad = (side * SPILL).toInt(); val n = side + 2 * pad
             val px = IntArray(side * side)
             Bitmap.createScaledBitmap(art, side, side, true).getPixels(px, 0, side, 0, 0, side, side)
             fun part(p: Int, s: Int) = (p shr s and 255) / 255f

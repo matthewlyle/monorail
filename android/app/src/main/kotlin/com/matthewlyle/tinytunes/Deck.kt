@@ -174,6 +174,19 @@ class Deck(val motion: CoroutineScope) {
     /** The tile whose cover is elsewhere at the moment. */
     var away by mutableStateOf<String?>(null)
     var flight by mutableStateOf<Flight?>(null)
+    var dealt by mutableStateOf<Dealt?>(null)
+    /** The welcome is on screen. */
+    var greeting by mutableStateOf(false)
+    /** Covers are on their way to Home, so nothing on it moves. */
+    val arriving get() = dealt != null || greeting
+
+    var filming by mutableStateOf(false); private set
+    var layer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null
+    /** A picture of the whole screen as it is now, or nothing if the app is out of sight. */
+    suspend fun film(): androidx.compose.ui.graphics.ImageBitmap? = kotlinx.coroutines.withContext(motion.coroutineContext) {
+        filming = true
+        try { kotlinx.coroutines.withTimeoutOrNull(400) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; runCatching { layer?.toImageBitmap() }.getOrNull() } } finally { filming = false }
+    }
     /** Goes up when something lands in the small player. */
     var landed by mutableIntStateOf(0)
     var saying by mutableStateOf<String?>(null); private set
