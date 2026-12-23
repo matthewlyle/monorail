@@ -1,0 +1,1 @@
+-keepclasseswithmembernames class com.matthewlyle.tinytunes.Native { native <methods>; }

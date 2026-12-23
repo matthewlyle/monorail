@@ -17,3 +17,8 @@ mockups/artist-none/data.js
 mockups/artist-centred/img/
 mockups/artist-centred/data.js
 mockups/iphone/split/
+.gradle/
+.kotlin/
+android/local.properties
+mockups/android/c/
+android/*.apk

@@ -2,9 +2,11 @@
 //! `{"ok": …}` or `{"error": "…"}`. Calls block, so apps make them off the main thread.
 mod artist;
 pub mod colour;
+mod desk;
 mod genre;
 pub mod home;
 mod libraries;
+mod lists;
 mod live;
 pub mod plex;
 mod radio;
@@ -130,12 +132,14 @@ pub struct Engine {
     fresh: AtomicBool,
     /// How much of the library has arrived, in thousandths.
     reached: AtomicU32,
+    desk: Mutex<desk::Desk>,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
-    Pin,
+    /// `platform` is what it's running on, which Plex shows in the list of devices.
+    Pin { #[serde(default)] platform: Option<String> },
     PinToken { id: u64, code: String },
     /// Finds the server again. The reply has its credential, for the app to keep in the Keychain.
     FindServer { account: String },
@@ -212,6 +216,11 @@ enum Request {
     RoomState { room: String },
     RoomVolume { room: String },
     SetRoomVolume { room: String, to: u8 },
+    /// Something was done to the queue. The reply is how it is now, and whether `queue_look` has something to find.
+    Queue { #[serde(flatten)] act: desk::Act },
+    /// Finds what follows. The reply is nothing when it isn't wanted any more.
+    QueueLook,
+    List { #[serde(flatten)] ask: lists::Ask },
 }
 
 fn nanos() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) }
@@ -289,6 +298,7 @@ impl Engine {
             learning: Mutex::new(()),
             fresh: AtomicBool::new(false),
             reached: AtomicU32::new(0),
+            desk: Mutex::new(desk::Desk::new()),
         }
     }
 
@@ -504,10 +514,75 @@ impl Engine {
         Ok(done)
     }
 
+    fn similar(&self, album: &str, not: &HashSet<String>, ask: bool, only: Option<&HashSet<String>>) -> Option<String> {
+        let known = self.library.read().unwrap().albums.iter().any(|a| a.id == album);
+        // A server that can't say leaves it to the genres.
+        let near = if ask && known { self.server().and_then(|s| self.client.nearest(&s, album)).unwrap_or_default() } else { vec![] };
+        similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), album, not, &near, only)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn radio(&self, artist: &str, track: Option<&String>, from: Option<String>, not: &HashSet<String>, last: &[String], count: usize, ask: bool, only: Option<&HashSet<String>>) -> Vec<(String, String)> {
+        let mut dice = radio::Dice::new(nanos());
+        // A song's radio starts from it, then also follows where it has got to. An artist's asks about a few of their songs.
+        let seeds: Vec<String> = if !ask { vec![] } else {
+            let l = self.library.read().unwrap();
+            match track {
+                Some(t) => {
+                    let known = |id: &String| l.tracks.values().flatten().any(|t| t.id == *id);
+                    [Some(t.clone()), from].into_iter().flatten().filter(known).collect::<HashSet<_>>().into_iter().collect()
+                }
+                None => {
+                    let all = radio::by(&l, artist, None, &mut dice);
+                    (0..3).filter_map(|_| radio::early(&all, &mut dice)).map(|(_, t)| t.id.clone()).collect::<HashSet<_>>().into_iter().collect()
+                }
+            }
+        };
+        let near = self.server().map(|s| self.together(&seeds, |id| self.client.nearest(&s, id).unwrap_or_default())).unwrap_or_default();
+        let near: Vec<String> = (0..near.iter().map(Vec::len).max().unwrap_or(0)).flat_map(|i| near.iter().filter_map(move |n| n.get(i).cloned())).collect();
+        radio::choose(&self.library.read().unwrap(), &radio::Ask { artist, song: track.is_some(), near: &near, not, last, count, only }, &mut dice)
+    }
+
+    /// What follows, from what's saved.
+    fn answer(&self, l: &Library, q: desk::Look) -> desk::Quick {
+        match q {
+            desk::Look::Similar { album, not, only } => desk::Quick::Album(similar::choose(l, &self.heard.read().unwrap(), now(), &album, &not, &[], only.as_ref())),
+            desk::Look::Radio { radio: r, not, last, only, .. } => {
+                let ask = radio::Ask { artist: &r.artist, song: r.track.is_some(), near: &[], not: &not, last: &desk::artists(l, &last), count: 25, only: only.as_ref() };
+                desk::Quick::Songs(radio::choose(l, &ask, &mut radio::Dice::new(nanos())))
+            }
+        }
+    }
+
+    /// Asks the server what follows. Nothing waits for it, and an answer nobody wants any more is thrown away.
+    fn look(&self) -> Value {
+        for again in [false, true] {
+            let Some((turn, q)) = self.desk.lock().unwrap().question() else { return Value::Null };
+            match q {
+                desk::Look::Similar { album, not, only } => {
+                    let id = self.similar(&album, &not, only.is_none(), only.as_ref());
+                    let l = self.library.read().unwrap();
+                    let mut d = self.desk.lock().unwrap();
+                    return if d.is(turn) { d.follow(&l, id) } else { Value::Null };
+                }
+                desk::Look::Radio { radio: r, from, not, last, only } => {
+                    let last = desk::artists(&self.library.read().unwrap(), &last);
+                    let songs = self.radio(&r.artist, r.track.as_ref(), from, &not, &last, 25, only.is_none(), only.as_ref());
+                    let l = self.library.read().unwrap();
+                    let mut d = self.desk.lock().unwrap();
+                    if !d.is(turn) { return Value::Null }
+                    if !songs.is_empty() || again { return d.air(&l, songs) }
+                    d.start_over();
+                }
+            }
+        }
+        Value::Null
+    }
+
     fn handle(&self, r: Request) -> Result<Value> {
         let v = |x: serde_json::Result<Value>| x.map_err(|e| e.to_string());
         match r {
-            Request::Pin => v(serde_json::to_value(self.client.pin()?)),
+            Request::Pin { platform } => v(serde_json::to_value(self.client.pin(platform.as_deref().unwrap_or("macOS"))?)),
             Request::PinToken { id, code } => Ok(json!(self.client.pin_token(id, &code)?)),
             Request::Locate { account } => {
                 let s = self.client.locate(&account, &self.server()?)?;
@@ -583,38 +658,22 @@ impl Engine {
                 Ok(json!(over))
             }
             Request::Search { text, limit } => v(serde_json::to_value(self.index.read().unwrap().find(&text, limit))),
-            Request::Similar { album, not, ask, only } => {
-                let known = self.library.read().unwrap().albums.iter().any(|a| a.id == album);
-                // A server that can't say leaves it to the genres.
-                let near = if ask && known { self.server().and_then(|s| self.client.nearest(&s, &album)).unwrap_or_default() } else { vec![] };
-                Ok(json!(similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), &album, &not, &near, only.as_ref())))
-            }
+            Request::Similar { album, not, ask, only } => Ok(json!(self.similar(&album, &not, ask, only.as_ref()))),
             Request::RadioStart { artist, only } => {
                 let mut dice = radio::Dice::new(nanos());
                 let l = self.library.read().unwrap();
                 let first = radio::early(&radio::by(&l, &artist, only.as_ref(), &mut dice), &mut dice);
                 Ok(json!(first.map(|(a, t)| (&a.id, &t.id))))
             }
-            Request::Radio { artist, track, from, not, last, count, ask, only } => {
-                let mut dice = radio::Dice::new(nanos());
-                // A song's radio starts from it, then also follows where it has got to. An artist's asks about a few of their songs.
-                let seeds: Vec<String> = if !ask { vec![] } else {
-                    let l = self.library.read().unwrap();
-                    match &track {
-                        Some(t) => {
-                            let known = |id: &String| l.tracks.values().flatten().any(|t| t.id == *id);
-                            [Some(t.clone()), from].into_iter().flatten().filter(known).collect::<HashSet<_>>().into_iter().collect()
-                        }
-                        None => {
-                            let all = radio::by(&l, &artist, None, &mut dice);
-                            (0..3).filter_map(|_| radio::early(&all, &mut dice)).map(|(_, t)| t.id.clone()).collect::<HashSet<_>>().into_iter().collect()
-                        }
-                    }
-                };
-                let near = self.server().map(|s| self.together(&seeds, |id| self.client.nearest(&s, id).unwrap_or_default())).unwrap_or_default();
-                let near: Vec<String> = (0..near.iter().map(Vec::len).max().unwrap_or(0)).flat_map(|i| near.iter().filter_map(move |n| n.get(i).cloned())).collect();
+            Request::Radio { artist, track, from, not, last, count, ask, only } => Ok(json!(self.radio(&artist, track.as_ref(), from, &not, &last, count, ask, only.as_ref()))),
+            Request::Queue { act } => {
                 let l = self.library.read().unwrap();
-                Ok(json!(radio::choose(&l, &radio::Ask { artist: &artist, song: track.is_some(), near: &near, not: &not, last: &last, count, only: only.as_ref() }, &mut dice)))
+                Ok(self.desk.lock().unwrap().act(&l, act, &|q| self.answer(&l, q)))
+            }
+            Request::QueueLook => Ok(self.look()),
+            Request::List { ask } => {
+                let heard = self.heard.read().unwrap();
+                Ok(lists::list(&self.library.read().unwrap(), &|a| home::last_played(a, &heard), &ask))
             }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
             Request::Artist { name, ask } => self.artist(&name, ask),

@@ -230,7 +230,7 @@ impl Client {
         r.call().map_err(fail)?.body_mut().with_config().limit(200 << 20).read_json().map_err(fail)
     }
 
-    pub fn pin(&self) -> Result<Pin> {
+    pub fn pin(&self, platform: &str) -> Result<Pin> {
         let r: PinReply = self.agent.post(format!("{PLEX_TV}/api/v2/pins"))
             .header("Accept", "application/json")
             .header("X-Plex-Client-Identifier", &self.id)
@@ -238,7 +238,7 @@ impl Client {
             .send_form([("strong", "true")]).map_err(fail)?
             .body_mut().read_json().map_err(fail)?;
         let url = format!(
-            "https://app.plex.tv/auth#?clientID={}&code={}&context%5Bdevice%5D%5Bproduct%5D=tinytunes&context%5Bdevice%5D%5Bplatform%5D=macOS",
+            "https://app.plex.tv/auth#?clientID={}&code={}&context%5Bdevice%5D%5Bproduct%5D=tinytunes&context%5Bdevice%5D%5Bplatform%5D={platform}",
             self.id, r.code
         );
         Ok(Pin { id: r.id, code: r.code, url })
