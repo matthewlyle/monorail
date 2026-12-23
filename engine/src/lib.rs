@@ -13,7 +13,7 @@ mod sonos;
 
 use artist::{Facts, Person};
 use colour::Palette;
-use home::Heard;
+use home::{Aired, Heard};
 pub use libraries::App;
 use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
@@ -118,6 +118,7 @@ pub struct Engine {
     index: RwLock<search::Index>,
     palettes: RwLock<Palettes>,
     heard: RwLock<HashMap<String, Heard>>,
+    aired: RwLock<HashMap<String, Aired>>,
     /// Plays the server hasn't been told about, oldest first.
     plays: Mutex<Vec<Play>>,
     reporting: Mutex<()>,
@@ -158,9 +159,10 @@ enum Request {
     Tracks { albums: Vec<String> },
     PlaylistTracks { id: String },
     Home { playing: Option<String> },
-    Heard { album: String, track: String, #[serde(default)] from: f64 },
+    /// With `radio`, a radio chose it, so its record isn't one to pick up again.
+    Heard { album: String, track: String, #[serde(default)] from: f64, #[serde(default)] radio: bool },
     /// Enough of a song was heard to count. The server is told now, or as soon as it can be reached.
-    Played { track: String, ms: u64 },
+    Played { album: String, track: String, ms: u64, #[serde(default)] radio: bool },
     Sync,
     Search { text: String, limit: usize },
     /// The record to play after `album`. Without `ask` it answers from what's saved, without the server.
@@ -274,6 +276,7 @@ impl Engine {
             library: RwLock::new(library),
             palettes: RwLock::new(palettes),
             heard: RwLock::new(read(&dir.join("heard.json")).unwrap_or_default()),
+            aired: RwLock::new(read(&dir.join("aired.json")).unwrap_or_default()),
             plays: Mutex::new(read(&dir.join("plays.json")).unwrap_or_default()),
             reporting: Mutex::new(()),
             learning: Mutex::new(()),
@@ -284,6 +287,14 @@ impl Engine {
 
     fn server(&self) -> Result<Server> {
         self.server.read().unwrap().clone().ok_or_else(|| "no-server".into())
+    }
+
+    fn air(&self, album: &str, at: u64) -> Result<()> {
+        let l = self.library.read().unwrap();
+        let mut aired = self.aired.write().unwrap();
+        let before = l.albums.iter().find(|a| a.id == album).and_then(|a| home::chosen(a, &aired));
+        aired.insert(album.into(), Aired { at, before });
+        save(&self.dir.join("aired.json"), &*aired)
     }
 
     /// Tells the server about plays, one at a time and in order. The first that can't be sent keeps the rest waiting.
@@ -526,18 +537,21 @@ impl Engine {
                 v(serde_json::to_value(albums.iter().filter_map(|a| l.tracks.get(a)).flatten().collect::<Vec<_>>()))
             }
             Request::PlaylistTracks { id } => v(serde_json::to_value(self.library.read().unwrap().playlists.iter().find(|p| p.id == id).map_or(&[][..], |p| &p.tracks))),
-            Request::Home { playing } => v(serde_json::to_value(home::home(&self.library.read().unwrap(), &self.heard.read().unwrap(), playing.as_deref()))),
-            Request::Heard { album, track, from } => {
+            Request::Home { playing } => v(serde_json::to_value(home::home(&self.library.read().unwrap(), &self.heard.read().unwrap(), &self.aired.read().unwrap(), playing.as_deref()))),
+            Request::Heard { album, track, from, radio } => {
                 let at = now();
+                if radio { self.air(&album, at)?; return Ok(Value::Null) }
                 let mut h = self.heard.write().unwrap();
                 h.insert(album, Heard { at, track, from });
                 save(&self.dir.join("heard.json"), &*h)?;
                 Ok(Value::Null)
             }
-            Request::Played { track, ms } => {
+            Request::Played { album, track, ms, radio } => {
+                let at = now();
+                if radio { self.air(&album, at)? }
                 {
                     let mut l = self.plays.lock().unwrap();
-                    l.push(Play { server: self.server()?.id, track, ms, at: now() });
+                    l.push(Play { server: self.server()?.id, track, ms, at });
                     let extra = l.len().saturating_sub(2000);
                     l.drain(..extra);
                     save(&self.dir.join("plays.json"), &*l)?;

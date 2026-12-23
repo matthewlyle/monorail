@@ -41,6 +41,7 @@ Two sections. **Decided.**
 
 - The same album never appears in both. Pick up again wins.
 - When something is playing, it isn't also in Pick up again.
+- Songs a radio plays don't bring their album into it. Only albums you chose are there. **Decided.** The other app can't tell which plays were a radio's, so there they still count.
 - Before any listening history exists, Home shows only Newly added.
 
 About 930 of the 968 albums were added this year, nearly all in the last month, so Newly added stays one short row and never becomes a second Albums tab.

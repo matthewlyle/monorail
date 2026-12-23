@@ -114,10 +114,10 @@ let settings: UserDefaults = {
         player.next = { [weak self] in self?.advance() }
         player.previous = { [weak self] in self?.previous() }
         player.upcoming = { [weak self] in self.flatMap { s in (s.queue.first { s.canPlay($0.track) } ?? s.after.first { s.canPlay($0.track) })?.track } }
-        let note = { [engine] (t: Track, at: Double) in _ = Task { let _: Done? = try? await engine.call("heard", ["album": t.album, "track": t.id, "from": at]) } }
-        player.heard = { [weak self] t, at in self?.justPlayed.insert(t.album); note(t, at) }
+        let note = { [engine] (q: Queued, at: Double) in _ = Task { let _: Done? = try? await engine.call("heard", ["album": q.track.album, "track": q.track.id, "from": at, "radio": q.stray]) } }
+        player.heard = { [weak self] q, at in self?.justPlayed.insert(q.track.album); note(q, at) }
         player.noting = note
-        player.counted = { [engine] t in Task { let _: Done? = try? await engine.call("played", ["track": t.id, "ms": t.ms]) } }
+        player.counted = { [engine] q in Task { let _: Done? = try? await engine.call("played", ["album": q.track.album, "track": q.track.id, "ms": q.track.ms, "radio": q.stray]) } }
         player.ahead = { [weak self] in self.map { Array(($0.queue + $0.after).prefix(200)) } ?? [] }
         player.reached = { [weak self] id in self?.reached(id) }
         player.over = { [weak self] l in

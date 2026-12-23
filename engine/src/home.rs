@@ -13,6 +13,20 @@ pub struct Heard {
     pub from: f64,
 }
 
+/// A radio played something from this record. That isn't choosing the record, so Home goes by what came before.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Aired {
+    /// When the radio last did.
+    pub at: u64,
+    /// The last play Plex had that wasn't a radio's.
+    pub before: Option<u64>,
+}
+
+impl Aired {
+    /// Whether a play Plex has is one of the radio's.
+    fn covers(&self, played: u64) -> bool { Some(played) > self.before && played <= self.at + 60 }
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Again {
     pub album: String,
@@ -42,15 +56,23 @@ pub fn last_played(a: &Album, heard: &HashMap<String, Heard>) -> Option<u64> {
     a.played.max(heard.get(&a.id).map(|h| h.at))
 }
 
-pub(crate) fn home(l: &Library, heard: &HashMap<String, Heard>, playing: Option<&str>) -> Home {
+/// The last play Plex has that wasn't a radio's.
+pub(crate) fn chosen(a: &Album, aired: &HashMap<String, Aired>) -> Option<u64> {
+    match aired.get(&a.id) {
+        Some(x) if a.played.is_some_and(|p| x.covers(p)) => x.before,
+        _ => a.played,
+    }
+}
+
+pub(crate) fn home(l: &Library, heard: &HashMap<String, Heard>, aired: &HashMap<String, Aired>, playing: Option<&str>) -> Home {
     let mut recent: Vec<_> = l.albums.iter().filter(|a| Some(a.id.as_str()) != playing)
-        .filter_map(|a| last_played(a, heard).map(|at| (at, a))).collect();
+        .filter_map(|a| chosen(a, aired).max(heard.get(&a.id).map(|h| h.at)).map(|at| (at, a))).collect();
     recent.sort_by(|a, b| b.0.cmp(&a.0));
     recent.truncate(9);
     let again: Vec<Again> = recent.iter().map(|(at, a)| {
         let tracks = l.tracks.get(&a.id).map_or(&[][..], |t| t);
         let here = heard.get(&a.id).filter(|h| h.at == *at).and_then(|h| Some((tracks.iter().position(|t| t.id == h.track)?, h.from)));
-        let reached = here.map(|h| h.0).or_else(|| tracks.iter().enumerate().filter_map(|(i, t)| Some((t.played?, i))).max().map(|m| m.1));
+        let reached = here.map(|h| h.0).or_else(|| tracks.iter().enumerate().filter_map(|(i, t)| Some((t.played.filter(|p| !aired.get(&a.id).is_some_and(|x| x.covers(*p)))?, i))).max().map(|m| m.1));
         let from = here.map_or(0.0, |h| h.1);
         // Without a time, the first song is just the start, and the last means it was finished.
         let track = reached.filter(|i| from > 0.0 || *i > 0 && i + 1 < tracks.len());
@@ -93,34 +115,50 @@ mod tests {
     #[test]
     fn a_record_left_partway_says_where() {
         let l = library(vec![album("a", "x", 0, Some(5))], vec![tracks("a", &[Some(4), Some(5), None])]);
-        assert_eq!(home(&l, &HashMap::new(), None).again, [Again { album: "a".into(), track: Some(1), title: Some("song 1".into()), from: 0.0 }]);
+        assert_eq!(home(&l, &HashMap::new(), &HashMap::new(), None).again, [Again { album: "a".into(), track: Some(1), title: Some("song 1".into()), from: 0.0 }]);
     }
 
     #[test]
     fn a_finished_record_starts_again() {
         let l = library(vec![album("a", "x", 0, Some(5))], vec![tracks("a", &[None, Some(5)])]);
-        assert_eq!(home(&l, &HashMap::new(), None).again[0].track, None);
+        assert_eq!(home(&l, &HashMap::new(), &HashMap::new(), None).again[0].track, None);
     }
 
     #[test]
     fn what_was_heard_here_beats_older_plays_from_plex() {
         let l = library(vec![album("a", "x", 0, Some(5)), album("b", "x", 0, Some(7))], vec![tracks("a", &[None, Some(5), None, None])]);
         let heard = HashMap::from([("a".to_string(), Heard { at: 9, track: "a2".into(), from: 61.5 })]);
-        let h = home(&l, &heard, None);
+        let h = home(&l, &heard, &HashMap::new(), None);
         assert_eq!((h.again[0].album.as_str(), h.again[0].track, h.again[0].from), ("a", Some(2), 61.5));
     }
 
     #[test]
     fn the_last_song_left_partway_isnt_finished() {
         let l = library(vec![album("a", "x", 0, None)], vec![tracks("a", &[None, None])]);
-        let left = |from| home(&l, &HashMap::from([("a".to_string(), Heard { at: 9, track: "a1".into(), from })]), None).again[0].track;
+        let left = |from| home(&l, &HashMap::from([("a".to_string(), Heard { at: 9, track: "a1".into(), from })]), &HashMap::new(), None).again[0].track;
         assert_eq!((left(30.0), left(0.0)), (Some(1), None));
+    }
+
+    #[test]
+    fn a_radio_doesnt_bring_a_record_back() {
+        let l = library(vec![album("a", "x", 0, Some(500)), album("b", "x", 0, Some(500)), album("c", "x", 0, Some(300))], vec![tracks("b", &[Some(500), Some(100), None])]);
+        let aired = HashMap::from([("a".to_string(), Aired { at: 500, before: None }), ("b".to_string(), Aired { at: 500, before: Some(100) })]);
+        let again = home(&l, &HashMap::new(), &aired, None).again;
+        assert_eq!(again.iter().map(|a| (a.album.as_str(), a.track)).collect::<Vec<_>>(), [("c", None), ("b", Some(1))]);
+    }
+
+    #[test]
+    fn a_record_chosen_after_a_radio_played_it_comes_back() {
+        let l = library(vec![album("a", "x", 0, Some(900)), album("b", "x", 0, Some(500))], vec![]);
+        let aired = ["a", "b"].map(|a| (a.to_string(), Aired { at: 500, before: None })).into();
+        let heard = HashMap::from([("b".to_string(), Heard { at: 700, track: "b0".into(), from: 0.0 })]);
+        assert_eq!(home(&l, &heard, &aired, None).again.iter().map(|a| a.album.as_str()).collect::<Vec<_>>(), ["a", "b"]);
     }
 
     #[test]
     fn the_playing_record_is_in_neither_section() {
         let l = library(vec![album("a", "x", 9, Some(5)), album("b", "y", 8, None)], vec![]);
-        let h = home(&l, &HashMap::new(), Some("a"));
+        let h = home(&l, &HashMap::new(), &HashMap::new(), Some("a"));
         assert!(h.again.is_empty());
         assert_eq!(h.new, [New { albums: vec!["b".into()], artist: None }]);
     }
@@ -129,7 +167,7 @@ mod tests {
     fn three_records_that_arrived_together_share_a_stack() {
         let d = 100 * DAY;
         let l = library(vec![album("a", "x", d, None), album("b", "y", d - 5, None), album("c", "x", d - DAY, None), album("e", "x", d - 2 * DAY, None), album("f", "x", d - 9 * DAY, None)], vec![]);
-        let h = home(&l, &HashMap::new(), None);
+        let h = home(&l, &HashMap::new(), &HashMap::new(), None);
         assert_eq!(h.new, [
             New { albums: vec!["a".into(), "c".into(), "e".into()], artist: Some("x".into()) },
             New { albums: vec!["b".into()], artist: None },

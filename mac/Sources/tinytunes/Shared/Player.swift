@@ -26,12 +26,12 @@ import SwiftUI
     @ObservationIgnored var over: ([Queued]) -> Void = { _ in }
     /// Something changed that has to be remembered, in case the app is closed while a room plays.
     @ObservationIgnored var kept: () -> Void = {}
-    @ObservationIgnored var heard: (Track, Double) -> Void = { _, _ in }
+    @ObservationIgnored var heard: (Queued, Double) -> Void = { _, _ in }
     /// Where the song has got to, for picking it up again later.
-    @ObservationIgnored var noting: (Track, Double) -> Void = { _, _ in }
+    @ObservationIgnored var noting: (Queued, Double) -> Void = { _, _ in }
     @ObservationIgnored private var noted = 0.0
     /// Enough of a song has been heard for Plex to count it as played.
-    @ObservationIgnored var counted: (Track) -> Void = { _ in }
+    @ObservationIgnored var counted: (Queued) -> Void = { _ in }
     @ObservationIgnored private(set) var told = false
     /// The room it plays in, or nil for this device.
     private(set) var room: Room?
@@ -268,22 +268,22 @@ import SwiftUI
         startTimes.append(Double(d.components.seconds) * 1e3 + Double(d.components.attoseconds) / 1e15)
         self.asked = nil
         guard let s = song else { return }
-        heard(s.track, seconds)
+        heard(s, seconds)
         prepare()
     }
 
     /// A song that's all but over is left at its start.
     private func note() {
-        guard let t = song?.track else { return }
+        guard let s = song else { return }
         noted = seconds
-        noting(t, Double(t.ms) / 1000 - seconds < 10 ? 0 : seconds)
+        noting(s, Double(s.track.ms) / 1000 - seconds < 10 ? 0 : seconds)
     }
 
     /// A song counts once nine tenths of it has gone by, the same as in Plex's own apps. A jump on its own doesn't count.
     private func tally(_ by: Double) {
         guard !told, playing, by > 0, by < 5, let s = song, s.track.ms > 0, seconds >= Double(s.track.ms) / 1000 * 0.9 else { return }
         told = true
-        counted(s.track)
+        counted(s)
     }
 
     /// Loads the start of whatever comes next. Called again when the queue changes.
@@ -611,8 +611,8 @@ import SwiftUI
         let d = ContinuousClock.now - mark.when, due = l.reduce(0) { $0 + Double($1.track.ms) / 1000 } - mark.at + at
         guard Double(d.components.seconds) >= due - 5 else { return false }
         for (i, s) in l.enumerated() where i > 0 || !told {
-            if i > 0 { heard(s.track, 0) }
-            counted(s.track)
+            if i > 0 { heard(s, 0) }
+            counted(s)
         }
         return true
     }
@@ -668,7 +668,7 @@ import SwiftUI
             }
             playing = s.state != "paused"
             publish()
-            heard(q.track, 0)
+            heard(q, 0)
             return prepare()
         }
         switch s.state {
