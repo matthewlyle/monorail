@@ -163,6 +163,8 @@ import SwiftUI
     func fill() {
         guard let v = view else { return }
         v.queue.isHidden = stage != .ready
+        (NSApp.delegate as? Delegate)?.retab()
+        leaveMissingTab()
         showHome()
         for t in Tab.allCases where t != .home { show(t) }
         v.pages.warm()
@@ -187,13 +189,16 @@ import SwiftUI
     override func retabbed() {
         (NSApp.delegate as? Delegate)?.retab()
         guard let v = view else { return }
-        if !tabs.contains(tab) {
-            let was = tab
-            change(.home)
-            v.pages.clear(was)
-        }
+        leaveMissingTab()
         (v.pages.tabs[.home] as? HomePage)?.show(rows)
         v.pages.warm()
+    }
+
+    private func leaveMissingTab() {
+        guard !tabs.contains(tab) else { return }
+        let was = tab
+        change(.home)
+        view?.pages.clear(was)
     }
 
     /// A list without a tab, over Home.
@@ -217,7 +222,7 @@ import SwiftUI
 
     /// The lists without a tab, for Home: the latest you played, then by name.
     private var rows: [(Tab, [Entry])] {
-        Tab.allCases.filter { !tabs.contains($0) }.map { t in
+        filledTabs.filter { !tabs.contains($0) }.map { t in
             let l = switch t {
             case .artists: lists.artists(.played)
             case .playlists: lists.playlists(.played, heard: heardPlaylists)
@@ -229,7 +234,7 @@ import SwiftUI
     }
 
     func go(to t: Tab) {
-        guard stage == .ready, let v = view else { return }
+        guard stage == .ready, filledTabs.contains(t), let v = view else { return }
         endSearch()
         guard tabs.contains(t) else { return open(list: t) }
         if queueOpen { showQueue(false); if t == tab || isOpen { return } }
@@ -274,17 +279,17 @@ import SwiftUI
     }
 
     private func push(_ title: String, _ e: [Entry], from: (Shelf, Int)?) {
-        view?.pages.push(Heading(title: title, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() }), e, from: from)
+        view?.pages.push(Heading(title: title, back: { [weak self] in self?.back() }), e, from: from)
     }
 
-    private func push(artist name: String, from: (Shelf, Int)?, face: ArtistPage.Face? = nil) {
+    private func push(artist name: String, from: (Shelf, Int)?, face: CGImage? = nil) {
         view?.pages.push(artist: name, lists.by(name), from: from, face: face, back: { [weak self] in self?.back() }, play: { [weak self] in self?.playPage() })
     }
 
     func back() { if view?.pages.isDeep == true { view?.pages.back() } }
 
     /// An artist's page, from Room, search or another artist. One that's already there under Room is only uncovered.
-    func openArtist(_ name: String, face: ArtistPage.Face? = nil) {
+    func openArtist(_ name: String, face: CGImage? = nil) {
         guard !lists.by(name).isEmpty else { return }
         openPage { if face != nil || (view?.pages.current as? ArtistPage)?.name != name { push(artist: name, from: nil, face: face) } }
     }

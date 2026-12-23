@@ -192,6 +192,25 @@ final class Shelf: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// The bottom of the window, on a page whose rows rise into place as they come in.
+    var low: CGFloat? {
+        didSet {
+            guard low != oldValue, !gathering else { return }
+            quietly {
+                for (i, t) in tiles where i >= columns {
+                    let y = rect(i).midY
+                    if t.box.position.y != y { t.box.position.y = y }
+                }
+                if selected != nil { circle() }
+            }
+        }
+    }
+    private func lift(_ y: CGFloat) -> CGFloat {
+        guard let low, y > 0 else { return 0 }
+        let u = 1 - max(0, min(1, (low - y) / 220))
+        return 27 * u * u
+    }
+
     /// The whole tile.
     func rect(_ i: Int) -> CGRect {
         let tall = side + Self.caption
@@ -200,7 +219,8 @@ final class Shelf: NSView {
             if hero, i == 0 { return CGRect(x: margin, y: 8, width: wide, height: tall) }
             return CGRect(x: margin + (hero ? wide + 20 : 0) + CGFloat(hero ? i - 1 : i) * (side + 20), y: 8, width: side, height: tall)
         }
-        return CGRect(x: margin + CGFloat(i % columns) * (side + Self.gap), y: CGFloat(i / columns) * (tall + Self.line), width: side, height: tall)
+        let y = CGFloat(i / columns) * (tall + Self.line)
+        return CGRect(x: margin + CGFloat(i % columns) * (side + Self.gap), y: y + lift(y), width: side, height: tall)
     }
 
     /// The cover inside the tile that grows into the window.

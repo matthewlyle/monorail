@@ -104,7 +104,7 @@ final class ArtistPage: Page {
         if let f = a.logo, let i = ArtStore.clear(f) { logo.image = UIImage(cgImage: i) }
         lettering.isHidden = logo.image != nil
         fill()
-        bare = aspect == nil && a.photo == nil && a.art == nil && a.back == nil
+        bare = aspect == nil && !a.hasPicture
         let shrinks = bare && laid != .zero && !model.calm
         laid = .zero
         if shrinks { spring(0.42) { self.arrange() } } else { arrange() }

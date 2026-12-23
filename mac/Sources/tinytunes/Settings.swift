@@ -82,7 +82,7 @@ final class SettingsWindow: NSWindow {
 
     /// Down goes past the tabs, which are side by side.
     func move(_ by: Int, _ model: Model, down: Bool = false) {
-        var tabs = Tab.allCases.dropFirst().map(Spot.tab)
+        var tabs = model.filledTabs.dropFirst().map(Spot.tab)
         if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
         let all = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } } + tabs + (asking ? [.cancel, .out] : [.out])
         guard let i = (at ?? model.shelfmark.map { .library($0) }).flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
@@ -132,7 +132,7 @@ private struct SettingsPage: View {
                 GroupName("Tabs").padding(.top, 14)
                 TabPicker().id("tabs")
                 Text("Lists without a tab are at the bottom of Home.").font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 10)
-                    .opacity(model.tabs.count < Tab.allCases.count ? 1 : 0).accessibilityHidden(model.tabs.count == Tab.allCases.count)
+                    .opacity(model.tabs.count < model.filledTabs.count ? 1 : 0).accessibilityHidden(model.tabs.count == model.filledTabs.count)
                 GroupName("Plex").padding(.top, 14)
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -201,14 +201,14 @@ private struct GroupName: View {
     }
 }
 
-/// Which lists have a tab. Home always has one, so it isn't here.
+/// Which lists have a tab. Home always has one, so it isn't here, and neither is an empty list.
 private struct TabPicker: View {
     @Environment(Model.self) private var model
     @Environment(Keys.self) private var keys
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(Tab.allCases.dropFirst(), id: \.self) { t in
+            ForEach(model.filledTabs.dropFirst(), id: \.self) { t in
                 let on = model.tabs.contains(t)
                 Button { model.choose(t) } label: {
                     VStack(spacing: 7) {
