@@ -1,113 +1,236 @@
 import SwiftUI
 
-/// Which library plays, and signing out. A sheet as tall as what's in it.
-final class SettingsSheet: UIHostingController<SettingsPage> {
-    private var tall: CGFloat = 420
+/// Settings, and the list of libraries one page in. A sheet as tall as the page you're on.
+final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
+    enum Part { case first, library }
+    @Observable final class State {
+        var part = Part.first
+        /// The space under a page that the sheet's bottom edge needs.
+        var low: CGFloat = 0
+        /// Goes up when the list is about to come in, so it can find the library in use.
+        var opened = 0
+    }
+
+    private let state = State()
+    private var pages: [Part: UIViewController] = [:], tall: [Part: CGFloat] = [:], most = CGFloat.infinity
+    private var part: Part { state.part }
 
     init() {
-        super.init(rootView: SettingsPage())
-        rootView.grew = { [weak self] h in self?.fit(h) }
-        rootView.close = { [weak self] in self?.dismiss(animated: true) }
-        view.backgroundColor = UIColor(white: 0.08, alpha: 1)
+        super.init(nibName: nil, bundle: nil)
         overrideUserInterfaceStyle = .dark
         guard let s = sheetPresentationController else { return }
-        s.detents = [.custom(identifier: .init("fit")) { [weak self] c in min(self?.tall ?? 420, c.maximumDetentValue) }]
+        s.detents = [.custom(identifier: .init("fit")) { [weak self] c in
+            guard let self else { return 420 }
+            most = c.maximumDetentValue
+            return min(tall[part] ?? 420, most)
+        }]
         s.prefersGrabberVisible = true
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(white: 0.08, alpha: 1)
+        add(.first, SettingsPage(state: state, grew: { [weak self] in self?.fit($0, .first) }, close: { [weak self] in self?.dismiss(animated: true) }, open: { [weak self] in self?.enter() }))
+        add(.library, LibraryPage(state: state, grew: { [weak self] in self?.fit($0, .library) }, back: { [weak self] in self?.go(.first) }))
+        let g = UIPanGestureRecognizer(target: self, action: #selector(pulled))
+        g.delegate = self
+        view.addGestureRecognizer(g)
+    }
+
+    private func add(_ p: Part, _ page: some View) {
+        let c = UIHostingController(rootView: page)
+        c.safeAreaRegions = []
+        c.view.backgroundColor = .clear
+        addChild(c)
+        view.addSubview(c.view)
+        c.didMove(toParent: self)
+        pages[p] = c
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let low = view.safeAreaInsets.bottom
+        if state.low != low { state.low = low }
+        // Each page keeps its own height, so nothing in it moves while the sheet grows or shrinks around it.
+        UIView.performWithoutAnimation {
+            for (p, c) in pages {
+                let s = CGSize(width: view.bounds.width, height: min(tall[p] ?? 420, most) + low)
+                if c.view.bounds.size != s {
+                    c.view.bounds.size = s
+                    c.view.layoutIfNeeded()
+                }
+                c.view.center = CGPoint(x: s.width / 2, y: s.height / 2)
+            }
+        }
+        if pulling == nil { place(part == .library ? 1 : 0) }
+    }
+
     override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); model.piles.clear() }
 
-    private func fit(_ h: CGFloat) {
-        guard abs(h - tall) > 0.5 else { return }
-        tall = h
+    private func fit(_ h: CGFloat, _ p: Part) {
+        guard abs(h - (tall[p] ?? 420)) > 0.5 else { return }
+        tall[p] = h
+        view.setNeedsLayout()
+        if p == part { resize() }
+    }
+
+    private func resize(_ also: @escaping () -> Void = {}) {
         guard let s = sheetPresentationController else { return }
-        if view.window == nil || model.calm { s.invalidateDetents() } else { s.animateChanges { s.invalidateDetents() } }
+        if view.window == nil || model.calm { s.invalidateDetents(); also() } else { s.animateChanges { s.invalidateDetents(); also() } }
+    }
+
+    // MARK: Going between them
+
+    /// It grows out of the button that opens it. On the list, a swipe to the right goes back a page and doesn't close it.
+    func grow(from v: UIView) {
+        let o = Transition.ZoomOptions()
+        o.interactiveDismissShouldBegin = { [weak self] c in self?.part != .library || c.velocity.dy > abs(c.velocity.dx) }
+        preferredTransition = .zoom(options: o) { [weak v] _ in v }
+    }
+
+    /// 0 is the first page, 1 is the list.
+    private func place(_ t: CGFloat) {
+        let w = view.bounds.width
+        for (p, c) in pages {
+            let x = p == .first ? -0.3 * w * t : w * (1 - t)
+            c.view.transform = model.calm ? .identity : CGAffineTransform(translationX: x, y: 0)
+            c.view.alpha = p == .first ? 1 - t : t
+            c.view.isUserInteractionEnabled = p == part
+            c.view.accessibilityElementsHidden = p != part
+        }
+    }
+
+    private func enter() {
+        state.opened += 1
+        DispatchQueue.main.async { self.go(.library) }
+    }
+
+    private func go(_ p: Part) {
+        pulling = nil
+        state.part = p
+        let t: CGFloat = p == .library ? 1 : 0
+        resize { if !model.calm { self.place(t) } }
+        if model.calm { UIView.animate(withDuration: 0.2) { self.place(t) } }
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        if part == .library { go(.first) } else { dismiss(animated: true) }
+        return true
+    }
+
+    /// How far the list has been pulled back towards the right.
+    private var pulling: CGFloat?
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard part == .library, let v = (g as? UIPanGestureRecognizer)?.velocity(in: view) else { return false }
+        return v.x > abs(v.y)
+    }
+    @objc private func pulled(_ g: UIPanGestureRecognizer) {
+        let w = max(1, view.bounds.width), x = max(0, g.translation(in: view).x)
+        switch g.state {
+        case .began,
+             .changed where pulling != nil:
+            pulling = min(1, x / w)
+            place(1 - pulling!)
+        case .ended where pulling != nil: go(x + g.velocity(in: view).x * 0.2 > w / 2 ? .first : .library)
+        case .cancelled where pulling != nil: go(.library)
+        default: break
+        }
     }
 }
 
-struct SettingsPage: View {
-    var grew: (CGFloat) -> Void = { _ in }, close: () -> Void = {}
+/// A title with a round button, over whatever is on the page.
+private struct SheetPage<Content: View>: View {
+    let state: SettingsSheet.State, part: SettingsSheet.Part, grew: (CGFloat) -> Void, leave: () -> Void
+    @ViewBuilder let content: Content
+    @AccessibilityFocusState private var heard: Bool
+
+    var body: some View {
+        let list = part == .library
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                if list { round("chevron.left", "Back") }
+                Text(list ? "Library" : "Settings").font(.system(size: Type.points(22), weight: .bold, design: .rounded))
+                    .accessibilityAddTraits(.isHeader).accessibilityFocused($heard)
+                Spacer(minLength: 0)
+                if !list { round("xmark", "Close") }
+            }
+            .padding(.leading, list ? 20 : 34).padding(.trailing, 20).padding(.top, 22).padding(.bottom, 4)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .padding(.horizontal, 20).padding(.bottom, 24)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0 + 26 + max(44, Type.tall(27, 22))) }
+                    .padding(.bottom, state.low)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .foregroundStyle(.white)
+        .task(id: state.part) {
+            // The first time is the sheet opening, which VoiceOver follows by itself.
+            guard state.opened > 0, state.part == part else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { heard = true }
+        }
+    }
+
+    private func round(_ icon: String, _ name: String) -> some View {
+        Button(action: leave) { Image(systemName: icon).font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(.circle) }
+            .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(name)
+    }
+}
+
+private struct SettingsPage: View {
+    let state: SettingsSheet.State, grew: (CGFloat) -> Void, close: () -> Void, open: () -> Void
     @State private var asking = false
     @State private var clearing = false
     /// What downloads take up, in every library.
     @State private var used = 0
 
     var body: some View {
-        let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
-        VStack(spacing: 0) {
-            HStack {
-                Text("Settings").font(.system(size: Type.points(22), weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button(action: close) { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(.circle) }
-                    .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Close")
-            }
-            .padding(.leading, 34).padding(.trailing, 20).padding(.top, 22).padding(.bottom, 4)
-            ScrollViewReader { reader in ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    choice("Offline", "Shows and plays only what you've downloaded. New downloads wait.", Bindable(model).staysOffline)
-                        .background(panel, in: .rect(cornerRadius: 18)).padding(.top, 14)
-                    if l.servers.isEmpty {
-                        HStack(spacing: 10) {
-                            if !model.listed { ProgressView() }
-                            Text(model.listed ? "Can't reach Plex." : "Finding your libraries").font(small).foregroundStyle(muted)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 110)
-                    }
-                    ForEach(l.servers) { ServerGroup(server: $0) }
-                    if !l.servers.isEmpty {
-                        Text(model.refusal ?? "Changing library stops the music and empties the queue.").font(small).foregroundStyle(muted)
-                            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
-                    }
-                    GroupName(name: "Tabs").padding(.top, 14)
-                    TabPicker()
-                    GroupName(name: "Mobile data").padding(.top, 14)
-                    VStack(spacing: 0) {
-                        choice("Send smaller songs", "Your server makes them 320 kbps. On Wi-Fi you get the original files.", Bindable(model).savesData)
-                        Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 14)
-                        choice("Download on mobile data", "Otherwise downloads wait for Wi-Fi.", Bindable(model.downloads).roams)
-                    }
-                    .background(panel).clipShape(.rect(cornerRadius: 18))
-                    if used > 0 { kept }
-                    GroupName(name: "Plex").padding(.top, 14)
-                    account(l.who)
+        SheetPage(state: state, part: .first, grew: grew, leave: close) {
+            InUse(open: open).background(panel).clipShape(.rect(cornerRadius: 18)).padding(.top, 14)
+            GroupName(name: "Downloads and data").padding(.top, 4)
+            VStack(spacing: 0) {
+                choice("Offline", "Only what you've downloaded", Bindable(model).staysOffline)
+                line
+                choice("Smaller songs on mobile data", nil, Bindable(model).savesData)
+                line
+                choice("Download on mobile data", nil, Bindable(model.downloads).roams)
+                if used > 0 {
+                    line
+                    kept
                 }
-                .padding(.horizontal, 20).padding(.bottom, 24)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0 + 26 + max(44, Type.tall(27, 22))) }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(model.calm ? nil : .snappy(duration: 0.4)) { reader.scrollTo(m) } } }
-            }
+            .background(panel).clipShape(.rect(cornerRadius: 18))
+            TabPicker()
+            account(model.listing.who).padding(.top, 18)
         }
-        .foregroundStyle(.white)
-        .animation(model.calm ? nil : .snappy(duration: 0.25), value: asking)
-        .animation(model.calm ? nil : .snappy(duration: 0.25), value: clearing)
-        .animation(model.calm ? nil : .snappy(duration: 0.25), value: used > 0)
-        .task(id: [all.count, model.listed ? 1 : 0]) { await model.piles.show(all, ask: model.listed) }
-        .task(id: model.heading) {
-            guard let m = model.heading, let n = l.servers.first(where: { $0.id == m.server })?.libraries.first(where: { $0.section == m.section })?.albums else { return }
-            await model.piles.grow(m, albums: n)
-        }
+        .animation(quick, value: asking)
+        .animation(quick, value: clearing)
+        .animation(quick, value: used > 0)
         .task(id: model.downloads.bytes) { used = await model.downloads.measure() }
     }
 
-    private func choice(_ t: String, _ why: String, _ on: Binding<Bool>) -> some View {
+    private var quick: Animation? { model.calm ? nil : .snappy(duration: 0.25) }
+
+    private var line: some View { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 14) }
+
+    private func choice(_ t: String, _ why: String?, _ on: Binding<Bool>) -> some View {
         Toggle(isOn: on) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(t).font(strong)
-                Text(why).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                Text(t).font(strong).fixedSize(horizontal: false, vertical: true)
+                if let why { Text(why).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
             }
         }
-        .toggleStyle(Switch()).padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64)
+        .toggleStyle(Switch()).padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 58)
     }
 
-    @ViewBuilder private var kept: some View {
-        GroupName(name: "Downloads").padding(.top, 14)
+    private var kept: some View {
         VStack(alignment: .leading, spacing: 14) {
             beside {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(clearing ? "Remove every download?" : Int64(used).formatted(.byteCount(style: .file))).font(strong).monospacedDigit()
-                    Text(clearing ? "This covers all your libraries. Nothing on your server changes." : "Used on this iPhone").font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                    Text(clearing ? "Remove every download?" : "\(Int64(used).formatted(.byteCount(style: .file))) downloaded").font(strong).monospacedDigit()
+                    if clearing { Text("This covers all your libraries. Nothing on your server changes.").font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !clearing { pill("Remove all", on: false) { clearing = true }.fixedSize() }
@@ -119,17 +242,15 @@ struct SettingsPage: View {
                 }
             }
         }
-        .padding(14).frame(minHeight: 64).background(panel, in: .rect(cornerRadius: 18))
+        .padding(.horizontal, 14).padding(.vertical, clearing || Type.isLarge ? 14 : 7).frame(minHeight: 58)
     }
 
     private func account(_ who: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             beside {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(asking ? "Sign out of Plex?" : "Signed in").font(strong)
-                    if asking || !who.isEmpty {
-                        Text(asking ? used > 0 ? "The music stops and your downloads are removed. Nothing on your server changes." : "The music stops. Nothing on your server changes." : who).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(asking ? "Sign out of Plex?" : who.isEmpty ? "Plex" : who).font(strong).lineLimit(Type.isLarge ? 3 : 1).truncationMode(.middle)
+                    if asking { Text(used > 0 ? "The music stops and your downloads are removed. Nothing on your server changes." : "The music stops. Nothing on your server changes.").font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !asking { pill("Sign out", on: false) { asking = true }.fixedSize() }
@@ -141,7 +262,7 @@ struct SettingsPage: View {
                 }
             }
         }
-        .padding(14).frame(minHeight: 64).background(panel, in: .rect(cornerRadius: 18))
+        .padding(.horizontal, 14).padding(.vertical, asking || Type.isLarge ? 14 : 7).frame(minHeight: 58).background(panel, in: .rect(cornerRadius: 18))
     }
 
     /// With large text, a button goes under its words.
@@ -182,6 +303,33 @@ private struct Switch: ToggleStyle {
     }
 }
 
+/// The library in use, with its covers. It opens the list of all of them.
+private struct InUse: View {
+    let open: () -> Void
+
+    var body: some View {
+        let m = model.shelfmark, s = model.listing.servers.first { $0.id == m?.server }, l = s?.libraries.first { $0.section == m?.section }
+        let count = Lists.count(l?.albums ?? model.lists.library.albums.count, "album")
+        let next = model.listing.servers.first { $0.id == model.heading?.server }?.libraries.first { $0.section == model.heading?.section }
+        let name = l?.title ?? model.libraryName, more = next.map { "Getting \($0.title)" } ?? [s?.name, count].compactMap(\.self).joined(separator: ", ")
+        Button { Touch.step(); open() } label: {
+            HStack(spacing: 14) {
+                Pile(cards: m.flatMap { model.piles.cards[$0] } ?? [], on: false, side: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(strong).lineLimit(Type.isLarge ? 2 : 1)
+                    Text(more).font(small).foregroundStyle(muted).monospacedDigit().lineLimit(Type.isLarge ? 3 : 1)
+                }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(muted)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 68).contentShape(.rect)
+        }
+        .buttonStyle(Row(top: 18, bottom: 18))
+        .accessibilityElement(children: .ignore).accessibilityLabel("Library, \(name), \(more)").accessibilityHint("Shows all your libraries.").accessibilityAddTraits(.isButton)
+        .accessibilityAction { open() }
+    }
+}
+
 /// White tiles are the tabs beside Home. When they're all taken, you switch one off first.
 private struct TabPicker: View {
     @State private var full = 0
@@ -189,29 +337,45 @@ private struct TabPicker: View {
     @State private var dimming: Task<Void, Never>?
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: Type.isLarge ? 1 : 2), spacing: 10) {
-            ForEach(model.filledTabs.dropFirst(), id: \.self) { t in
-                let on = model.bar.contains(t)
-                Button { press(t, on) } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Image(systemName: t.icon).font(.system(size: 22, weight: .medium)).frame(height: 28)
-                        Spacer(minLength: 8)
-                        Text(t.name).font(strong)
+        GroupName(name: "Tabs, up to three", lit: lit).padding(.top, 4)
+        if Type.isLarge {
+            VStack(spacing: 10) { tiles }
+        } else {
+            HStack(spacing: 6) { tiles }.padding(8).background(panel, in: .rect(cornerRadius: 22))
+        }
+    }
+
+    private var tiles: some View {
+        ForEach(model.filledTabs.dropFirst(), id: \.self) { t in
+            let on = model.bar.contains(t), large = Type.isLarge
+            Button { press(t, on) } label: {
+                Group {
+                    if large {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Image(systemName: t.icon).font(.system(size: 22, weight: .medium)).frame(height: 28)
+                            Spacer(minLength: 8)
+                            Text(t.name).font(strong)
+                        }
+                        .padding(14).frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+                    } else {
+                        VStack(spacing: 5) {
+                            Image(systemName: t.icon).font(.system(size: 19, weight: .medium)).frame(height: 24)
+                            Text(t.name).font(.system(size: Type.points(12, upTo: 15), weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 66)
                     }
-                    .foregroundStyle(on ? .black : muted).padding(14).frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
-                    .background(on ? .white : panel, in: .rect(cornerRadius: 18)).contentShape(.rect)
-                    .animation(model.calm ? nil : .easeOut(duration: 0.16), value: on)
                 }
-                .buttonStyle(Press()).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                .keyframeAnimator(initialValue: 1.0, trigger: on ? full : 0) { v, k in v.scaleEffect(k) } keyframes: { _ in
-                    CubicKeyframe(model.calm ? 1 : 0.94, duration: 0.1)
-                    SpringKeyframe(1, duration: 0.4, spring: .bouncy)
-                    MoveKeyframe(1)
-                }
+                .foregroundStyle(on ? .black : muted)
+                .background(on ? .white : large ? panel : .clear, in: .rect(cornerRadius: large ? 18 : 15)).contentShape(.rect)
+                .animation(model.calm ? nil : .easeOut(duration: 0.16), value: on)
+            }
+            .buttonStyle(Press()).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .keyframeAnimator(initialValue: 1.0, trigger: on ? full : 0) { v, k in v.scaleEffect(k) } keyframes: { _ in
+                CubicKeyframe(model.calm ? 1 : 0.94, duration: 0.1)
+                SpringKeyframe(1, duration: 0.4, spring: .bouncy)
+                MoveKeyframe(1)
             }
         }
-        Text("Three fit beside Home. The others are rows on Home.").font(small).foregroundStyle(lit ? .white : muted)
-            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
     }
 
     private func press(_ t: Tab, _ on: Bool) {
@@ -231,13 +395,46 @@ private struct TabPicker: View {
 private struct GroupName: View {
     let name: String
     var note: String?
+    var lit = false
     var body: some View {
         HStack {
             Text(name).fontWeight(.semibold).lineLimit(Type.isLarge ? 2 : 1).accessibilityAddTraits(.isHeader)
             Spacer()
             if let note { Text(note) }
         }
-        .font(small).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 8)
+        .font(small).foregroundStyle(lit ? .white : muted).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 8)
+    }
+}
+
+/// Every server with music and its libraries.
+private struct LibraryPage: View {
+    let state: SettingsSheet.State, grew: (CGFloat) -> Void, back: () -> Void
+
+    var body: some View {
+        let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
+        ScrollViewReader { reader in
+            SheetPage(state: state, part: .library, grew: grew, leave: back) {
+                if l.servers.isEmpty {
+                    HStack(spacing: 10) {
+                        if !model.listed { ProgressView() }
+                        Text(model.listed ? "Can't reach Plex." : "Finding your libraries").font(small).foregroundStyle(muted)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 110)
+                }
+                ForEach(l.servers) { ServerGroup(server: $0) }
+                if !l.servers.isEmpty {
+                    Text(model.refusal ?? "Changing library stops the music and empties the queue.").font(small).foregroundStyle(muted)
+                        .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
+                }
+            }
+            .onChange(of: state.opened) { if let m = model.heading ?? model.shelfmark { reader.scrollTo(m, anchor: .center) } }
+            .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(model.calm ? nil : .snappy(duration: 0.4)) { reader.scrollTo(m) } } }
+        }
+        .task(id: [all.count, model.listed ? 1 : 0]) { await model.piles.show(all, ask: model.listed) }
+        .task(id: model.heading) {
+            guard let m = model.heading, let n = l.servers.first(where: { $0.id == m.server })?.libraries.first(where: { $0.section == m.section })?.albums else { return }
+            await model.piles.grow(m, albums: n)
+        }
     }
 }
 

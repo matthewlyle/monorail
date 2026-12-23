@@ -25,7 +25,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         gear.addAction(UIAction { [weak self, weak gear] _ in
             model.list()
             let s = SettingsSheet()
-            if !model.calm { s.preferredTransition = .zoom { _ in gear } }
+            if !model.calm, let gear { s.grow(from: gear) }
             self?.present(s, animated: true)
         }, for: .touchUpInside)
         pages[0].buttons = [gear]

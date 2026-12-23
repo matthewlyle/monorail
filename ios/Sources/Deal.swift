@@ -26,8 +26,8 @@ final class Deal {
         let at = s.view.convert(s.view.bounds, to: window)
         if let v = Self.spot(to, in: s.view) {
             let r = v.convert(v.bounds, to: window)
-            // Scrolled out of view, it has nowhere to lift from.
-            if r.midY > at.minY + 60, r.midY < window.bounds.height { from = r }
+            // Scrolled out of view, or on the page that isn't showing, it has nowhere to lift from.
+            if r.midY > at.minY + 60, r.midY < window.bounds.height, at.contains(CGPoint(x: r.midX, y: r.midY)) { from = r }
         }
         for c in piles.cards[to] ?? [] {
             let v = UIImageView(image: UIImage(cgImage: c.image)), side = from?.width ?? 116
