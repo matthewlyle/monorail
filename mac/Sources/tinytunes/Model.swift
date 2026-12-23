@@ -65,7 +65,7 @@ import SwiftUI
     var barInk: Color { isOpen && face.map { colours($0).tone } == "light" ? .black : .white }
     /// With Reduce Motion on, movement becomes a short fade.
     var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Self.forcedCalm }
-    private static let forcedCalm = ProcessInfo.processInfo.environment["TINYTUNES_CALM"] != nil
+    static var forcedCalm = ProcessInfo.processInfo.environment["TINYTUNES_CALM"] != nil
 
     override init() {
         sort = settings.string(forKey: "sort").flatMap(Sort.init) ?? .artist
@@ -74,8 +74,30 @@ import SwiftUI
         super.init()
     }
 
-    override func staged() { view?.queue.isHidden = stage != .ready }
-    override func showSignIn(_ page: URL) { NSWorkspace.shared.open(page) }
+    override func staged() {
+        view?.queue.isHidden = stage != .ready
+        greet()
+    }
+
+    /// What you see until there's a library.
+    @ObservationIgnored private(set) var welcomeView: WelcomeView?
+    private func greet() {
+        guard stage != .ready, let v = view else { return }
+        let w = welcomeView ?? WelcomeView(model: self)
+        welcomeView = w
+        guard w.superview !== v else { return }
+        w.frame = v.bounds
+        w.autoresizingMask = [.width, .height]
+        v.addSubview(w)
+    }
+    func welcomed(_ w: WelcomeView) { if welcomeView === w { welcomeView = nil } }
+    override func poured() async { await welcomeView?.poured() }
+    /// How often Plex's page was opened. Checks only count it.
+    @ObservationIgnored private(set) var asked = 0
+    override func showSignIn(_ page: URL) {
+        asked += 1
+        if settings === UserDefaults.standard { NSWorkspace.shared.open(page) }
+    }
     override func signedIn() { NSApp.activate() }
     override func filled() { if !isOpen, shown == nil { fill() } }
     /// The covers of a few albums from every library, for Settings.
@@ -94,6 +116,7 @@ import SwiftUI
     override func renamed() { (view?.pages.tabs[.home] as? HomePage)?.arrange() }
 
     override func settled() async {
+        await welcomeView?.finished()
         await flight?.finished()
         SettingsWindow.open?.close()
     }
@@ -118,6 +141,10 @@ import SwiftUI
         w.contentView = v
         v.layoutSubtreeIfNeeded()
         fill()
+        if stage == .ready, let g = welcomeView, let home = v.pages.current as? HomePage {
+            v.addSubview(g)
+            return g.land(on: home)
+        }
         if let d = departure, let s = SettingsWindow.open, let home = v.pages.current as? HomePage {
             departure = nil
             return fly(d, from: old, to: v, home, w, s)
@@ -161,6 +188,7 @@ import SwiftUI
     func fill() {
         guard let v = view else { return }
         v.queue.isHidden = stage != .ready
+        greet()
         (NSApp.delegate as? Delegate)?.retab()
         leaveMissingTab()
         showHome()
@@ -511,6 +539,7 @@ import SwiftUI
     // MARK: Keys
 
     func key(_ e: NSEvent) -> Bool {
+        if let w = welcomeView { return w.key(e) }
         guard stage == .ready, let page = view?.pages.current else { return false }
         let m = e.modifierFlags.intersection([.command, .control, .option]), room = isOpen
         if searching { return searchKey(e, m) }

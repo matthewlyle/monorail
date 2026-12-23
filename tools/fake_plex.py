@@ -55,6 +55,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(s):
         try:s.go()
         except (BrokenPipeError,ConnectionResetError):pass
+    def do_POST(s):s.rfile.read(int(s.headers.get('Content-Length',0)));s.do_GET()
     def go(s):
         u=urlparse(s.path);q=parse_qs(u.query)
         if u.path.startswith(('/photo','/library/metadata','/audiodb')):time.sleep(float(os.environ.get('LAG','0')))
@@ -72,17 +73,24 @@ class H(BaseHTTPRequestHandler):
             i=q['i'][0][-6:] if 'i' in q else u.path.split('/')[2];n=ANAME[i];p=PEOPLE.get(n,{});at=f"http://{s.headers['Host']}/audiodb/{i}/"
             if 'i' not in q:return s.out(open(picture(n,u.path.split('/')[3]),'rb').read(),'image/png')
             return s.out(json.dumps({'artists':[dict(strGenre=p.get('kind'),strCountry=p.get('frm'),strArtistLogo=picture(n,'l.png') and at+'l.png',strArtistFanart=picture(n,'b0.jpg') and at+'b0.jpg')] if p else None}).encode(),'application/json')
+        # Signing in works at the third asking, or once /do?allow=1 says so.
+        if u.path.startswith('/plextv/api/v2/pins'):
+            if u.path.endswith('/pins'):HOW['asked']=0;return s.out(json.dumps({'id':7,'code':'test'}).encode(),'application/json',201)
+            HOW['asked']=HOW.get('asked',0)+1;return s.out(json.dumps({'id':7,'code':'test','authToken':'test' if HOW.get('allow',HOW['asked']>2) else None}).encode(),'application/json')
         if u.path not in ('/identity','/plays','/shows','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
         # A stand-in for plex.tv, with this server and the second one.
         if u.path=='/plextv/api/v2/user':return s.out(json.dumps({'email':'sam@example.com'}).encode(),'application/json')
+        # For the first time someone signs in: alone is one library, empty is none, mine is a server of their own that's off, and theirs is someone else's.
         if u.path=='/plextv/api/v2/resources':
+            if HOW.get('plexoff'):return s.out(b'','text/plain',503)
             r=lambda i,n,own,url:dict(name=n,clientIdentifier=i,provides='server',owned=own,accessToken='test',connections=[dict(uri=url,local=True,relay=False)])
-            return s.out(json.dumps([r('fake','Home server',True,'http://'+s.headers['Host'])]+([r('cabin','Cabin',False,'http://127.0.0.1:1' if HOW.get('dark') else os.environ['OTHER'])] if 'OTHER' in os.environ else [])).encode(),'application/json')
+            if HOW.get('mine') or HOW.get('theirs'):return s.out(json.dumps([r('gone','Home server' if HOW.get('mine') else 'Cabin',bool(HOW.get('mine')),'http://127.0.0.1:1')]).encode(),'application/json')
+            return s.out(json.dumps([r('fake','Home server',True,'http://'+s.headers['Host'])]+([] if HOW.get('alone') or HOW.get('empty') else [r('cabin','Cabin',False,'http://127.0.0.1:1' if HOW.get('dark') else os.environ['OTHER'])] if 'OTHER' in os.environ else [])).encode(),'application/json')
         # For the checks: what's on the dashboard, everything that was on it, what was reported as played, plays from another device, and a server that's too busy.
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/shows':return j({'shows':SHOWS,'on':list(ON.values())})
         if u.path=='/do':
-            for k in('busy','nodb','dark','slow','noparts','nosmall','end'):
+            for k in('allow','empty','alone','mine','theirs','plexoff','late','broken','busy','nodb','dark','slow','noparts','nosmall','end'):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
@@ -117,7 +125,8 @@ class H(BaseHTTPRequestHandler):
             for i in range(0,len(b),65536):c=b[i:i+65536];s.wfile.write(f'{len(c):x}\r\n'.encode()+c+b'\r\n')
             return s.wfile.write(b'0\r\n\r\n')
         if u.path=='/parts':return s.out(json.dumps(PARTS).encode(),'application/json')
-        if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]+[{'key':str(20+i),'type':'artist','title':f'More {i+1}'} for i in range(int(os.environ.get('MORE','0')))]})
+        if u.path=='/library/sections' and HOW.get('empty'):return j({'Directory':[{'key':'1','type':'movie'}]})
+        if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ or HOW.get('alone') else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]+[{'key':str(20+i),'type':'artist','title':f'More {i+1}'} for i in range(int(os.environ.get('MORE','0')))]})
         if re.match(r'/(playlists|library/collections)/',u.path) and random.random()<float(os.environ.get('FLAKY','0')):return self.send_error(503)
         if u.path=='/playlists':return j({'Metadata':[dict(ratingKey=str(k),title=n,leafCount=len(l),addedAt=1600000000+int(k)*7919%90000000) for k,(n,l) in PL.items()]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
         if m:=re.match(r'/playlists/(\d+)/items',u.path):return j({'Metadata':[track(TR[i]) for i in PL.get(int(m[1]),('',[]))[1] if i in TR]})
@@ -127,6 +136,10 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/library/sections/3/collections':return j({'Metadata':[]})
         if u.path=='/library/sections/3/all':
             few={str(a['id']) for a in R['albums'][:13]};k={'9':'ratingKey','10':'parentRatingKey'}.get(q['type'][0]);return j({'Metadata':[m for m in meta(q['type'][0]) if not k or m[k] in few]})
+        # A library that takes a while, or can't be had. The few albums for its pile still can.
+        if u.path=='/library/sections/5/all' and q.get('X-Plex-Container-Size',[''])[0] not in ('0','9','60'):
+            if HOW.get('broken'):return s.out(b'','text/plain',500)
+            if HOW.get('late'):time.sleep(4)
         if u.path=='/library/sections/5/all':return j({'Metadata':meta(q['type'][0])})
         if m:=re.match(r'/library/metadata/(\d+)/nearest$',u.path):
             if HOW.get('busy'):return s.out(b'','text/plain',503)

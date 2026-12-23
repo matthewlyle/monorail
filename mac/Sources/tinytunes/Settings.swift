@@ -118,6 +118,8 @@ final class SettingsWindow: NSWindow {
     var asking = false
     /// Whether it shows every library.
     var choosing = false
+    /// The welcome is trying again.
+    var looking = false
     /// How tall the page showing wants to be.
     var tall: CGFloat = 270
     @ObservationIgnored var turned: () -> Void = {}
@@ -338,7 +340,7 @@ private struct TabPicker: View {
     }
 }
 
-private struct ServerGroup: View {
+struct ServerGroup: View {
     @Environment(Model.self) private var model
     @Environment(Keys.self) private var keys
     let server: Listing.Server

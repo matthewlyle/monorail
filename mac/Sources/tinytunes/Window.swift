@@ -13,7 +13,8 @@ struct Contents: View {
                 if model.lists.library.albums.isEmpty || model.trouble != nil && !model.isOpen { Note(size: s) }
                 Bar()
                 SpeakerList()
-            case .signedOut, .waiting: SignIn().frame(width: s.width, height: s.height).background(.black)
+            // The welcome lies over everything.
+            case .signedOut, .waiting, .choosing: EmptyView()
             }
         }
         .frame(width: s.width, height: s.height, alignment: .topLeading)
@@ -29,27 +30,6 @@ private struct Note: View {
     var body: some View {
         Text(model.trouble ?? "Getting your albums").font(.system(size: 16, design: .rounded)).foregroundStyle(Color(white: 0.67))
             .frame(width: size.width, height: model.lists.library.albums.isEmpty ? size.height : 56)
-    }
-}
-
-private struct SignIn: View {
-    @Environment(Model.self) private var model
-    var body: some View {
-        VStack(spacing: 24) {
-            Text("tinytunes").font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6)
-            Button(model.stage == .waiting ? "Open Plex again" : "Sign in with Plex") { model.signIn() }
-                .buttonStyle(SignInLook())
-            Text(model.trouble ?? (model.stage == .waiting ? "Finish signing in in your browser." : " ")).font(.system(size: 16, design: .rounded)).foregroundStyle(Color(white: 0.67))
-        }
-    }
-}
-
-private struct SignInLook: PrimitiveButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.trigger() } label: {
-            configuration.label.font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.horizontal, 20).frame(height: 40).background(.white, in: .capsule).contentShape(.capsule)
-        }
-        .buttonStyle(Dip(.black))
     }
 }
 

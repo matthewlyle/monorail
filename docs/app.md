@@ -270,10 +270,16 @@ Checked on 21 December 2026 with the same 60 artists, picked at random.
 
 ## Signing in
 
-- The first time you open the app, one button opens Plex's own sign-in page in the browser. The app never sees your password.
-- The app waits for Plex to confirm, then comes back to the front and loads your library.
+The first time anyone sees the app. Built on 23 December 2026 from `mockups/welcome`, which Matt approved. **Decided.**
+
+- The welcome is the icon's speaker, filling the window in the icon's colours and moving to a slow, silent beat. Under it are only the app's name and "Sign in with Plex". Clicking the speaker makes it thump.
+- The button opens Plex's own sign-in page in the browser. The app never sees your password. While it waits you can open the page again or cancel.
+- When Plex confirms, the app comes back to the front and finds your libraries.
+- With several libraries, you choose one from the same list Settings has. With just one, it opens by itself. If you quit before choosing, it asks again next time.
+- While the first library is fetched, its covers come out of the speaker, one for each thump, and rest around it. When it's ready they all fly to their own places on Home. A click or Space skips the wait. If it takes long, "Choose another" goes back.
+- With no music libraries, or a server or Plex that can't be reached, the speaker is switched off: grey and still. The page says what's wrong and lets you try again or sign out.
+- With Reduce Motion, nothing beats, thumps or flies, and nothing waits for covers.
 - It keeps the sign-in in the Mac's Keychain, so you only do this once.
-- If your account can reach several music libraries, it starts with the largest one on a server you own. You can change it in Settings.
 
 ## Settings
 

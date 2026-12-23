@@ -42,6 +42,8 @@ nonisolated struct Listing: Decodable, Equatable, Sendable {
     /// `reached` is false for a server that's switched off. Its libraries are the ones it had last time.
     struct Server: Decodable, Equatable, Sendable, Identifiable { let id: String, name: String, owned: Bool, reached: Bool, libraries: [Library] }
     var who = "", servers: [Server] = []
+    /// Other people's servers that didn't answer and never have. They may have music.
+    var silent: [String] = []
 }
 
 /// One library on one server.

@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import SwiftUI
 
@@ -44,7 +45,7 @@ final class Bench: NSObject {
             @MainActor func open(_ i: Int, _ shelf: Int = 0) { timed { let s = v.pages.current.shelves[shelf]; _ = v.pages.current.reveal(s, i); m.go(s, i) } }
             @MainActor func rest(_ n: String) { print("\(n): layers \(v.layerCount), shown \(m.shown?.title ?? "none"), open \(m.isOpen), deep \(v.pages.isDeep), tab \(m.tab), hidden tiles \(v.pages.current.shelves.filter { $0.away != nil }.count), pages \(v.pages.subviews.filter { !$0.isHidden }.count) of \(v.pages.subviews.count)") }
             func ms(_ n: Double) async { await wait(Int(n * slow)) }
-            if m.stage != .ready { await still("signin"); return NSApp.terminate(nil) }
+            if m.stage != .ready, !only.hasPrefix("welcome") { await still("signin"); return NSApp.terminate(nil) }
                 /// A real click or key, sent through the app's own event queue. Places count from the top left.
                 @MainActor func click(_ x: CGFloat, _ y: CGFloat) async {
                     for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -707,6 +708,70 @@ final class Bench: NSObject {
                 return NSApp.terminate(nil)
             }
             if only == "settings" { return await part26() }
+            /// The first time: every page, both ways in, and everything that can go wrong.
+            @_optimize(none) @MainActor func part40() async {
+                func ask(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/do?" + q)!) }
+                func film(_ n: String, _ secs: Double) -> Task<Void, Never> { Reel.start(w.windowNumber, "\(mark)/\(n)", secs) }
+                func signIn(_ q: String) async { await ask(q); if m.stage != .signedOut { m.signOut(); await wait(700) }; m.signIn() }
+                let main = Shelfmark(server: "fake", section: "5"), words = WelcomePlace(v.bounds.size).words
+                func home(_ n: String) async {
+                    check("\(n): Home is there, the welcome is gone", await until(9) { m.stage == .ready && m.welcomeView == nil } && !m.view!.subviews.contains { $0 is WelcomeView })
+                    let p = m.view!.pages.current
+                    await until(2) { p.shelves.allSatisfy { $0.stray == 0 } }; for s in p.shelves where s.stray != 0 { print("   \(s.entries.count) entries, stray \(s.stray): \(s.why.prefix(500))") }
+                    check("\(n): Home shows its covers", p is HomePage && !(p as! HomePage).arriving && !p.shelves[1].entries.isEmpty && p.shelves.allSatisfy { $0.stray == 0 })
+                }
+                if only == "welcomefilm" {
+                    // The whole thing in one go, for showing to someone.
+                    await signIn("allow=1"); await until(6) { m.welcome == .choosing }; m.change(to: main); await home("before"); await wait(800); await ask("allow=0")
+                    let t = Reel.movie(w.windowNumber, "\(mark)/intro.mov", 13.5)
+                    await wait(300); m.signOut(); await wait(4300)
+                    await key(36); await wait(700); await ask("allow=1"); await until(6) { m.welcome == .choosing }
+                    await wait(1700); await key(125); await key(125); await key(36); await t.value; await home("filmed")
+                } else if only == "welcomehalf" {
+                    check("opening it again before choosing goes back to the choice", m.welcome == .choosing && m.asked == 0); await still("choose")
+                    m.signOut(); check("signing out from there", await until(1) { m.welcome == .hello }); await wait(500); await still("hello"); m.signIn(); await until(5) { m.welcome == .choosing }; await film("in", 0.1).value
+                } else if only == "welcome" {
+                    check("starts on the welcome", m.welcome == .hello && m.welcomeView?.superview === v)
+                    await still("1-hello"); await film("beat", 2.3).value
+                    await ask("allow=0")
+                    await click(v.bounds.midX, words + 100); check("a click asks Plex", m.stage == .waiting && m.asked == 1); await still("2-waiting")
+                    await key(36); check("Return opens Plex again", m.asked == 2)
+                    await key(53); check("Escape stops waiting", m.stage == .signedOut); await ask("allow=1"); await wait(900); check("and stays stopped", m.stage == .signedOut)
+                    m.signIn(); check("several libraries give a choice", await until(5) { m.welcome == .choosing }); await wait(1600); await still("3-choose")
+                    await key(125); await key(125); check("the arrows go down the list", m.welcomeView?.keys.at != nil); await still("3-choose-keys")
+                    m.welcomeView!.keys.at = .library(main)
+                    let t = film("getting", 5.5); await wait(60); await key(36); check("Return gets it", m.welcome == .getting(main)); await t.value
+                    await home("chosen"); await wait(500); await still("5-home"); check("it's the one chosen", m.shelfmark == main)
+                    await key(125); check("the keyboard works on Home", m.view!.pages.current.shelves.contains { $0.selected != nil })
+                    m.signOut(); check("signing out brings the welcome back", await until(1) { m.welcomeView?.part == .hello }); await wait(700); await still("6-again")
+                } else if only == "welcome2" {
+                    await signIn("allow=1&empty=1"); check("no music", await until(6) { m.welcome == Music.Welcome.none }); await wait(900); await still("none")
+                    await ask("empty=0&alone=1"); let t = film("alone", 5); await key(36); await t.value; await home("one library"); check("one library opens by itself", m.shelfmark == main); await still("alone")
+                    await signIn("alone=0&mine=1"); check("your server is off", await until(9) { m.welcome == .away("Home server") }); await wait(900); await still("mine")
+                    await signIn("mine=0&theirs=1"); check("someone else's is off", await until(9) { m.welcome == .away("Cabin") }); await wait(900); await still("theirs")
+                    await signIn("theirs=0&plexoff=1"); check("Plex is off", await until(12) { m.welcome == .away(nil) }); await wait(900); await still("plexoff")
+                    await key(36); check("trying again lights the speaker up", m.welcomeView?.part == .finding); check("and goes back when Plex is still off", await until(4) { m.welcomeView?.part == .away(nil) })
+                    await ask("plexoff=0&dark=1"); await key(36); check("trying again finds them", await until(9) { m.welcome == .choosing }); await wait(1200); await still("dark")
+                    await signIn("dark=0"); await until(6) { m.welcome == .choosing }
+                    await ask("broken=1"); m.change(to: main); check("a failure goes back to the list", await until(20) { m.refusal != nil && m.welcome == .choosing }); await wait(500); await still("refused"); await ask("broken=0")
+                    await ask("late=1"); m.change(to: main); await wait(5600); await still("slow"); check("still getting it", m.welcome == .getting(main)); await key(53); check("Escape chooses again", m.welcome == .choosing); await wait(2500); check("and stays there", m.welcome == .choosing); await ask("late=0")
+                    m.change(to: main); await wait(900); let n = m.welcomeView?.out ?? 0; await key(49); check("Space skips after \(n) covers", await until(4) { m.welcomeView == nil }); await home("skipped")
+                } else {
+                    Model.forcedCalm = true
+                    await signIn("allow=1"); await until(6) { m.welcome == .choosing }; await wait(500); m.change(to: main); await wait(300); await still("calm-getting"); await home("calm")
+                    Model.forcedCalm = false
+                    m.signOut()
+                    for (n, z) in [("small", NSSize(width: 720, height: 560)), ("large", NSSize(width: 1700, height: 1000))] {
+                        w.setContentSize(z); await wait(700); await still("\(n)-hello")
+                        await signIn("empty=1"); await until(6) { m.welcome == Music.Welcome.none }; await wait(700); await still("\(n)-none")
+                        await signIn("empty=0"); await until(6) { m.welcome == .choosing }; await wait(900); await still("\(n)-choose")
+                        m.change(to: main); await wait(1900); await still("\(n)-getting"); await home(n); await wait(300); await still("\(n)-home"); m.signOut(); await wait(500)
+                    }
+                    await signIn("empty=0"); await until(6) { m.welcome == .choosing }; m.change(to: main); await until(6) { m.welcomeView?.isLanding == true }; w.setContentSize(NSSize(width: 1100, height: 740)); await home("resized while landing"); await wait(600); await still("resized")
+                }
+                NSApp.terminate(nil)
+            }
+            if only.hasPrefix("welcome") { return await part40() }
             if only == "switcher" { return await part27() }
             if only == "film" { return await part28() }
             if only == "artists" { return await part30() }
@@ -1130,6 +1195,54 @@ final class Bench: NSObject {
 
 /// Pictures of the window as it looks on screen, as fast as they come.
 private nonisolated enum Reel {
+    /// A film of the window in full detail, as it happens.
+    static func movie(_ window: Int, _ path: String, _ secs: Double) -> Task<Void, Never> {
+        Task.detached(priority: .high) {
+            typealias Shot = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+            guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return }
+            let shot = unsafeBitCast(f, to: Shot.self), look = { @Sendable in shot(.null, 8, UInt32(window), 1 | 8)?.takeRetainedValue() }
+            guard let one = look(), let out = try? AVAssetWriter(url: URL(filePath: path), fileType: .mov) else { return }
+            let (w, h) = (one.width & ~1, one.height & ~1)
+            nonisolated(unsafe) let track = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: w, AVVideoHeightKey: h, AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 40_000_000]])
+            track.expectsMediaDataInRealTime = true
+            nonisolated(unsafe) let frames = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: track, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
+            out.add(track)
+            guard out.startWriting() else { return print("no film: \(String(describing: out.error))") }
+            out.startSession(atSourceTime: .zero)
+            // Taking the picture and writing it each take most of a frame, so they overlap.
+            nonisolated(unsafe) var n = 0
+            let writing = DispatchQueue(label: "film", qos: .userInitiated), room = DispatchSemaphore(value: 6), from = CACurrentMediaTime()
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                Thread.detachNewThread {
+                    while CACurrentMediaTime() - from < secs {
+                        let t = CACurrentMediaTime()
+                        if let i = look() {
+                            room.wait()
+                            writing.async {
+                                defer { room.signal() }
+                                var b: CVPixelBuffer?
+                                guard track.isReadyForMoreMediaData, let pool = frames.pixelBufferPool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &b) == kCVReturnSuccess, let b else { return }
+                                CVPixelBufferLockBaseAddress(b, [])
+                                let c = CGContext(data: CVPixelBufferGetBaseAddress(b), width: w, height: h, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(b), space: i.colorSpace ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                                c?.setBlendMode(.copy)
+                                c?.interpolationQuality = .none
+                                c?.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
+                                CVPixelBufferUnlockBaseAddress(b, [])
+                                if frames.append(b, withPresentationTime: CMTime(seconds: t - from, preferredTimescale: 6000)) { n += 1 }
+                            }
+                        }
+                        let left = 1.0 / 60 - (CACurrentMediaTime() - t)
+                        if left > 0 { Thread.sleep(forTimeInterval: left) }
+                    }
+                    writing.async { done.resume() }
+                }
+            }
+            track.markAsFinished()
+            await out.finishWriting()
+            print("  \(n) frames in \(secs) s")
+        }
+    }
+
     static func start(_ window: Int, _ path: String, _ secs: Double) -> Task<Void, Never> {
         Task.detached(priority: .high) {
             // With the display off, each picture takes seconds.
