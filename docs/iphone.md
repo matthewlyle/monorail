@@ -11,7 +11,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 | In the first version | Straight after | Later |
 |---|---|---|
 | The four tabs, Room, the queue, similar records, artist pages, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
-| Downloads you pick. **Decided.** | | Spotlight, CarPlay |
+| Downloads you pick. **Decided.** | Spotlight. **Built.** | CarPlay |
 | Lock Screen, Dynamic Island, AirPods and AirPlay | | |
 | Reduce Motion, VoiceOver and larger text | | |
 
@@ -205,6 +205,16 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 - **Lock Screen:** the last album, which opens it. iOS opens the app for any tap on a Lock Screen widget, so the round play button from the mockup is a control instead. Controls go in the Lock Screen's bottom corners, in Control Center or on the Action button, and play without opening anything.
 - The app writes what they show to a folder it shares with them, whenever the music or Home changes. Nothing is fetched by the widgets.
 - If iOS stops tinytunes while it plays, the widgets show pause until it runs again.
+
+## Spotlight
+
+**Built 23 December 2026.** Searching from the Home Screen finds artists, albums, playlists and collections, with their pictures, and opens them in tinytunes.
+
+- "Search in App" carries the words into tinytunes' own search, which also has songs. Songs aren't in Spotlight itself, because more than 10,000 of them would crowd out the albums.
+- iOS decides where tinytunes sits among the results. For a well-known name, the web and Apple's own results can come first.
+- iOS is told about the library a few seconds after tinytunes opens, and after that only about what changed. Signing out, or changing library, clears it.
+- Photos of artists come over Wi-Fi only. Until then their newest album stands in.
+- Typed over an earlier search in Spotlight, "Search in App" can hand over the earlier words. That's iOS: in the simulator it was all it sent.
 
 ## Accessibility
 

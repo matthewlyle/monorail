@@ -14,6 +14,7 @@ import SwiftUI
     @ObservationIgnored private var panel: SpeakerPanel?
     @ObservationIgnored private(set) var lock: LockScreen?
     @ObservationIgnored let widgets = Widgets()
+    @ObservationIgnored let spotlight = Spotlight()
     /// A call or another app stopped the music, so it carries on afterwards.
     @ObservationIgnored private var interrupted = false
     /// The song broke off, so playing again has to load it again.
@@ -74,6 +75,7 @@ import SwiftUI
         ShelfSwitch.act = { [widgets] in await widgets.play($0) }
         ShelfOpen.act = { [weak self] in await self?.open(album: $0) }
         widgets.changed()
+        spotlight.start()
     }
 
     // MARK: Connection
@@ -103,6 +105,7 @@ import SwiftUI
             // The next song may have to be another size.
             player.moved()
             downloads.check()
+            spotlight.changed()
         }
         speakers.find()
     }
@@ -240,6 +243,7 @@ import SwiftUI
     override func switched() {
         (nowRecord, interrupted, broken) = (nil, false, false)
         // Signing out leaves nothing behind. Another library shows its own downloads.
+        spotlight.changed(after: stage == .ready ? 3 : 0)
         if stage == .ready { downloads.open() } else { downloads.clear(); staysOffline = false }
         guard stage == .ready else { return }
         let t = Tabs(model: self)
@@ -278,7 +282,7 @@ import SwiftUI
 
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
     override func showSignIn(_ page: URL) { window?.rootViewController?.present(SFSafariViewController(url: page), animated: true) }
-    override func filled() { screens?.retab(); screens?.fill(); widgets.changed() }
+    override func filled() { screens?.retab(); screens?.fill(); widgets.changed(); spotlight.changed() }
 
     /// The tabs beside search. Apple's bar fits four, and turns a fifth into a list of its own.
     var bar: [Tab] { Array(tabs.prefix(Self.most)) }
@@ -293,15 +297,54 @@ import SwiftUI
         screens.present(c, animated: moving)
     }
 
+    /// The app may still be opening.
+    private func shown() async -> Tabs? {
+        for _ in 0..<80 where screens?.view.window == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        return screens
+    }
+
+    /// Something was picked in Spotlight.
+    func open(found id: String) async {
+        let p = id.split(separator: "/", maxSplits: 1).map(String.init)
+        guard p.count == 2 else { return }
+        if p[0] == "album" { return await open(album: p[1]) }
+        guard let screens = await shown() else { return }
+        switch p[0] {
+        case "artist": openArtist(p[1])
+        case "playlist": if let l = lists.library.playlists.first(where: { $0.id == p[1] }) { bring(lists.record(l)) }
+        case "collection":
+            guard let c = lists.library.collections.first(where: { $0.id == p[1] }) else { return }
+            uncover()
+            screens.push(c.title, lists.inside(c), from: nil)
+        default: break
+        }
+    }
+
+    /// Spotlight's own words, carried over into search.
+    func search(_ words: String) async {
+        guard let screens = await shown() else { return }
+        uncover()
+        screens.search(words)
+    }
+
+    private func uncover() {
+        guard let screens, screens.presentedViewController != nil else { return }
+        screens.dismiss(animated: false)
+        room = nil
+    }
+
+    private func bring(_ r: Record) {
+        guard room?.record != r else { return }
+        uncover()
+        open(r, from: nil)
+    }
+
     /// A widget was tapped.
     func open(album id: String) async {
-        for _ in 0..<80 where screens?.view.window == nil { try? await Task.sleep(for: .milliseconds(100)) }
-        guard let screens, let a = lists.byID[id] else { return }
+        guard await shown() != nil, let a = lists.byID[id] else { return }
         let h: HomeList? = try? engine.now("home"), left = h.map { lists.home($0).again.compactMap { e -> Record? in if case .record(let r) = e.go { r } else { nil } } } ?? []
         let r = player.song.flatMap { $0.album.id == a.id ? $0.record : nil } ?? left.first { $0.id == a.id } ?? Lists.record(a)
-        guard room?.record != r else { return }
-        if screens.presentedViewController != nil { screens.dismiss(animated: false); room = nil }
-        open(r, from: nil)
+        bring(r)
     }
 
     func openPlaying() { if let r = (player.song ?? queue.first)?.record { open(r, from: nil, bar: true) } }

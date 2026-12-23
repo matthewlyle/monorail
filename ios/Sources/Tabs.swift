@@ -216,6 +216,11 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         push(p, from: from, moving: moving)
     }
 
+    func search(_ words: String) {
+        selectedTab = find
+        ((find.viewController as? UINavigationController)?.viewControllers.first as? SearchPage)?.look(for: words)
+    }
+
     func pushSongs(from: UIView?) { push(SongsPage(), from: from) }
 
     private func push(_ p: Page, from: UIView?, moving: Bool = true) {
