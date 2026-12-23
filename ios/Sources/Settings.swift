@@ -337,7 +337,7 @@ private struct TabPicker: View {
     @State private var dimming: Task<Void, Never>?
 
     var body: some View {
-        GroupName(name: "Tabs, up to three", lit: lit).padding(.top, 4)
+        GroupName(name: "Tabs (3 max)", lit: lit).padding(.top, 4)
         if Type.isLarge {
             VStack(spacing: 10) { tiles }
         } else {
