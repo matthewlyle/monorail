@@ -52,7 +52,9 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -62,6 +64,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -116,6 +119,7 @@ var wantsRoom by mutableStateOf(false)
     val has = music.song != null || music.queue.isNotEmpty()
     val bottom = foot + 8.dp + 64.dp + (if (has) 64.dp else 0.dp) + 28.dp
     LaunchedEffect(music.bar) { d.retab() }
+    LaunchedEffect(music.song?.album?.id) { music.song?.album?.let { music.art.halo(it, music.colours(it).key) } }
     LaunchedEffect(wantsRoom, has) {
         if (!wantsRoom || !has) return@LaunchedEffect
         withFrameNanos { }; wantsRoom = false
@@ -141,7 +145,8 @@ var wantsRoom by mutableStateOf(false)
     val dark = r != null && r.tone.isLight && r.open.targetValue == 1f && !r.queue.over && r.pullY.value < 60 && d.menu == null
     SideEffect { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).run { isAppearanceLightStatusBars = dark; isAppearanceLightNavigationBars = dark && !r!!.queue.isOpen } } }
 
-    Box(Modifier.fillMaxSize()) {
+    val film = androidx.compose.ui.graphics.rememberGraphicsLayer(); SideEffect { d.layer = film }
+    Box(Modifier.fillMaxSize().drawWithContent { if (d.filming) { film.record { this@drawWithContent.drawContent() }; drawLayer(film) } else drawContent() }) {
         // The page waits a little smaller and darker behind Room.
         Box(Modifier.fillMaxSize().graphicsLayer { val o = r?.open?.value ?: 0f; if (!calm) { val s = 1 - 0.07f * o; scaleX = s; scaleY = s } }.then(if (r != null && r.settled) Modifier.clearAndSetSemantics { } else Modifier)) {
             Box(Modifier.fillMaxSize().nestedScroll(scroll)) {
@@ -175,6 +180,7 @@ var wantsRoom by mutableStateOf(false)
         MenuView(d)
         FilterSheet(d)
         SettingsSheet(d)
+        DealView(d)
         Saying(d, top)
     }
 }
@@ -209,7 +215,7 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
             fun Density.row() = mix(64.dp.toPx(), 54.dp.toPx(), slim.value)
             val w = LocalWindowInfo.current.containerSize.width - with(real) { 28.dp.toPx() }; val h = with(real) { full.toPx() }; val gap = with(real) { 8.dp.toPx() }
             fun Density.pill() = row().let { r -> Rect(Offset(0f, h - r), Size(mix(w - r - gap, r, slim.value), r)) }
-            Box(Modifier.put { with(real) { pill() } }.dropShadow(CircleShape, shadow).clip(CircleShape).background(panel)) {
+            Box(Modifier.put { with(real) { pill() } }.onPlaced { Spots.put("tabs", it) }.dropShadow(CircleShape, shadow).clip(CircleShape).background(panel)) {
                 Box(Modifier.fillMaxSize().then(if (d.slim) Modifier.press("Show the tabs") { d.slim = false } else Modifier))
                 fun Density.left(n: Float): Float { val r = pill(); val c = (r.width - 12.dp.toPx() * (1 - slim.value)) / tabs.size; return mix(6.dp.toPx() + n * c + c / 2, r.width / 2, slim.value) }
                 Box(Modifier.graphicsLayer { translationX = left(at.value) - 28.dp.toPx(); translationY = mix(8.dp.toPx(), (row() - 32.dp.toPx()) / 2, slim.value); alpha = lit * (1 - slim.value) }.size(56.dp, 32.dp).background(Color.White.copy(alpha = 0.16f), CircleShape))
@@ -224,7 +230,7 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
                 }
             }
             val find = d.tab == null
-            Box(Modifier.put { with(real) { val r = row(); Rect(Offset(w - r, h - r), Size(r, r)) } }.press("Search", 0.9f, role = Role.Tab) { d.select(null) }.semantics { selected = find }.dropShadow(CircleShape, shadow).background(if (find) Color.White else panel, CircleShape), Alignment.Center) { Icon(R.drawable.ic_search, 26.dp, if (find) Color.Black else Color.White) }
+            Box(Modifier.put { with(real) { val r = row(); Rect(Offset(w - r, h - r), Size(r, r)) } }.onPlaced { Spots.put("search", it) }.press("Search", 0.9f, role = Role.Tab) { d.select(null) }.semantics { selected = find }.dropShadow(CircleShape, shadow).background(if (find) Color.White else panel, CircleShape), Alignment.Center) { Icon(R.drawable.ic_search, 26.dp, if (find) Color.Black else Color.White) }
             if (has || here.value > 0.01f) Box(Modifier.graphicsLayer { alpha = here.value.coerceIn(0f, 1f); translationY = (1 - here.value) * 40.dp.toPx() }.put {
                 with(real) { val s = slim.value; val r = row(); val x = mix(0f, r + gap, s); val tall = mix(56.dp.toPx(), r, s); Rect(Offset(x, mix(h - 64.dp.toPx() - gap - 56.dp.toPx(), h - r, s)), Size(mix(w, w - 2 * (r + gap), s), tall)) }
             }) { Small(d) { slim.value } }

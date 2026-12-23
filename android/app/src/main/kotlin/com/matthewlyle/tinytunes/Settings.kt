@@ -128,7 +128,8 @@ object Piles {
     }
 }
 
-private val box = Color(0xFF262626)
+val rowColour = Color(0xFF262626)
+private val box = rowColour
 private val small @Composable get() = round(15)
 private val strong @Composable get() = round(17, 600)
 private val block = RoundedCornerShape(18.dp)
@@ -137,17 +138,20 @@ private val block = RoundedCornerShape(18.dp)
 @Composable fun SettingsSheet(d: Deck) {
     val close = { d.settings = false }
     var inside by remember { mutableStateOf(false) }
-    var dealt by remember { mutableStateOf<Dealt?>(null) }; val context = LocalContext.current
+    val context = LocalContext.current; val g = LocalDensity.current.density; val high = LocalWindowInfo.current.containerSize.height
     LaunchedEffect(Unit) {
         music.leaving = {
-            // The new library's pile lifts out of here, and its covers are dealt into Home.
-            val m = music.heading; val at = if (inside) Spots.of("pile $m") else null
-            if (m != null && d.settings) dealt = Dealt(Piles.cards[m].orEmpty(), at, music.filled)
+            val m = music.heading; val picture = d.film()
+            val sheet = if (d.settings && !calm) Spots.of("sheet Settings") else null
+            // Scrolled out of view, it has nowhere to lift from.
+            val at = sheet?.takeIf { inside }?.let { Spots.of("pile $m")?.takeIf { p -> p.center.y > it.top + 60 * g && p.center.y < high } }
+            if (picture != null) d.dealt = Dealt(picture, sheet, Piles.cards[m].orEmpty(), at, music.filled)
             d.settings = false
         }
+        music.settled = { androidx.compose.runtime.snapshotFlow { d.dealt }.first { it == null } }
     }
     LaunchedEffect(d.settings) { if (d.settings) inside = false else { delay(1200); if (!d.settings) Piles.clear() } }
-    Sheet(d.settings, "Settings", 0.5f, 0.92f, close) {
+    Sheet(d.settings, "Settings", 0.5f, 0.92f, close, gone = { d.dealt != null }) {
         val l = music.listing; val all = l.servers.flatMap { s -> s.libraries.map { Shelfmark(s.id, it.section) } }
         LaunchedEffect(all, music.listed) { Piles.show(all, music.listed) }
         LaunchedEffect(music.heading) { music.heading?.let { m -> Piles.grow(m, l.servers.find { it.id == m.server }?.libraries?.find { it.section == m.section }?.albums ?: 0) } }
@@ -202,7 +206,6 @@ private val block = RoundedCornerShape(18.dp)
             }
         }
     }
-    dealt?.let { DealView(it) { dealt = null } }
 }
 
 /** Two pages in one sheet. The second slides in from the right, and the sheet is as tall as the one you're on. */
@@ -296,53 +299,15 @@ private val block = RoundedCornerShape(18.dp)
 @Composable private fun Shelfrow(s: Listing.Place, l: Listing.Shelf) {
     val m = Shelfmark(s.id, l.section); val big = Piles.growing == m; val on = music.heading == null && music.shelfmark == m; val n = count(l.albums, "album"); val v by animateFloatAsState(if (big) 1f else 0f, spring(0.45f, if (big) 0.22f else 0f), label = "big")
     val side = androidx.compose.ui.unit.lerp(46.dp, 116.dp, v.coerceAtLeast(0f))
-    Row(Modifier.fillMaxWidth().graphicsLayer { alpha = if (s.reached) 1f else 0.45f }.press(small = 0.98f, enabled = s.reached) { Touch.step(); music.change(m) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "${l.title}, ${if (music.heading == m) "getting " else ""}$n" }
+    val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(big) { if (big) { delay(450); seen.bringIntoView() } }
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(seen).graphicsLayer { alpha = if (s.reached) 1f else 0.45f }.press(small = 0.98f, enabled = s.reached) { Touch.step(); music.change(m) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "${l.title}, ${if (music.heading == m) "getting " else ""}$n" }
         .heightIn(min = androidx.compose.ui.unit.lerp(68.dp, 176.dp, v)).padding(start = androidx.compose.ui.unit.lerp(14.dp, 30.dp, v), end = 14.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(androidx.compose.ui.unit.lerp(14.dp, 28.dp, v)), Alignment.CenterVertically) {
         Pile(if (on) emptyList() else Piles.cards[m].orEmpty(), side, Modifier.spot("pile $m"), m.takeIf { big }, on)
         Column(Modifier.weight(1f).clearAndSetSemantics { }, Arrangement.spacedBy(2.dp)) {
             Words(l.title, strong, lines = if (Type.isLarge || big) 2 else 1)
             val got = (l.albums * Piles.arrived).toInt()
             Words(if (!big) n else if (got == 0) "Getting $n" else if (got >= l.albums) n else "${"%,d".format(got)} of $n", round(15, digits = true), grey, lines = 2)
-        }
-    }
-}
-
-// Changing library
-
-class Dealt(val cards: List<Piles.Heap>, val from: Rect?, val filled: Int)
-
-/** The covers from the new library's pile lift to the middle and are dealt into Home. A touch finishes it early. */
-@Composable private fun DealView(d: Dealt, over: () -> Unit) {
-    val window = LocalWindowInfo.current.containerSize; val g = LocalDensity.current.density; var seats by remember { mutableStateOf<List<Pair<Entry, Rect>>?>(null) }; val veil = remember { Animatable(1f) }
-    val lift = remember { List(12) { Animatable(0f) } }; val deal = remember { List(12) { Animatable(0f) } }
-    LaunchedEffect(d) {
-        if (calm) return@LaunchedEffect over()
-        val home = deck.roots.getValue(Tab.Home)
-        // If the new library doesn't open after all, nothing is left hanging.
-        withTimeoutOrNull(3000) { androidx.compose.runtime.snapshotFlow { music.filled }.first { it != d.filled } } ?: return@LaunchedEffect over()
-        deck.toHome()
-        repeat(3) { withFrameNanos { } }
-        val l = home.shelves.filter { it.shape == Shape.Hero || it.shape == Shape.Row }.flatMap { s -> s.entries.mapNotNull { e -> Spots.of(Spots.key(home, s.name, e.key))?.takeIf { it.left < window.width && it.top < window.height }?.let { e to it } } }.take(12)
-        seats = l
-        paced {
-            launch { delay((100 * Checks.slow).toLong()); veil.animateTo(0f, tween(300)) }
-            for (i in l.indices) {
-                launch { delay(((40 + 5 * i) * Checks.slow).toLong()); lift[i].animateTo(1f, spring(0.46f, 0.12f)) }
-                launch { delay(((500 + 45 * i) * Checks.slow).toLong()); deal[i].animateTo(1f, spring(0.5f, 0.14f, 0.002f)); if (i == 0) Touch.soft() }
-            }
-        }
-        over()
-    }
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { over() } }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.background(Color.Black))
-        val l = seats ?: return@Box
-        for (i in l.indices.reversed()) {
-            val (e, r) = l[i]
-            Box(Modifier.graphicsLayer {
-                val mid = Offset(window.width / 2f + Piles.angle(i) * 2, window.height * 0.4f - i * 1.2f * g); val side = 150 * g; val start = d.from?.center ?: mid; val a = lift[i].value; val b = deal[i].value; val lean = Piles.angle(i)
-                val c = Offset(mix(mix(start.x, mid.x, a), r.center.x, b), mix(mix(start.y, mid.y, a), r.center.y, b)); val w = mix(mix(d.from?.width ?: (90 * g), side, a), r.width, b)
-                translationX = c.x - r.width / 2; translationY = c.y - r.height / 2; scaleX = w / r.width; scaleY = scaleX; rotationZ = lean * mix(1f, 0.6f, a) * (1 - b); alpha = (a * 4).coerceIn(0f, 1f)
-            }.size((r.width / g).dp, (r.height / g).dp).dropShadow(RoundedCornerShape(coverCorner), Shadow(12.dp, Color.Black, offset = DpOffset(0.dp, 8.dp), alpha = 0.45f))) { Covers(if (e.look == Look.Hero) e.copy(look = Look.Cover) else e, Modifier.fillMaxSize()) }
         }
     }
 }

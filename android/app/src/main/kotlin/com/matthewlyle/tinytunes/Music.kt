@@ -307,6 +307,8 @@ class Music(val app: Application) {
     var libraryName by mutableStateOf("Home"); private set
     /** The library is about to change, and the screen has a last look at the old one. */
     var leaving: suspend () -> Unit = {}
+    /** Waits for the new one to be on screen. Nothing on it changes before then. */
+    var settled: suspend () -> Unit = {}
 
     private fun known(): Listing = runCatching { engine.now<Listing>("libraries") { put("account", account?.token ?: ""); put("ask", false) } }.getOrDefault(Listing())
     private fun rename() {
@@ -353,6 +355,10 @@ class Music(val app: Application) {
                 tell("set") { put("similar", similar) }
                 downloads.open()
                 filled++
+                // The first time, its colours are found while its covers are dealt.
+                val now = era
+                if (palettes.isEmpty()) scope.launch { runCatching { engine.call<Int>("prepare_covers"); val p = engine.call<Map<String, Palette>>("palettes"); if (now == era) colour(p) } }
+                settled()
                 update()
             } catch (e: EngineError) {
                 if (heading == to && mine == choices) { heading = null; refusal = "Couldn't get that library." }
