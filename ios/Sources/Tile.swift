@@ -227,7 +227,8 @@ final class HeadCell: UICollectionReusableView {
         let fit = min(1, max(0.6, (room - 2) / max(1, one)))
         title.font = two ? .round(19, .bold) : fit < 1 ? TitleFlight.big.withSize((TitleFlight.big.pointSize * fit).rounded(.down)) : TitleFlight.big
         title.numberOfLines = two ? 2 : 1
-        title.frame = CGRect(x: x, y: 4, width: two ? min(room, title.sizeThatFits(CGSize(width: room, height: 120)).width) : min(room, one), height: h)
+        let lines = two ? title.sizeThatFits(CGSize(width: room, height: 120)) : CGSize(width: one, height: h), high = max(h, lines.height.rounded(.up))
+        title.frame = CGRect(x: x, y: 4 - (high - h) / 2, width: min(room, lines.width), height: high)
         count.frame = CGRect(x: title.frame.maxX + 10, y: y + 10, width: cw, height: 28)
         line.frame = CGRect(x: x, y: Self.high - 4, width: bounds.width - x, height: Self.under)
     }
