@@ -7,7 +7,7 @@ import SwiftUI
 @Observable final class Player {
     private(set) var song: Queued? { didSet { if song?.id != oldValue?.id { told = false } } }
     private(set) var playing = false
-    private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue); if song != nil, abs(seconds - noted) >= 10 { note() } } }
+    private(set) var seconds = 0.0 { didSet { tally(seconds - oldValue); if song != nil, abs(seconds - noted) >= 10 { note(); tell() } } }
     /// Which way the last change went, so digits roll the right way.
     private(set) var forward = true
     /// Milliseconds from asking for a song to hearing it.
@@ -31,7 +31,8 @@ import SwiftUI
     @ObservationIgnored var noting: (Queued, Double) -> Void = { _, _ in }
     @ObservationIgnored private var noted = 0.0
     /// Enough of a song has been heard for Plex to count it as played.
-    @ObservationIgnored var counted: (Queued) -> Void = { _ in }
+    /// `live` is false for one that was over before the app knew.
+    @ObservationIgnored var counted: (_ s: Queued, _ live: Bool) -> Void = { _, _ in }
     @ObservationIgnored private(set) var told = false
     /// The room it plays in, or nil for this device.
     private(set) var room: Room?
@@ -202,6 +203,7 @@ import SwiftUI
         playing = false
         kept()
         changed()
+        tell()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
@@ -283,7 +285,7 @@ import SwiftUI
     private func tally(_ by: Double) {
         guard !told, playing, by > 0, by < 5, let s = song, s.track.ms > 0, seconds >= Double(s.track.ms) / 1000 * 0.9 else { return }
         told = true
-        counted(s)
+        counted(s, true)
     }
 
     /// Loads the start of whatever comes next. Called again when the queue changes.
@@ -395,6 +397,7 @@ import SwiftUI
 
     /// Before quitting. A room that's playing carries on with everything that follows. One that isn't is let go of, and the key comes off it.
     func quit() {
+        tell(quitting: true)
         guard let room else { return }
         if let giving { let _: Done? = try? engine.now("room_leave", ["room": giving.id]) }
         if case .room(let r) = old { let _: Done? = try? engine.now("room_leave", ["room": r.id]) }
@@ -612,7 +615,7 @@ import SwiftUI
         guard Double(d.components.seconds) >= due - 5 else { return false }
         for (i, s) in l.enumerated() where i > 0 || !told {
             if i > 0 { heard(s, 0) }
-            counted(s)
+            counted(s, false)
         }
         return true
     }
@@ -699,9 +702,19 @@ import SwiftUI
     /// Seconds until the next song.
     var left: Double { song.map { max(0, Double($0.track.ms) / 1000 - seconds) } ?? 0 }
 
+    /// Keeps the server's dashboard up to date. Stopped from there, the music pauses.
+    private func tell(quitting: Bool = false) {
+        var a: [String: Any] = ["quitting": quitting]
+        if !quitting, let s = song {
+            a["song"] = ["play": s.id, "track": s.track.id, "ms": s.track.ms, "at": Int(max(0, seconds) * 1000), "playing": playing, "device": Device.name]
+        }
+        if (try? engine.now("playing", a) as Bool) == true, playing { toggle() }
+    }
+
     private func publish() {
         kept()
         guard let s = song else { return }
+        tell()
         let c = MPNowPlayingInfoCenter.default()
         #if !os(macOS)
         // A phone only offers these controls for its own sound.

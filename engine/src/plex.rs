@@ -154,6 +154,17 @@ pub struct Play {
     pub at: u64,
 }
 
+/// Where a song on the dashboard has got to.
+pub struct Moment<'a> {
+    pub track: &'a str,
+    pub state: &'a str,
+    pub at: u64,
+    pub ms: u64,
+    pub device: &'a str,
+    /// Its own for each time through a song.
+    pub play: &'a str,
+}
+
 /// What Plex's own apps send for a song played without a connection: it counts once, at the time it happened.
 fn play_query(p: &Play) -> String {
     format!("key=%2Flibrary%2Fmetadata%2F{0}&ratingKey={0}&offline=1&state=stopped&time={1}&duration={1}&updatedAt={2}", p.track, p.ms, p.at)
@@ -192,6 +203,21 @@ impl Client {
             .config().timeout_global(Some(Duration::from_secs(15))).build()
             .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
             .header("X-Plex-Token", &s.token).call().map(drop).map_err(fail)
+    }
+
+    /// Shows a song on the server's dashboard. The answer is whether the server has ended it.
+    pub fn live(&self, s: &Server, m: &Moment) -> Result<bool> {
+        if !m.track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
+        let mut r = self.agent.get(format!("{}/:/timeline?key=%2Flibrary%2Fmetadata%2F{1}&ratingKey={1}&state={2}&time={3}&duration={4}", s.url, m.track, m.state, m.at, m.ms))
+            .config().timeout_global(Some(Duration::from_secs(10))).build()
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Version", env!("CARGO_PKG_VERSION")).header("X-Plex-Platform", if cfg!(target_os = "macos") { "macOS" } else if cfg!(target_os = "ios") { "iOS" } else { "Android" })
+            .header("X-Plex-Playback-Session-Id", m.play).header("X-Plex-Playback-Id", m.play)
+            .header("X-Plex-Token", &s.token);
+        if !m.device.is_empty() { r = r.header("X-Plex-Device", m.device).header("X-Plex-Device-Name", m.device) }
+        // An answer without anything in it is still a yes.
+        let v: Value = r.call().map_err(fail)?.body_mut().read_json().unwrap_or_default();
+        Ok(v["MediaContainer"].get("terminationCode").is_some())
     }
 
     fn get<T: DeserializeOwned>(&self, url: &str, token: Option<&str>) -> Result<T> {

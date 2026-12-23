@@ -117,7 +117,11 @@ let settings: UserDefaults = {
         let note = { [engine] (q: Queued, at: Double) in _ = Task { let _: Done? = try? await engine.call("heard", ["album": q.track.album, "track": q.track.id, "from": at, "radio": q.stray]) } }
         player.heard = { [weak self] q, at in self?.justPlayed.insert(q.track.album); note(q, at) }
         player.noting = note
-        player.counted = { [engine] q in Task { let _: Done? = try? await engine.call("played", ["album": q.track.album, "track": q.track.id, "ms": q.track.ms, "radio": q.stray]) } }
+        player.counted = { [engine] q, live in
+            var a: [String: any Sendable] = ["album": q.track.album, "track": q.track.id, "ms": q.track.ms, "radio": q.stray]
+            if live { a["play"] = q.id }
+            Task { [a] in let _: Done? = try? await engine.call("played", a) }
+        }
         player.ahead = { [weak self] in self.map { Array(($0.queue + $0.after).prefix(200)) } ?? [] }
         player.reached = { [weak self] id in self?.reached(id) }
         player.over = { [weak self] l in
