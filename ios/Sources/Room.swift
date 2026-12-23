@@ -34,6 +34,9 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private var apart = false
     private let veil = Fade([.clear, .black, .black, .clear], [0, 0.1, 0.8, 1])
     private var controls: UIHostingController<Controls>!
+    private let shade = UIView()
+    /// Dragged far enough down that the clock is over the page behind.
+    private var clear = false { didSet { if clear != oldValue { setNeedsStatusBarAppearanceUpdate() } } }
     private let swipe = UIPanGestureRecognizer(), pull = UIPanGestureRecognizer(), queue = QueueView(), foot = Foot()
     private var front: Front?, coming: Front?, comingTo: Record?, way = 0
     /// The space at the top when a drag began. It would shrink as the page moves down.
@@ -52,7 +55,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         super.init(nibName: nil, bundle: nil)
         // Before the transition, which loads the view.
         read()
-        modalPresentationStyle = .fullScreen
+        // The page stays on screen underneath, to be seen as this is dragged away.
+        modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
         let o = UIViewController.Transition.ZoomOptions()
         o.alignmentRectProvider = { [weak self] _ in self.map { $0.place($0.now).cover } }
@@ -156,7 +160,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     override func accessibilityPerformEscape() -> Bool { if queue.open { toggleQueue() } else { dismiss(animated: true) }; return true }
 
     private var tone: Colours { state.face.map { model.colours($0) } ?? .plain }
-    override var preferredStatusBarStyle: UIStatusBarStyle { tone.tone == "light" && !queue.overTop ? .darkContent : .lightContent }
+    override var preferredStatusBarStyle: UIStatusBarStyle { tone.tone == "light" && !queue.overTop && !clear ? .darkContent : .lightContent }
 
     /// The player's state reaches the songs and the cover from here.
     override func updateProperties() {
@@ -292,19 +296,35 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
                 m.layer.cornerRadius = 55
                 m.layer.cornerCurve = .continuous
                 view.mask = m
+                if !model.calm { recede(true) }
             }
             if model.calm { return }
             let y = max(0, t.y), k = 1 - 0.16 * min(1, y / 400)
             view.transform = CGAffineTransform(translationX: t.x * 0.35, y: y * 0.7).scaledBy(x: k, y: k)
+            clear = y * 0.7 > 25
         default:
             list.panGestureRecognizer.isEnabled = true
-            if pull.state == .ended, v > 300 || (t.y > 60 && v > -60) { return dismiss(animated: true) }
+            if pull.state == .ended, v > 300 || (t.y > 60 && v > -60) {
+                recede(false)
+                return dismiss(animated: true)
+            }
+            clear = false
             spring(0.4, 0.1) { self.view.transform = .identity } done: { [self] in
                 guard pull.state != .began, pull.state != .changed else { return }
                 held = nil
                 view.mask = nil
+                recede(false)
             }
         }
+    }
+
+    /// The page behind waits where Apple's closing starts it from, a little smaller and darker, so it doesn't jump when you let go.
+    private func recede(_ on: Bool) {
+        presentingViewController?.view.transform = on ? CGAffineTransform(scaleX: 0.91, y: 0.91) : .identity
+        guard on, let s = view.superview else { return shade.removeFromSuperview() }
+        shade.backgroundColor = UIColor(white: 0, alpha: 0.1)
+        shade.frame = s.bounds
+        s.insertSubview(shade, at: 0)
     }
 
     /// The time bar has its own dragging.
