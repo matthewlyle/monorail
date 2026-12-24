@@ -2,7 +2,7 @@
 
 It was called tinytunes until 24 December 2026. Hidden names still say so, and have to: the app ID, the Keychain entry, the app group, the settings and the folders. Changing one signs everyone out, or makes an update a second app. **Anything a person reads says Monorail.**
 
-A music player for Matt's own Plex library, on Mac, iPhone and Android. `README.md` says where everything is.
+A music player for Matt's own Plex library, on Mac, iPhone and Android. `docs/code.md` says where everything is.
 
 ## Every change is for every platform
 
