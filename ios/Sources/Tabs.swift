@@ -108,6 +108,10 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
     private static let fresh = "Newly added"
     private var saved: Page.Shelf { .init(name: "Downloaded", shape: .row, entries: model.saved, keeps: true) }
 
+    func reshow() {
+        for case let n as UINavigationController in tabs.compactMap(\.viewController) { for case let p as ArtistPage in n.viewControllers { p.regather() } }
+    }
+
     private func regather() {
         pages[0].refill { self.fillHome() }
         for p in pages.dropFirst() { p.regather() }

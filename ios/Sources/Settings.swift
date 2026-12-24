@@ -197,6 +197,11 @@ private struct SettingsPage: View {
             }
             .background(panel).clipShape(.rect(cornerRadius: 18))
             TabPicker()
+            GroupName(name: "Show").padding(.top, 4)
+            VStack(spacing: 0) {
+                choice("Popular songs", "On an artist's page", Bindable(model).showsPopular)
+            }
+            .background(panel).clipShape(.rect(cornerRadius: 18))
             account(model.listing.who).padding(.top, 18)
         }
         .animation(quick, value: asking)
@@ -303,7 +308,7 @@ private struct InUse: View {
         let m = model.shelfmark, s = model.listing.servers.first { $0.id == m?.server }, l = s?.libraries.first { $0.section == m?.section }
         let count = Lists.count(l?.albums ?? model.lists.library.albums.count, "album")
         let next = model.listing.servers.first { $0.id == model.heading?.server }?.libraries.first { $0.section == model.heading?.section }
-        let name = l?.title ?? model.libraryName, more = next.map { "Getting \($0.title)" } ?? [s?.name, count].compactMap(\.self).joined(separator: ", ")
+        let name = l?.title ?? model.libraryName, more = next.map { "Getting \($0.title)" } ?? [s?.name, count].compactMap(\.self).joined(separator: dot)
         Button { Touch.step(); open() } label: {
             HStack(spacing: 14) {
                 Pile(cards: m.flatMap { model.piles.cards[$0] } ?? [], on: false, side: 46)
@@ -317,7 +322,7 @@ private struct InUse: View {
             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 68).contentShape(.rect)
         }
         .buttonStyle(Row(top: 18, bottom: 18))
-        .accessibilityElement(children: .ignore).accessibilityLabel("Library, \(name), \(more)").accessibilityHint("Shows all your libraries.").accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Library, \(name), \(more)".replacingOccurrences(of: dot, with: ", ")).accessibilityHint("Shows all your libraries.").accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
     }
 }

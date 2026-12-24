@@ -93,10 +93,10 @@ mod tests {
     use crate::Track;
 
     fn album(id: &str, artist: &str, added: u64, played: Option<u64>) -> Album {
-        Album { id: id.into(), title: id.into(), artist: artist.into(), year: None, added, played, thumb: None, letter: String::new(), genres: vec![], lossless: false }
+        Album { id: id.into(), title: id.into(), artist: artist.into(), year: None, added, played, thumb: None, letter: String::new(), genres: vec![], lossless: false, released: None }
     }
     fn tracks(album: &str, played: &[Option<u64>]) -> (String, Vec<Track>) {
-        let t = |(i, p): (usize, &Option<u64>)| Track { plays: 0, kbps: None, bytes: None, id: format!("{album}{i}"), album: album.into(), title: format!("song {i}"), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: *p };
+        let t = |(i, p): (usize, &Option<u64>)| Track { fans: 0, plays: 0, kbps: None, bytes: None, id: format!("{album}{i}"), album: album.into(), title: format!("song {i}"), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: *p };
         (album.into(), played.iter().enumerate().map(t).collect())
     }
     fn library(albums: Vec<Album>, t: Vec<(String, Vec<Track>)>) -> Library {

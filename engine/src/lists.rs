@@ -142,8 +142,8 @@ mod tests {
     fn library() -> Library {
         let mut l = Library::default();
         for (id, title, artist, year, genres, lossless, n) in [("1", "Album 10", "A", 1999, vec!["Rock"], true, 9), ("2", "Älbum 2", "A", 2004, vec!["Rock", "Pop"], false, 2), ("3", "zebra", "B", 2001, vec!["Pop"], true, 9), ("4", "2112", "C", 1976, vec!["Rock"], true, 9)] {
-            l.albums.push(Album { id: id.into(), title: title.into(), artist: artist.into(), year: Some(year), added: id.parse().unwrap(), played: None, thumb: None, letter: artist.into(), genres: genres.into_iter().map(Into::into).collect(), lossless });
-            l.tracks.insert(id.into(), (0..n).map(|i| Track { plays: 0, kbps: None, bytes: None, id: format!("{id}-{i}"), album: id.into(), title: String::new(), artist: None, disc: 1, number: i, ms: 0, part: "/p".into(), played: None }).collect());
+            l.albums.push(Album { id: id.into(), title: title.into(), artist: artist.into(), year: Some(year), added: id.parse().unwrap(), played: None, thumb: None, letter: artist.into(), genres: genres.into_iter().map(Into::into).collect(), lossless, released: None });
+            l.tracks.insert(id.into(), (0..n).map(|i| Track { fans: 0, plays: 0, kbps: None, bytes: None, id: format!("{id}-{i}"), album: id.into(), title: String::new(), artist: None, disc: 1, number: i, ms: 0, part: "/p".into(), played: None }).collect());
         }
         l.playlists = ["b", "a"].map(|t| Playlist { id: t.into(), title: t.into(), played: None, added: 0, tracks: vec![] }).into();
         l

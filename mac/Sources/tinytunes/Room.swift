@@ -46,7 +46,7 @@ private struct Songs: View {
                     HStack(spacing: 0) {
                         if let artist = record.artist {
                             Name(artist: artist, colours: c)
-                            if let y = album.year { Text(", \(String(y))") }
+                            if let y = album.year { Text(dot + String(y)) }
                         } else { Text(record.isLiked ? Lists.count(model.lists.liked?.count ?? 0, "song") : record.line).contentTransition(.numericText()) }
                     }
                     .lineLimit(1).font(.system(size: 20, design: .rounded)).foregroundStyle(c.dim).padding(.top, 6).padding(.bottom, 18)
@@ -56,8 +56,9 @@ private struct Songs: View {
                             row(t, i, c).id(i)
                         }
                     }
+                    if let day = record.kind == .album ? album.released : nil { Text(day).font(.system(size: 15, design: .rounded)).foregroundStyle(c.dim).padding(.top, 18) }
                 }
-                .padding(.leading, 40).padding(.trailing, 12).padding(.top, place.top - 6).padding(.bottom, 104)
+                .padding(.leading, 40).padding(.trailing, 12).padding(.top, place.top - 6).padding(.bottom, max(104, model.size.height * 0.23))
                 .frame(width: 40 + place.list + 12).frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)
@@ -105,7 +106,7 @@ struct Row: View {
                     .lineLimit(1)
                 } else {
                     Text(number, format: .number).monospacedDigit().frame(width: 26, alignment: .trailing)
-                    Text(track.artist.map { "\(track.title), \($0)" } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
+                    Text(track.artist.map { track.title + dot + $0 } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
                 }
                 Spacer(minLength: inLikes ? 0 : 54)
                 if inLikes { Text(Liked.day(model.liked(track) ?? 0)).lineLimit(1).fixedSize().frame(minWidth: 68, alignment: .trailing).opacity(over ? 0 : 1) }

@@ -113,6 +113,8 @@ pub struct Item {
     pub thumb: Option<String>,
     pub art: Option<String>,
     pub view_count: u32,
+    /// How many people have listened to a song, from Last.fm.
+    pub rating_count: Value,
     pub user_rating: Value,
     pub last_rated_at: Value,
     #[serde(rename = "Media")]

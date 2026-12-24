@@ -93,7 +93,7 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
 
 @Composable private fun Result(f: Found, modifier: Modifier, done: () -> Unit) {
     val h = f.hit; val a = f.album; val k = "hit ${f.key}"; val mark = f.song?.let(music.downloads::mark) ?: Keep.None; val artist = h.kind == "artist"
-    val sub = when (h.kind) { "artist", "collection" -> count(h.n, "album"); "playlist" -> count(h.n, "song"); "song" -> "${a.artist}, ${a.title}"; else -> a.artist }
+    val sub = when (h.kind) { "artist", "collection" -> count(h.n, "album"); "playlist" -> count(h.n, "song"); "song" -> a.artist + DOT + a.title; else -> a.artist }
     val kind = if (h.kind == "record" || h.kind == "album") "Album" else h.kind.replaceFirstChar { it.uppercase() }
     fun play() { val s = f.song; if (s != null) music.begin(a.record(), h.n) else f.go?.let(music::start) }
     val photo = if (artist) music.library.artists.find { it.name == h.id }?.photo else null
@@ -107,7 +107,7 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
             is Go.By -> deck.push(Page.by(g.name))
             is Go.Group -> deck.push(Page(Kind.Inside(g.it), g.it.title), Spots.of(k))
         }
-    }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(h.title, sub, kind, mark.words()).joinToString(", ") }.padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(h.title, sub, kind, mark.words()).joinToString(", ").replace(DOT, ", ") }.padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         val m = Modifier.size(48.dp).spot(k)
         if (photo != null) PhotoArt(photo, a, m) else CoverArt(a, m, shape = if (artist) CircleShape else androidx.compose.foundation.shape.RoundedCornerShape(coverCorner))
         Column(Modifier.weight(1f).clearAndSetSemantics { }) { Words(h.title, round(17, 600)); Words(sub, round(15), grey) }

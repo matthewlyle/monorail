@@ -100,6 +100,8 @@ class Music(val app: Application) {
     /** What this phone is connected to, unless you chose to be offline. */
     val net get() = if (staysOffline) Net.None else reach
     val offline get() = net == Net.None
+    var showsPopular by mutableStateOf(settings.getBoolean("popular", true)); private set
+    fun showPopular(on: Boolean) { showsPopular = on; settings.edit().putBoolean("popular", on).apply() }
     var savesData by mutableStateOf(settings.getBoolean("savesData", true)); private set
     fun savesData(on: Boolean) { savesData = on; settings.edit().putBoolean("savesData", on).apply(); player.moved() }
     fun stayOffline(on: Boolean) {

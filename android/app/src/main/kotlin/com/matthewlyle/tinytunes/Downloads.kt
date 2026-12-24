@@ -137,7 +137,7 @@ class Downloads(private val m: Music) {
                 w.radio -> {
                     val n = (if (m.offline) ready(w.id) else songs(w.id)).size
                     val newest = m.library.albums.filter { it.artist == w.id }.maxByOrNull { it.year ?: 0 }
-                    if (n == 0 || newest == null) null else Entry(Go.By(w.id), w.id, "Radio, ${count(n, "song")}", listOf(newest), Look.Face, photo = m.library.artists.find { it.name == w.id }?.photo)
+                    if (n == 0 || newest == null) null else Entry(Go.By(w.id), w.id, "Radio" + DOT + count(n, "song"), listOf(newest), Look.Face, photo = m.library.artists.find { it.name == w.id }?.photo)
                 }
                 w.playlist -> m.library.playlists.find { it.id == w.id }?.let(Lists::tile)
                 else -> m.byID[w.id]?.let { Lists.tile(it) }

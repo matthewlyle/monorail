@@ -65,6 +65,8 @@ let settings: UserDefaults = {
         retabbed()
     }
 
+    var showsPopular = settings.object(forKey: "popular") as? Bool ?? true { didSet { settings.set(showsPopular, forKey: "popular"); reshown() } }
+
     let art: ArtStore
     let player: Player
     let speakers: Speakers
@@ -346,6 +348,8 @@ let settings: UserDefaults = {
     func switched() {}
 
     func retabbed() {}
+    /// Popular songs were switched on or off.
+    func reshown() {}
     func staged() {}
     func showSignIn(_ page: URL) {}
     func signedIn() {}

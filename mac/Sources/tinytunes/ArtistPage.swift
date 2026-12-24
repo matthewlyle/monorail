@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ArtistPlace {
     static let mid: CGFloat = 66, wide: CGFloat = 500, line: CGFloat = 24, song: CGFloat = 58, inset: CGFloat = 118
-    let margin: CGFloat, hero: CGFloat, mark: CGSize, from: CGFloat, columns: Int, bio: CGFloat, top: CGFloat
+    let margin: CGFloat, hero: CGFloat, mark: CGSize, from: CGFloat, columns: Int, bio: CGFloat, top: CGFloat, popular: CGFloat
     var row: CGFloat { top - 46 }
 
     init(_ size: CGSize, logo: CGSize?, name: CGSize, lines: Int, open: Bool, songs: Int, bare: Bool = false) {
@@ -20,8 +20,8 @@ struct ArtistPlace {
         from = bare ? 100 : max(96, hero - mark.height * 0.6).rounded()
         columns = max(1, min(3, Int((room + 24) / 274)))
         bio = lines == 0 ? 0 : 10 + Self.line * CGFloat(open ? lines : min(2, lines))
-        let rows = CGFloat((songs + columns - 1) / columns)
-        top = from + mark.height + 18 + 24 + bio + 64 + (songs > 0 ? 80 + rows * Self.song : 0) + 80
+        top = from + mark.height + 18 + 24 + bio + 64 + 80
+        popular = songs > 0 ? 42 + CGFloat((songs + columns - 1) / columns) * Self.song : 0
     }
 }
 
@@ -292,12 +292,12 @@ final class ArtistPage: Page {
 
     override func arrange() {
         guard bounds.width > 0 else { return }
-        words.place = ArtistPlace(bounds.size, logo: logo.map { CGSize(width: $0.width, height: $0.height) }, name: nameSize, lines: words.lines, open: words.open, songs: words.artist?.top.count ?? 0, bare: words.artist?.hasPicture == false)
+        words.place = ArtistPlace(bounds.size, logo: logo.map { CGSize(width: $0.width, height: $0.height) }, name: nameSize, lines: words.lines, open: words.open, songs: model.showsPopular ? words.artist?.top.count ?? 0 : 0, bare: words.artist?.hasPicture == false)
         let s = shelf.arrange(width: bounds.width), near = words.artist?.similar.isEmpty == false ? 42 + ArtistFoot.side + 9 + 20 + 26 : CGFloat(0)
         let menu = words.hasMenu(model), none = shelf.entries.isEmpty
         head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: menu ? place.top + bounds.height : place.top + (none ? 200 : 0))
         shelf.frame = CGRect(x: 0, y: place.top, width: bounds.width, height: s.height)
-        foot.frame = CGRect(x: 0, y: (none ? place.top + 200 : shelf.frame.maxY) + 6, width: bounds.width, height: near)
+        foot.frame = CGRect(x: 0, y: (none ? place.top + 200 : shelf.frame.maxY) + 6, width: bounds.width, height: place.popular + (place.popular > 0 && near > 0 ? ArtistFoot.apart : 0) + near)
         // With few records left, the page stays tall enough to keep its place.
         let keeps = max(menu || words.isNarrow ? place.row + bounds.height - inset : 0, settled ? min(paper.frame.height, contentView.bounds.minY + bounds.height) : 0)
         paper.setFrameSize(NSSize(width: bounds.width, height: max(bounds.height, foot.frame.maxY + 80, keeps)))
@@ -457,13 +457,6 @@ private struct ArtistLead: View {
                         .buttonStyle(Dip(.white)).accessibilityHint("Plays them and artists who sound alike")
                     }
                     .frame(maxWidth: .infinity).padding(.top, 20)
-                    if !a.top.isEmpty {
-                        Section(title: "Your most played").padding(.top, 38)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24), count: p.columns), spacing: 0) {
-                            ForEach(a.top) { t in if let album = model.lists.byID[t.album] { SongRow(track: t, album: album) } }
-                        }
-                        .padding(.horizontal, -8)
-                    }
                     Records(words: words).padding(.top, 34)
                 }
                 .padding(.top, p.from + p.mark.height + 18).padding(.horizontal, p.margin)
@@ -557,16 +550,25 @@ private struct SongRow: View {
 }
 
 private struct ArtistFoot: View {
-    static let side: CGFloat = 112, gap: CGFloat = 22
+    static let side: CGFloat = 112, gap: CGFloat = 22, apart: CGFloat = 38
     @Environment(Model.self) private var model
     let words: ArtistWords
 
     var body: some View {
         let p = words.place, fit = max(1, Int((model.size.width - 2 * p.margin + Self.gap) / (Self.side + Self.gap)))
-        if let l = words.artist?.similar, !l.isEmpty {
+        if let a = words.artist {
             VStack(alignment: .leading, spacing: 0) {
-                Section(title: "Similar artists you have")
-                HStack(alignment: .top, spacing: Self.gap) { ForEach(l.prefix(fit), id: \.name) { Face(words: words, near: $0) } }
+                if p.popular > 0 {
+                    Section(title: "Popular")
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24), count: p.columns), spacing: 0) {
+                        ForEach(a.top) { t in if let album = model.lists.byID[t.album] { SongRow(track: t, album: album) } }
+                    }
+                    .padding(.horizontal, -8).padding(.bottom, Self.apart)
+                }
+                if !a.similar.isEmpty {
+                    Section(title: "Similar artists you have")
+                    HStack(alignment: .top, spacing: Self.gap) { ForEach(a.similar.prefix(fit), id: \.name) { Face(words: words, near: $0) } }
+                }
             }
             .padding(.horizontal, p.margin).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).focusEffectDisabled()
         }

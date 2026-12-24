@@ -130,7 +130,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
     val large = Type.isLarge
     if (across == 0) across = savedAcross()
     val n = if (large) 2 else across
-    LaunchedEffect(music.filled, music.era, music.offline, music.downloads.changes, p.sift?.turn, p.facts, music.liked) { p.read(); if (p.kind == Kind.Songs && p.shelves.isEmpty() && deck.page === p) deck.pop() }
+    LaunchedEffect(music.filled, music.era, music.offline, music.downloads.changes, p.sift?.turn, p.facts, music.liked, music.showsPopular) { p.read(); if (p.kind == Kind.Songs && p.shelves.isEmpty() && deck.page === p) deck.pop() }
     val motion = rememberMotion(); val picture = rememberGraphicsLayer(); val pinch = remember(p) { Pinch(p, motion, picture) }
     with(LocalDensity.current) { pinch.edge = 20.dp.toPx(); pinch.gap = { (if (it == 4) 10.dp else 14.dp).toPx() }; pinch.under = (if (p.shelves.lastOrNull { it.shape == Shape.Grid }?.name.isNullOrEmpty()) 14.dp else 2.dp).toPx() }
     LaunchedEffect(pinch) { snapshotFlow { p.list.isScrollInProgress }.collect(pinch::rest) }

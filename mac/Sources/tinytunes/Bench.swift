@@ -972,7 +972,7 @@ final class Bench: NSObject {
                 @MainActor func visit(_ n: String, _ shot: String) async -> ArtistPage { m.openArtist(n); let p = page(); await until(6) { p.look.settled && p.look.kind != nil }; await wait(700); await still(shot); return p }
                 w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
                 var p = await visit("Charli xcx", "rich"); let a = p.look.words.artist!
-                check("a wide picture and a logo", p.look.kind == .picture && p.look.logo); check("the logo is in the middle", abs(p.look.mark.midX - v.bounds.midX) < 1); check("a bio, and similar artists you have", !a.bio.isEmpty && !a.similar.isEmpty); print("  \(a.top.count) most played, \(a.similar.count) similar, bio \(p.look.words.lines) lines")
+                check("a wide picture and a logo", p.look.kind == .picture && p.look.logo); check("the logo is in the middle", abs(p.look.mark.midX - v.bounds.midX) < 1); check("a bio, and similar artists you have", !a.bio.isEmpty && !a.similar.isEmpty); print("  \(a.top.count) popular, \(a.similar.count) similar, bio \(p.look.words.lines) lines")
                 check("every record is there", p.shelf.entries.count == m.lists.library.albums.filter { $0.artist == "Charli xcx" }.count && p.shelf.stray == 0)
                 check("newest first", p.shelf.entries.map { $0.covers[0].year ?? 0 } == p.shelf.entries.map { $0.covers[0].year ?? 0 }.sorted(by: >))
                 let was = p.look.mark, bio = p.look.words
@@ -983,7 +983,7 @@ final class Bench: NSObject {
                 p.scroll(to: 900); await wait(120); let small = p.look.mark; check("scrolled, the logo is small, level with the back button and still in the middle", small.height > 20 && small.height < 48 && abs(small.midY - 66) < 1 && abs(small.midX - v.bounds.midX) < 1); await still("scroll-900"); p.scroll(to: 90_000); await wait(400); await still("foot"); check("every row is in place at the end", p.shelf.stray == 0 && p.shelf.rect(p.shelf.columns).minY == p.shelf.rect(0).height + Shelf.line)
                 p.scroll(to: 0); await wait(200); check("back at the top, it's as it was", p.look.mark == was)
                 m.openArtist(a.similar[0].name); await wait(900); check("a similar artist opens over it", page().name == a.similar[0].name); await key(53); check("Escape goes back to the first", page() === p && p.look.settled); await still("again")
-                if let t = a.top.first { m.play(t); await wait(700); check("a most played song plays", m.player.song?.track.id == t.id); check("without leaving the page", !m.isOpen && page() === p) }
+                if let t = a.top.first { m.play(t); await wait(700); check("a popular song plays", m.player.song?.track.id == t.id); check("without leaving the page", !m.isOpen && page() === p) }
                 m.go(p.shelf, p.shown(p.shelf, 1)); await wait(900); check("a record opens Room", m.isOpen); let from = page(); m.close(); await wait(900); check("and closes back into its place", from === page() && p.shelf.away == nil && !m.isOpen); p.scroll(to: 0)
                 await click(p.look.words.place.margin + 18, 66); check("the back button leaves", !v.pages.isDeep)
                 p = await visit("LUCKI", "photo"); check("only a photo: it's whole, in the middle, with the name in letters", p.look.kind == .picture && !p.look.logo && abs(p.look.pic.width - p.look.pic.height) < 1 && abs(p.look.pic.midX - v.bounds.midX) < 1); m.back(); await wait(500)
@@ -995,6 +995,20 @@ final class Bench: NSObject {
                 rest("end"); return NSApp.terminate(nil)
             }
             if only == "artist" { return await part24() }
+            @_optimize(none) @MainActor func partDetails() async {
+                await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700); w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
+                func album(_ n: String) -> Record { Lists.record(m.lists.library.albums.first { $0.title == n }!) }
+                func scrollers(_ v: NSView) -> [NSScrollView] { (v is Page || v.isHidden ? [] : v.subviews.flatMap(scrollers)) + ((v as? NSScrollView).map { $0 is Page || $0.documentView == nil ? [] : [$0] } ?? []) }
+                @MainActor func visit(_ n: String) async { m.openArtist(n); await until(6) { (v.pages.current as? ArtistPage)?.look.settled == true }; await wait(700) }
+                check("popular songs start on", m.showsPopular)
+                await visit("Charli xcx"); let p = v.pages.current as! ArtistPage, top = p.look.words.artist!.top; print("  " + top.map(\.title).joined(separator: ", ")); check("six popular songs, each once", top.count == 6 && Set(top.map { $0.title.lowercased() }).count == 6); func end() { p.scroll(to: max(0, p.documentView!.frame.height - p.bounds.height)) }; await still("popular-top"); end(); await wait(400); await still("popular"); p.scroll(to: 0)
+                let high = p.look.words.place.top, tall = p.documentView!.frame.height; m.showsPopular = false; await wait(200); check("without them the page is shorter, and the albums stay put", p.documentView!.frame.height < tall - 100 && p.look.words.place.top == high); end(); await wait(400); await still("popular-off"); p.scroll(to: 0); m.showsPopular = true; await wait(200); check("and back", p.documentView!.frame.height == tall); m.back(); await wait(500)
+                await visit("High Vis"); check("one album has no popular songs", m.lists.library.albums.filter { $0.artist == "High Vis" }.count > 1 || (v.pages.current as! ArtistPage).look.words.artist!.top.isEmpty); m.back(); await wait(500)
+                for (n, day) in [("BRAT", "June 7, 2024"), ("Vroom Vroom", "February 26, 2016"), ("Mr. Beast", nil)] as [(String, String?)] { guard m.lists.library.albums.contains(where: { $0.title == n }) else { print("  no \(n)"); continue }; let r = album(n); let sh = v.pages.current.shelves[0]; m.go(sh, sh.entries.firstIndex { $0.covers.first?.id == r.id }!); await wait(900); check("\(n) came out on \(day ?? "a day Plex doesn't know")", m.lists.byID[r.id]?.released == day); await still("top-\(n)"); let l = scrollers(w.contentView!).max { $0.documentView!.frame.height < $1.documentView!.frame.height }!; l.contentView.scroll(to: NSPoint(x: 0, y: 1e5)); await wait(100); l.contentView.scroll(to: NSPoint(x: 0, y: max(0, l.documentView!.frame.height - l.contentView.bounds.height))); await wait(500); await still("end-\(n)"); m.close(); await wait(800) }
+                SettingsWindow.show(m, quiet: true); let sw = SettingsWindow.open!; await wait(900); picture(sw, "\(mark)/settings.png"); sw.keys.at = .tab(.albums); sw.keys.move(1, m, down: true); check("down goes to popular songs", sw.keys.at == .popular); sw.keys.press(m); check("Return switches it off", !m.showsPopular && settings.object(forKey: "popular") as? Bool == false); await wait(400); picture(sw, "\(mark)/settings-keys.png"); sw.keys.move(1, m, down: true); check("then signing out", sw.keys.at == .out)
+                return NSApp.terminate(nil)
+            }
+            if only == "details" { return await partDetails() }
             @_optimize(none) @MainActor func part25() async {
                 await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700); w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
                 let sort = m.sort

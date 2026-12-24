@@ -24,7 +24,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private weak var page: (any Covers)?
     private var fromBar: Bool
     private let washes = UIView(), songs = UIView(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
-    private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton()
+    private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton(), day = label(.round(15))
     private var arriving: Set<String> = []
     /// The record as a whole isn't downloaded, so each song says whether it is.
     private var apart = false
@@ -223,7 +223,16 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         // The spacer is a header view, so the top of the scroll is always 0.
         let h = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: head))
         if list.tableHeaderView?.frame.height != head { list.tableHeaderView = h }
-        let row = SongCell.high(state.record), rows = CGFloat(state.tracks.count) * row, foot = Controls.high + 27, space = view.bounds.height - head - foot
+        // The songs' fade starts above where they stop, so the date stops higher.
+        let line = day.text == nil ? 0 : 14 + ceil(day.font.lineHeight) + 26
+        if (list.tableFooterView?.frame.height ?? 0) != line {
+            let f = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: line))
+            day.frame = CGRect(x: 20, y: 14, width: f.bounds.width - 40, height: line - 40)
+            day.autoresizingMask = .flexibleWidth
+            f.addSubview(day)
+            list.tableFooterView = line == 0 ? nil : f
+        }
+        let row = SongCell.high(state.record), rows = CGFloat(state.tracks.count) * row + line, foot = Controls.high + 27, space = view.bounds.height - head - foot
         list.rowHeight = row
         list.contentInset.bottom = rows <= space ? 0 : max(foot, view.bounds.height + travel - head - rows)
         long = rows > space
@@ -316,14 +325,17 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let r = state.record, c = tone, ink = UIColor(c.ink)
         name.text = r.title
         let year = r.kind == .album ? state.face?.year : nil
-        whoLabel.text = r.isLiked ? likedLine : (r.artist ?? r.line) + (year.map { ", \($0)" } ?? "")
+        whoLabel.text = r.isLiked ? likedLine : (r.artist ?? r.line) + (year.map { dot + String($0) } ?? "")
         who.isEnabled = r.artist != nil
-        who.accessibilityLabel = whoLabel.text
+        who.accessibilityLabel = whoLabel.text?.replacingOccurrences(of: dot, with: ", ")
         name.textColor = ink
         whoLabel.textColor = UIColor(c.dim)
         arriving = model.downloads.arriving
         apart = model.downloads.state(r) == .none
         keep.show(r, c)
+        day.text = r.kind == .album ? state.face?.released : nil
+        day.font = .round(15)
+        day.textColor = UIColor(c.dim)
         list.reloadData()
         grab.viewWithTag(1)?.backgroundColor = ink.withAlphaComponent(0.35)
         setNeedsStatusBarAppearanceUpdate()
@@ -682,7 +694,7 @@ final class SongCell: UITableViewCell {
         number.text = String(n)
         names = 20 + (a == nil ? CGFloat(max(2, String(all).count)) * 10.5 * Type.scale(17) : Self.side) + 13
         let who = a == nil ? t.artist : t.artist ?? a!.artist, name = who.map { "\(t.title), \($0)" } ?? t.title
-        title.text = a == nil ? name : t.title
+        title.text = a == nil ? who.map { t.title + dot + $0 } ?? t.title : t.title
         title.numberOfLines = a == nil && Type.isLarge ? 2 : 1
         sub.text = a == nil ? nil : who
         (cover.isHidden, sub.isHidden) = (a == nil, a == nil)

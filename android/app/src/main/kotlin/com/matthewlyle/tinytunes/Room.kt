@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -290,7 +292,8 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
     fun y() = if (r.list.firstVisibleItemIndex > 0) max(g.travel, g.head) else r.list.firstVisibleItemScrollOffset.toFloat()
     fun now() = (y() / g.travel).coerceIn(0f, 1f)
     fun place() = g.at(now())
-    val rows = r.tracks.size * g.row; val space = h - g.head - g.foot - 27 * dp; val long = rows > space
+    val day = if (r.record.isAlbum) r.face?.released else null; var more by remember(r.record) { mutableFloatStateOf(0f) }
+    val rows = r.tracks.size * g.row + if (day != null) more else 0f; val space = h - g.head - g.foot - 27 * dp; val long = rows > space
     val motion = rememberMotion()
 
     var was by remember { mutableStateOf(music.song?.record) }
@@ -359,6 +362,8 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
         }, state, PaddingValues(bottom = with(density) { (if (!long) 0f else max(g.foot + 27 * dp, h + g.travel - g.head - rows)).toDp() }), flingBehavior = snap, userScrollEnabled = long && !r.queue.isOpen) {
             item { Spacer(Modifier.height(with(density) { g.head.toDp() })) }
             itemsIndexed(r.tracks, { i, t -> "$i ${t.id}" }, { _, _ -> 0 }) { i, t -> Song(r, t, i, c, row, apart, large) { deck.add(listOf((if (r.record.isLiked && !music.isLiked(t)) music.byID[t.album]?.record() ?: r.record else r.record) to t), it, coverRect(r, place(), rest)) } }
+            // The songs' fade starts above where they stop, so this stops higher.
+            if (day != null) item(contentType = 1) { Words(day, round(15), c.dim, Modifier.onSizeChanged { more = it.height.toFloat() }.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 26.dp)) }
         }
         Box(Modifier.graphicsLayer { alpha = if (r.queue.flying && r.here) 0f else 1f }) {
             for (n in 0..1) (if (n == 0) r.front else r.coming)?.let { a ->
@@ -369,7 +374,7 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
                 }) { Slab(a, with(density) { g.big.toDp() }, { rest }, { 6 * dp / max(0.05f, place().cover.width / g.big) }, { if (n == 0) spread.value else 0f }, { r.open.value }, r.dressed && !r.settled) }
             }
         }
-        val year = if (r.record.isAlbum) r.face?.year?.takeIf { it > 0 } else null; val who = (r.record.artist ?: if (r.record.isLiked) count(music.liked?.count ?: 0, "song") else r.record.line) + (year?.let { ", $it" } ?: "")
+        val year = if (r.record.isAlbum) r.face?.year?.takeIf { it > 0 } else null; val who = (r.record.artist ?: if (r.record.isLiked) count(music.liked?.count ?: 0, "song") else r.record.line) + (year?.let { "$DOT$it" } ?: "")
         val keep = @Composable {
             if (music.mayDownload || music.downloads.state(r.record).state != Keep.None) KeepButton(r.record, c, { ease((now() - 0.55f) / 0.45f) }, Modifier.layout { m, _ ->
                 val p = place(); val go = ease((now() - 0.55f) / 0.45f); val x = m.measure(Constraints()); keepAt[0] = Offset(w - 20 * dp - x.width / 2, mix(p.who.y + 5 * dp + g.line / 2, g.top + 30 * dp, go))
@@ -462,7 +467,7 @@ private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 
         if (album != null) Column(Modifier.weight(1f).graphicsLayer { alpha = faint }.clearAndSetSemantics { }) {
             Words(t.title, round(17, if (on) 600 else 400), c.ink)
             Words(who.orEmpty(), round(15), ink)
-        } else Words(name, round(17, if (on) 600 else 400), ink, Modifier.weight(1f).graphicsLayer { alpha = faint }.clearAndSetSemantics { }, if (large) 2 else 1)
+        } else Words(t.artist?.let { t.title + DOT + it } ?: t.title, round(17, if (on) 600 else 400), ink, Modifier.weight(1f).graphicsLayer { alpha = faint }.clearAndSetSemantics { }, if (large) 2 else 1)
         if (apart) SongMark(mark, ink, Modifier.padding(start = 10.dp), spins = false)
         if (!r.record.isLiked) Heart(t, 15.dp, ink, Modifier.padding(start = 10.dp).graphicsLayer { alpha = faint })
         if (!large) Words(time, round(15, digits = true, align = TextAlign.End), ink, Modifier.padding(start = if (r.record.isLiked) 10.dp else 6.dp).then(if (r.record.isLiked) Modifier else Modifier.width(Type.tall(42, 15))).graphicsLayer { alpha = faint }.clearAndSetSemantics { })

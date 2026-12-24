@@ -31,10 +31,10 @@ def heard(i,at):t=TR[i];SEEN[i]=at;LAST[t['a']]=max(LAST.get(t['a'],0),at)
 STARS={};RATES=[]
 for n,i in enumerate(range(40,min(4000,len(R['tracks'])),330) if os.environ.get('STARS')!='0' else []):STARS[R['tracks'][i]['id']]=(10.0,int(time.time())-n*n*86400*2)
 def track(t):
-    a=BY.get(t['a'],{});return dict(**({'userRating':STARS[t['id']][0],'lastRatedAt':STARS[t['id']][1]} if t['id'] in STARS else {}),ratingKey=str(t['id']),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t),'viewCount':VN.get((a.get('artist'),a.get('title'),t['title']),1)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),bitrate=1000,Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac",size=os.path.getsize(SONG))])])
+    a=BY.get(t['a'],{});return dict(**({'userRating':STARS[t['id']][0],'lastRatedAt':STARS[t['id']][1]} if t['id'] in STARS else {}),ratingKey=str(t['id']),ratingCount=t.get('fans',0),title=t['title'],parentRatingKey=str(t['a']),grandparentTitle=a.get('artist',''),index=t['i'],parentIndex=1,duration=t['d'] or 0,**({'lastViewedAt':seen(t),'viewCount':VN.get((a.get('artist'),a.get('title'),t['title']),1)} if seen(t) else {}),Media=[dict(audioCodec=a.get('codec','flac'),bitrate=1000,Part=[dict(key=f"/library/parts/{t['id']}/1/file.flac",size=os.path.getsize(SONG))])])
 def meta(t):
     if t=='8':return [person(i) for i in ANAME]
-    if t=='9':return [dict(ratingKey=str(a['id']),title=a['title'],parentTitle=a['artist'],parentRatingKey=AID[a['artist']],year=a['year'] or 0,addedAt=a['added'],Genre=[dict(tag=g) for g in a.get('genres',[])],**({'lastViewedAt':LAST[a['id']]} if a['id'] in LAST else {}),**({'thumb':f"/library/metadata/{a['id']}/thumb/1"} if str(a['id']) in ART else {})) for a in R['albums']]
+    if t=='9':return [dict(ratingKey=str(a['id']),title=a['title'],parentTitle=a['artist'],parentRatingKey=AID[a['artist']],year=a['year'] or 0,addedAt=a['added'],**({'originallyAvailableAt':a['date']} if a.get('date') else {}),Genre=[dict(tag=g) for g in a.get('genres',[])],**({'lastViewedAt':LAST[a['id']]} if a['id'] in LAST else {}),**({'thumb':f"/library/metadata/{a['id']}/thumb/1"} if str(a['id']) in ART else {})) for a in R['albums']]
     return [track(t) for t in R['tracks']]
 # Real bios, photos and logos, when the artist page's mockup is here. It isn't in git.
 M=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../mockups/artist');AID={n:str(900000+i) for i,n in enumerate(AR)};ANAME={v:k for k,v in AID.items()}

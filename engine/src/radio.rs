@@ -92,8 +92,8 @@ mod tests {
         let mut l = Library::default();
         for a in 0..10 { for b in 0..2 {
             let id = format!("{a}-{b}");
-            l.albums.push(Album { id: id.clone(), title: id.clone(), artist: a.to_string(), year: None, added: 0, played: None, thumb: None, letter: String::new(), genres: vec![if a < 5 { "Rock" } else { "Jazz" }.into()], lossless: false });
-            l.tracks.insert(id.clone(), (0..6).map(|n| Track { plays: 0, kbps: None, bytes: None, id: format!("{id}-{n}"), album: id.clone(), title: String::new(), artist: None, disc: 1, number: n, ms: 0, part: "/p".into(), played: None }).collect());
+            l.albums.push(Album { id: id.clone(), title: id.clone(), artist: a.to_string(), year: None, added: 0, played: None, thumb: None, letter: String::new(), genres: vec![if a < 5 { "Rock" } else { "Jazz" }.into()], lossless: false, released: None });
+            l.tracks.insert(id.clone(), (0..6).map(|n| Track { fans: 0, plays: 0, kbps: None, bytes: None, id: format!("{id}-{n}"), album: id.clone(), title: String::new(), artist: None, disc: 1, number: n, ms: 0, part: "/p".into(), played: None }).collect());
         } }
         l
     }

@@ -120,9 +120,10 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 - The picture, logo, words and buttons are all in the middle. Songs, albums and similar artists fill the width, starting from the left. **Decided** on 22 December 2026.
 - The picture ends at the logo, so the words under it always sit on black. It is at most half as tall as the window is wide, and leaves Play above the tab bar. **Decided.**
 - Under it: where they're from, one genre and how many albums you have. Then two lines of their bio, at most 500 points wide. Click it to read all of it.
-- "Your most played" shows up to six songs, once you've played at least three. Click one to play it.
 - Albums are a grid, newest first each time you open the page. From four albums up, they have the same filter and sort buttons as the Albums tab. What you choose here doesn't change that tab, and Play plays only what's shown.
-- "Similar artists you have" is one row at the bottom. Click one to open their page, and Back returns to this one.
+- "Popular" comes after the albums. It shows the artist's six songs with the most listeners on Last.fm, which Plex keeps count of, and it replaced "Your most played". Click one to play it. **Decided** on 23 December 2026, from `mockups/popular`.
+- A song on several albums is there once, from the first full album it was on. Songs by someone else are left out. An artist with one album, or fewer than three songs anyone counted, has no Popular, because it would only repeat the album.
+- "Similar artists you have" is one row at the bottom, after Popular. Click one to open their page, and Back returns to this one.
 - Scrolling shrinks the logo into the top, in the middle, level with the back button. The photo falls back behind it, at under half the page's speed, growing slightly and going a little soft. It's gone before the logo lands, and only then does the top turn solid, with a faint glow of the photo's colours. Rows of albums after the first rise into place as they come in. With Reduce Motion, the photo only fades and the rows stay put. **Decided** on 22 December 2026, between how it was and a stronger version.
 - Pages open from what's saved. The app learns about every artist slowly in the background after reading the library, and again after 60 days.
 - It has a Play button, and it closes back to wherever you came from.
@@ -150,6 +151,8 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 - Command-Return on a cover plays it straight away. Shift-Return adds it to the queue, and its cover drops into the queue button.
 
 - The whole right side of Room scrolls as one: title, artist, year and songs. The cover and controls stay put. **Decided.**
+- After an album's songs comes the day it came out, small and quiet. An album Plex only knows the year of has nothing there, because the year is already under its title. **Decided** on 23 December 2026. Its label, type, styles, moods and quality were tried there the same day and taken out: too much.
+- Two things on one line, like an artist and a year, have a dot between them, never a comma. **Decided** on 23 December 2026.
 - It scrolls by itself only to keep the current song in view.
 - The controls under the cover follow Apple Music: large plain symbols, and the times under a bar with no knob, which thickens while you drag it. The song jumps when you let go. **Decided.**
 
@@ -302,7 +305,8 @@ The first time anyone sees the app. Built on 23 December 2026 from `mockups/welc
 
 A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 December 2026 from `mockups/settings`, and made tidier the day after from `mockups/settings-tidy` ("One row"), because the list of libraries had taken it over. **Decided.**
 
-- It opens on one row for the library in use, then the tabs, then your email address with Sign out. Phones also have downloads and data.
+- It opens on one row for the library in use, then the tabs, then what to show, then your email address with Sign out. Phones also have downloads and data.
+- "Show" has one switch, Popular songs, which starts on. **Decided.**
 - Clicking the library slides in the list, and the window grows or shrinks around its middle to fit. It's never taller than the app's window, and a long list scrolls. Back, Escape or the left arrow goes back. Settings always opens on the first page.
 - The list has every server with music on it, and each one's libraries. You use one library at a time. Going back while one is being fetched doesn't stop it: the row says "Getting" and carries on.
 - Choosing another gets it ready while the old albums stay. Then the music stops, the queue empties, and Home opens on the new one. A library that was open before is there at once.

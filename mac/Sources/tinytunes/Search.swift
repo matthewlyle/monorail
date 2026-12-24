@@ -112,7 +112,7 @@ private struct Line: View {
         .buttonStyle(Still()).onContinuousHover { p in
             if case .active = p { over = true; model.pointed() } else { over = false }
         }
-        .accessibilityLabel("\(hit.title), \(sub), \(hit.kind.rawValue)").accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel("\(hit.title), \(sub), \(hit.kind.rawValue)".replacingOccurrences(of: dot, with: ", ")).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var sub: String {
@@ -120,7 +120,7 @@ private struct Line: View {
         case .artist, .collection: Lists.count(hit.n, "album")
         case .playlist: Lists.count(hit.n, "song")
         case .record: album.artist
-        case .song: "\(album.artist), \(album.title)"
+        case .song: album.artist + dot + album.title
         }
     }
 }

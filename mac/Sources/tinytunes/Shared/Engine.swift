@@ -5,6 +5,7 @@ nonisolated struct Album: Decodable, Identifiable, Hashable, Sendable {
     let id: String, title: String, artist: String
     let year: Int?, added: Int, played: Int?, thumb: String?, tracks: Int, letter: String
     let genres: [String], lossless: Bool
+    var released: String?
 }
 
 nonisolated struct Track: Decodable, Identifiable, Hashable, Sendable {

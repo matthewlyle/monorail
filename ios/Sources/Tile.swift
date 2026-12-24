@@ -72,7 +72,7 @@ final class TileCell: UICollectionViewCell {
         let (left, words) = arriving(e.go), was = missing
         missing = left
         sub.text = words ?? e.sub
-        accessibilityLabel = [e.title, e.sub, words].compactMap(\.self).joined(separator: ", ")
+        accessibilityLabel = [e.title, e.sub, words].compactMap(\.self).joined(separator: ", ").replacingOccurrences(of: dot, with: ", ")
         lower()
         if was > 0, left == 0, !model.calm { box.layer.spring("transform.scale", 1.06, 1, time: 0.5, bounce: 0.4) }
     }

@@ -72,7 +72,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Settings** opens from a round button at the top of Home, which grows into a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's. **Made tidier on 23 December 2026:** the list of libraries had taken it over, so it's now one row that opens a page of its own.
 
-- The first page has the library in use with its covers, then "Downloads and data", the tabs as one row of four small tiles, and your email address with "Sign out". It always opens here.
+- The first page has the library in use with its covers, then "Downloads and data", the tabs as one row of four small tiles, "Show" with a switch for popular songs, and your email address with "Sign out". It always opens here.
 - "Downloads and data" has Offline, the switches for smaller songs and for downloading on mobile data, and how much is downloaded, with "Remove all".
 - The library row opens the list, which slides in from the right while the sheet changes height with it. The back button or a swipe to the right goes back. With Reduce Motion the pages fade.
 - The list has every server with music and its libraries, and opens showing the one in use. Choosing another gets it ready while the old one stays, then the music stops and the sheet makes way for the new Home. Back on the first page, the row says which one is on its way.
@@ -122,7 +122,7 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 - Each song's number is a small spinner while it downloads, and its row lights up when it lands. In a playlist the spinner is on the song's cover. At the end a ring of light spreads from the button and a shine crosses the cover, which keeps its colour throughout.
 - Scrolled up, the button is a small circle at the right, where the names end.
 - Tapping it while it downloads offers "Stop Downloading", and tapping "Downloaded" offers "Remove Download". Holding a cover offers the same.
-- **A single song** downloads by holding it, in an album, a playlist, search or an artist's most played, and choosing "Download". Its number is the same small spinner, and its row lights up when it lands. Holding it again offers "Remove Download".
+- **A single song** downloads by holding it, in an album, a playlist, search or an artist's popular songs, and choosing "Download". Its number is the same small spinner, and its row lights up when it lands. Holding it again offers "Remove Download".
 - **Downloaded** is a row on Home whenever there's something in it, under Pick up again. The word is said once, with the arrow beside it, so nothing in the row repeats it. A cover is dimmed from the top and clears as its songs arrive, with "6 of 14" or "Waiting for Wi-Fi" under it. Songs comes first, then albums and playlists, newest first. **Built 22 December 2026,** after `../mockups/iphone/downloaded.html`. Artist radios are in it too.
 - **Songs** holds what was downloaded one song at a time, newest first. Tapping one plays it, then the ones after it. A song moves out when its album or playlist is downloaded too. The page closes when its last song is removed.
 - A small filled arrow by a song's length means it's on the phone. It shows only when the album or playlist as a whole isn't downloaded, because then the button already says so. Search and an artist's most played always show it.

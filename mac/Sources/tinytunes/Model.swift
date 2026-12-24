@@ -194,6 +194,8 @@ import SwiftUI
 
     private func show(_ t: Tab, moving: Bool = false) { for p in view?.pages.lists(t) ?? [] { p.show(moving: moving) } }
 
+    override func reshown() { view?.pages.current.arrange() }
+
     override func retabbed() {
         (NSApp.delegate as? Delegate)?.retab()
         guard let v = view else { return }

@@ -483,8 +483,8 @@ mod tests {
     fn library() -> Library {
         let mut l = Library::default();
         for a in 0..6 {
-            l.albums.push(Album { id: a.to_string(), title: a.to_string(), artist: format!("by {a}"), year: None, added: 0, played: None, thumb: None, letter: String::new(), genres: vec![], lossless: false });
-            l.tracks.insert(a.to_string(), (0..4).map(|n| Track { plays: 0, kbps: None, bytes: None, id: format!("{a}-{n}"), album: a.to_string(), title: format!("{a}-{n}"), artist: None, disc: 1, number: n, ms: 0, part: "/p".into(), played: None }).collect());
+            l.albums.push(Album { id: a.to_string(), title: a.to_string(), artist: format!("by {a}"), year: None, added: 0, played: None, thumb: None, letter: String::new(), genres: vec![], lossless: false, released: None });
+            l.tracks.insert(a.to_string(), (0..4).map(|n| Track { fans: 0, plays: 0, kbps: None, bytes: None, id: format!("{a}-{n}"), album: a.to_string(), title: format!("{a}-{n}"), artist: None, disc: 1, number: n, ms: 0, part: "/p".into(), played: None }).collect());
         }
         l
     }

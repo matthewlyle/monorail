@@ -70,7 +70,7 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
     var facts by mutableStateOf<Artist?>(null)
 
     fun read(fresh: Boolean = false) {
-        val now = listOf(music.filled, music.era, music.offline, music.downloads.changes, sift?.turn, facts, music.liked)
+        val now = listOf(music.filled, music.era, music.offline, music.downloads.changes, sift?.turn, facts, music.liked, music.showsPopular)
         if (!fresh && now == made) return
         // Home changes when you go to it, never under your finger.
         val home = fresh || made == null || made!![0] != now[0] || made!![1] != now[1] || made!![2] != now[2]
@@ -84,8 +84,8 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
                 val e = sift!!.entries(); val f = facts
                 sit(e, sifted)
                 shelves = listOf(
-                    Shelf("Your most played", Shape.Songs, tracks = f?.top.orEmpty().filter { it.album in music.byID && (!music.offline || music.downloads.has(it)) }),
                     Shelf("Albums", Shape.Grid, e, count = e.size, stays = sift.isNarrow),
+                    Shelf("Popular", Shape.Songs, tracks = f?.top.orEmpty().filter { music.showsPopular && it.album in music.byID && (!music.offline || music.downloads.has(it)) }),
                     Shelf("Similar artists you have", Shape.Faces, near = f?.similar.orEmpty().filter { n -> music.library.albums.any { it.artist == n.name && (!music.offline || it.id in music.downloads.some) } }),
                 ).filter { !it.isEmpty }
             }

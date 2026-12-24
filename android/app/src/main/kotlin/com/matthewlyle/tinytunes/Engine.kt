@@ -40,7 +40,7 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
 
 @Serializable data class Album(
     val id: String, val title: String, val artist: String, val year: Int? = null, val added: Long = 0, val played: Long? = null, val thumb: String? = null,
-    val tracks: Int = 0, val genres: List<String> = emptyList(), val lossless: Boolean = false,
+    val tracks: Int = 0, val genres: List<String> = emptyList(), val lossless: Boolean = false, val released: String? = null,
 )
 @Serializable data class Track(
     val id: String, val album: String, val title: String, val artist: String? = null, val number: Int = 0, val ms: Long = 0, val part: String = "",
@@ -106,8 +106,10 @@ data class Shelfmark(val server: String, val section: String)
     val logo: String? = null, val back: String? = null, val photo: String? = null, val art: String? = null, val known: Boolean = false,
 ) {
     val hasPicture get() = art != null || back != null || photo != null
-    fun facts(albums: Int) = listOf(from, kind, count(albums, "album")).filter { it.isNotEmpty() }.joinToString("  ·  ")
+    fun facts(albums: Int) = listOf(from, kind, count(albums, "album")).filter { it.isNotEmpty() }.joinToString(DOT)
 }
+/** Between two things on one line, like an artist and a year. */
+const val DOT = "  ·  "
 
 fun count(n: Int, one: String) = "%,d %s%s".format(n, one, if (n == 1) "" else "s")
 fun clock(s: Double): String {

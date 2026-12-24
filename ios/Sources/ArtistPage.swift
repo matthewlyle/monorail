@@ -82,10 +82,9 @@ final class ArtistPage: Page {
 
     override func fill() {
         let now = sift!.entries()
-        var l = [Shelf(name: "Your most played", shape: .songs, tracks: (facts?.top ?? []).filter { model.lists.byID[$0.album] != nil && (!model.offline || model.downloads.has($0)) })]
-        l.append(Shelf(name: "Albums", shape: .grid, entries: now, count: now.count, stays: sift!.isNarrow))
-        l.append(Shelf(name: "Similar artists you have", shape: .faces, near: (facts?.similar ?? []).filter { model.can(.artist($0.name)) }))
-        show(l)
+        let popular = Shelf(name: "Popular", shape: .songs, tracks: (model.showsPopular ? facts?.top ?? [] : []).filter { model.lists.byID[$0.album] != nil && (!model.offline || model.downloads.has($0)) })
+        let near = Shelf(name: "Similar artists you have", shape: .faces, near: (facts?.similar ?? []).filter { model.can(.artist($0.name)) })
+        show([Shelf(name: "Albums", shape: .grid, entries: now, count: now.count, stays: sift!.isNarrow), popular, near])
     }
 
     override var bareWords: String? { nil }

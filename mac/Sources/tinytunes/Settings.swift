@@ -119,7 +119,7 @@ final class SettingsWindow: NSWindow {
 }
 
 @Observable final class Keys {
-    enum Spot: Hashable { case open, library(Shelfmark), tab(Tab), cancel, out }
+    enum Spot: Hashable { case open, library(Shelfmark), tab(Tab), popular, cancel, out }
     var at: Spot?
     var asking = false
     var choosing = false
@@ -138,7 +138,7 @@ final class SettingsWindow: NSWindow {
         var tabs = model.filledTabs.dropFirst().map(Spot.tab)
         if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
         let libraries = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } }
-        let all = choosing ? libraries : [.open] + tabs + (asking ? [.cancel, .out] : [.out])
+        let all = choosing ? libraries : [.open] + tabs + [.popular] + (asking ? [.cancel, .out] : [.out])
         guard let i = (at ?? (choosing ? model.shelfmark.map { .library($0) } : nil)).flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
         at = all[min(max(0, i + by), all.count - 1)]
     }
@@ -148,6 +148,7 @@ final class SettingsWindow: NSWindow {
         case .open: turn(true)
         case .library(let m): model.change(to: m)
         case .tab(let t): model.choose(t)
+        case .popular: model.showsPopular.toggle()
         case .cancel: (asking, at) = (false, .out)
         case .out:
             let was = asking
@@ -205,6 +206,11 @@ private struct Choices: View {
             if let r = model.refusal { Text(r).font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 10) }
             GroupName("Tabs").padding(.top, 8)
             TabPicker()
+            GroupName("Show").padding(.top, 8)
+            VStack(spacing: 0) {
+                Showing(name: "Popular songs", why: "On an artist's page", spot: .popular, on: Bindable(model).showsPopular)
+            }
+            .background(Color(white: 0.11), in: .rect(cornerRadius: 14))
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(asking ? "Sign out of Plex?" : who.isEmpty ? "Signed in" : who).font(rowFont).lineLimit(1).truncationMode(.middle)
@@ -230,7 +236,7 @@ private struct Choices: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(l?.title ?? model.libraryName).font(rowFont).lineLimit(1)
                     if let l, model.heading != nil { Arriving(albums: l.albums, count: count) } else {
-                        Text(s.map { l == nil ? $0.name : "\($0.name), \(count)" } ?? (model.listed ? "Can't reach Plex." : "Finding your libraries")).font(quietFont).foregroundStyle(muted).monospacedDigit().lineLimit(1)
+                        Text(s.map { l == nil ? $0.name : $0.name + dot + count } ?? (model.listed ? "Can't reach Plex." : "Finding your libraries")).font(quietFont).foregroundStyle(muted).monospacedDigit().lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -333,6 +339,32 @@ private struct TabPicker: View {
             }
         }
         .padding(8).background(Color(white: 0.11), in: .rect(cornerRadius: 18))
+    }
+}
+
+private struct Showing: View {
+    @Environment(Model.self) private var model
+    @Environment(Keys.self) private var keys
+    let name: String, why: String, spot: Keys.Spot
+    @Binding var on: Bool
+
+    var body: some View {
+        Button { on.toggle() } label: {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(rowFont)
+                    Text(why).font(quietFont).foregroundStyle(muted)
+                }
+                Spacer(minLength: 0)
+                Capsule().fill(on ? .white : Color(white: 0.3)).frame(width: 40, height: 24)
+                    .overlay(alignment: on ? .trailing : .leading) { Circle().fill(on ? .black : .white).frame(width: 18, height: 18).padding(3) }
+                    .animation(model.calm ? nil : .spring(duration: 0.3, bounce: 0.15), value: on)
+            }
+            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 58).contentShape(.rect)
+        }
+        .buttonStyle(RowLook(top: 14, bottom: 14))
+        .overlay { if keys.at == spot { RoundedRectangle(cornerRadius: 14).strokeBorder(.white, lineWidth: 2).allowsHitTesting(false) } }
+        .accessibilityRepresentation { Toggle(isOn: $on) { Text(name); Text(why) } }
     }
 }
 

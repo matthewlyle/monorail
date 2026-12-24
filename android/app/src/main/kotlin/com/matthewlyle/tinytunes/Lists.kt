@@ -58,7 +58,7 @@ object Lists {
             }
             "playlists" -> { val by = m.library.playlists.associateBy { it.id }; c.ids.mapIndexedNotNull { i, id -> by[id]?.let { tile(it, mark(i)) } }.filter { !m.offline || m.can((it.go as Go.Play).it) } }
             "collections" -> { val by = m.library.collections.associateBy { it.id }; c.ids.mapIndexedNotNull { i, id -> by[id]?.let { tile(it, mark(i)) } } }
-            else -> c.ids.mapIndexedNotNull { i, id -> m.byID[id]?.let { a -> tile(a, if (of == "by") a.year?.takeIf { it > 0 }?.toString() ?: "" else if (sort == Sort.Year) listOfNotNull(a.artist, a.year?.takeIf { it > 0 }?.toString()).joinToString(", ") else a.artist, mark(i)) } }
+            else -> c.ids.mapIndexedNotNull { i, id -> m.byID[id]?.let { a -> tile(a, if (of == "by") a.year?.takeIf { it > 0 }?.toString() ?: "" else if (sort == Sort.Year) listOfNotNull(a.artist, a.year?.takeIf { it > 0 }?.toString()).joinToString(DOT) else a.artist, mark(i)) } }
         }
         return entries to c
     }

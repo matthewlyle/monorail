@@ -171,6 +171,10 @@ private val block = RoundedCornerShape(18.dp)
                     }
                 }
                 TabPicker()
+                Named("Show")
+                Column(Modifier.background(box, block)) {
+                    Choice("Popular songs", "On an artist's page", music.showsPopular) { music.showPopular(!music.showsPopular) }
+                }
                 Box(Modifier.padding(top = 20.dp).background(box, block)) {
                     Ask(l.who.ifEmpty { "Plex" }, "Sign out", "Sign out of Plex?", if (used > 0) "The music stops and your downloads are removed. Nothing on your server changes." else "The music stops. Nothing on your server changes.") { d.settings = false; music.signOut() }
                 }
@@ -221,8 +225,8 @@ private val block = RoundedCornerShape(18.dp)
 
 @Composable private fun InUse(open: () -> Unit) {
     val m = music.shelfmark; val s = music.listing.servers.find { it.id == m?.server }; val x = s?.libraries?.find { it.section == m?.section }
-    val n = count(x?.albums ?: music.library.albums.size, "album"); val under = listOfNotNull(s?.name ?: music.account?.library?.name, n).joinToString(", "); val name = x?.title ?: music.libraryName.takeIf { it != "Home" } ?: "Library"
-    Row(Modifier.fillMaxWidth().press(small = 0.98f, hint = "Show every library", tap = open).semantics(mergeDescendants = true) { contentDescription = "Library, $name, $under" }.background(box, block).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    val n = count(x?.albums ?: music.library.albums.size, "album"); val under = listOfNotNull(s?.name ?: music.account?.library?.name, n).joinToString(DOT); val name = x?.title ?: music.libraryName.takeIf { it != "Home" } ?: "Library"
+    Row(Modifier.fillMaxWidth().press(small = 0.98f, hint = "Show every library", tap = open).semantics(mergeDescendants = true) { contentDescription = "Library, $name, $under".replace(DOT, ", ") }.background(box, block).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Pile(m?.let { Piles.cards[it] }.orEmpty(), 46.dp)
         Column(Modifier.weight(1f).clearAndSetSemantics { }, Arrangement.spacedBy(2.dp)) { Words(name, strong, lines = if (Type.isLarge) 2 else 1); Words(under, round(15, digits = true), grey, lines = if (Type.isLarge) 3 else 1) }
         Icon(R.drawable.ic_chevron_right, 22.dp, grey)

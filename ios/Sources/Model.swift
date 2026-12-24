@@ -175,7 +175,7 @@ import SwiftUI
         return songs + downloads.wants.reversed().filter { $0.song == nil }.compactMap { w in
             if w.radio == true {
                 let n = (offline ? downloads.ready(radio: w.id) : downloads.songs(radio: w.id)).count
-                return n == 0 ? nil : lists.face(w.id).map { Entry(go: $0.go, title: $0.title, sub: "Radio, \(Lists.count(n, "song"))", covers: $0.covers, look: .face, photo: $0.photo) }
+                return n == 0 ? nil : lists.face(w.id).map { Entry(go: $0.go, title: $0.title, sub: "Radio" + dot + Lists.count(n, "song"), covers: $0.covers, look: .face, photo: $0.photo) }
             }
             let e = w.playlist ? lists.library.playlists.first { $0.id == w.id }.flatMap { lists.tile($0) }
                 : lists.byID[w.id].map { Entry(go: .record(Lists.record($0)), title: $0.title, sub: $0.artist, covers: [$0], look: .cover) }
@@ -296,6 +296,7 @@ import SwiftUI
         if beat?.on == true, let p = lists.liked, downloads.state(lists.record(p)) != .none { downloads.check() }
     }
     override func retabbed() { screens?.retab(); screens?.freshen() }
+    override func reshown() { screens?.reshow() }
 
     func open(_ r: Record, from page: (any Covers)?, bar: Bool = false, moving: Bool = true) {
         guard room == nil, let screens else { return }

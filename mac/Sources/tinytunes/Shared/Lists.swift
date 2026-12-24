@@ -86,6 +86,9 @@ private struct Listed<Mark: Decodable>: Decodable {
     }
 }
 
+/// Between two things on one line, like an artist and a year.
+nonisolated let dot = "  ·  "
+
 extension Music {
     func entries(_ of: PageList, _ sort: Sort, _ filter: Filter? = nil) -> [Entry] {
         switch sort {
@@ -115,7 +118,7 @@ extension Music {
         func fill(_ f: (String, String) -> Entry?) -> [Entry] { zip(l.ids, l.marks).compactMap { f($0, mark($1)) } }
         let lib = lists.library
         switch of {
-        case .albums: return fill { id, m in lists.byID[id].map { a in lists.tile(a, sub: sort == .year ? a.year.map { "\(a.artist), \($0)" } : nil, mark: m) } }
+        case .albums: return fill { id, m in lists.byID[id].map { a in lists.tile(a, sub: sort == .year ? a.year.map { a.artist + dot + String($0) } : nil, mark: m) } }
         case .by: return fill { id, m in lists.byID[id].map { lists.tile($0, sub: $0.year.map(String.init) ?? "", mark: m) } }
         case .inside: return fill { id, _ in lists.byID[id].map { lists.tile($0) } }
         case .artists:

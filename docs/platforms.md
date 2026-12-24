@@ -30,6 +30,8 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Liking songs, and Liked Songs first in Playlists | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
 | Artist pages | Yes | Yes | Yes |
 | Artist pages in the middle, not from the left | Yes | Yes | Yes |
+| Popular songs on an artist's page, with a switch in Settings | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
+| The day an album came out, after its songs | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
 | **Playing** | | | |
 | Room, in the album's colours | Yes | Yes | Yes |
 | The queue | Yes | Yes | Yes |

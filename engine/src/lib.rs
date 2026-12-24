@@ -1,5 +1,6 @@
 //! The engine every tinytunes app shares. An app sends one JSON request and gets one JSON reply:
 //! `{"ok": …}` or `{"error": "…"}`. Calls block, so apps make them off the main thread.
+mod album;
 mod artist;
 pub mod colour;
 mod desk;
@@ -43,6 +44,9 @@ pub struct Album {
     pub genres: Vec<String>,
     #[serde(default)]
     pub lossless: bool,
+    /// The day it came out, in words.
+    #[serde(default)]
+    pub released: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -61,6 +65,9 @@ pub struct Track {
     pub played: Option<u64>,
     #[serde(default)]
     pub plays: u32,
+    /// How many people have listened to it, from Last.fm.
+    #[serde(default)]
+    pub fans: u64,
     /// How much a second of its own file takes, and all of it.
     #[serde(default)]
     pub kbps: Option<u32>,
@@ -266,9 +273,9 @@ fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Alb
     }
     let mut keyed: Vec<_> = albums.into_iter().map(|a| {
         let sort = order.get(&a.parent_rating_key).cloned().unwrap_or_else(|| a.parent_title.to_lowercase());
-        let date = a.originally_available_at.unwrap_or_else(|| a.year.unwrap_or(9999).to_string());
+        let date = a.originally_available_at.clone().unwrap_or_else(|| a.year.unwrap_or(9999).to_string());
         let letter = sort.chars().next().filter(|c| c.is_alphabetic()).map_or("#".into(), |c| c.to_uppercase().collect());
-        ((sort, date, a.title.clone()), Album { genres: genre::all(a.genres.iter().map(|g| g.tag.as_str())), lossless: lossless.get(&a.rating_key).copied().unwrap_or(false), letter, id: a.rating_key, title: a.title, artist: a.parent_title, year: a.year, added: a.added_at, played: a.last_viewed_at, thumb: a.thumb })
+        ((sort, date, a.title.clone()), Album { genres: genre::all(a.genres.iter().map(|g| g.tag.as_str())), released: a.originally_available_at.as_deref().and_then(album::day), lossless: lossless.get(&a.rating_key).copied().unwrap_or(false), letter, id: a.rating_key, title: a.title, artist: a.parent_title, year: a.year, added: a.added_at, played: a.last_viewed_at, thumb: a.thumb })
     }).collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
     let mut by_album: HashMap<String, Vec<Track>> = HashMap::new();
@@ -276,7 +283,7 @@ fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Alb
         let Some((part, kbps, bytes)) = file(t.media) else { continue };
         let album = t.parent_rating_key;
         by_album.entry(album.clone()).or_default().push(Track {
-            id: t.rating_key, album, title: t.title, artist: t.original_title, disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), part, played: t.last_viewed_at, plays: t.view_count, kbps, bytes,
+            id: t.rating_key, album, title: t.title, artist: t.original_title, disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), part, played: t.last_viewed_at, plays: t.view_count, fans: t.rating_count.as_u64().unwrap_or(0), kbps, bytes,
         });
     }
     for l in by_album.values_mut() {
@@ -435,7 +442,7 @@ impl Engine {
             let Some(items) = items else { return old.playlists.iter().find(|o| o.id == p.rating_key).cloned() };
             Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, added: p.added_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| file(t.media).map(|(part, kbps, bytes)| Track {
                 part, kbps, bytes, id: t.rating_key, album: t.parent_rating_key, title: t.title, artist: Some(t.original_title.unwrap_or(t.grandparent_title)),
-                disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at, plays: t.view_count,
+                disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at, plays: t.view_count, fans: t.rating_count.as_u64().unwrap_or(0),
             })).collect() })
         }).filter(|p| !p.tracks.is_empty()).collect();
         p.sort_by_key(|p| (std::cmp::Reverse(p.played), p.title.to_lowercase()));
@@ -528,13 +535,7 @@ impl Engine {
         let person = self.library.read().unwrap().artists.iter().find(|p| p.name == name).cloned();
         let f = person.as_ref().and_then(|p| if ask { self.learn(p).ok() } else { None }.or_else(|| self.facts(&p.id)));
         let l = self.library.read().unwrap();
-        let mut top: Vec<&Track> = l.albums.iter().filter(|a| a.artist == name).filter_map(|a| l.tracks.get(&a.id)).flatten().filter(|t| t.plays > 0).collect();
-        top.sort_by_key(|t| std::cmp::Reverse((t.plays, t.played)));
-        // The same song can be on a single and a record.
-        let mut seen = HashSet::new();
-        top.retain(|t| seen.insert(t.title.to_lowercase()));
-        top.truncate(6);
-        if top.len() < 3 { top.clear() }
+        let top = album::popular(&l, name);
         let known = f.is_some();
         let f = f.unwrap_or_default();
         let owned: HashSet<&str> = l.albums.iter().map(|a| a.artist.as_str()).collect();
@@ -688,7 +689,7 @@ impl Engine {
                 let (l, heard) = (self.library.read().unwrap(), self.heard.read().unwrap());
                 let albums: Vec<Value> = l.albums.iter().map(|a| {
                     let tracks = l.tracks.get(&a.id).map_or(0, Vec::len);
-                    json!({ "id": a.id, "title": a.title, "artist": a.artist, "year": a.year, "added": a.added, "played": home::last_played(a, &heard), "thumb": a.thumb, "tracks": tracks, "letter": a.letter, "genres": a.genres, "lossless": a.lossless })
+                    json!({ "id": a.id, "title": a.title, "artist": a.artist, "year": a.year, "added": a.added, "played": home::last_played(a, &heard), "thumb": a.thumb, "tracks": tracks, "letter": a.letter, "genres": a.genres, "released": a.released, "lossless": a.lossless })
                 }).collect();
                 let playlists: Vec<Value> = l.playlists.iter().map(shown).collect();
                 let artists: Vec<Value> = l.artists.iter().map(|p| json!({ "name": p.name, "photo": p.photo })).collect();

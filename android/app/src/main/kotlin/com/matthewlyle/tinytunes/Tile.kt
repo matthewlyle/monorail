@@ -138,7 +138,7 @@ private const val BLEND = 0.36f
     if (shelf.keeps) { val was = remember(k) { floatArrayOf(left) }; LaunchedEffect(left == 0f) { if (left == 0f && was[0] > 0 && !calm) { pop.snapTo(1.06f); pop.to(1f, spring(0.5f, 0.4f)) }; was[0] = left } }
     val face = e.look == Look.Face
     Column(modifier.press(small = 0.96f, hint = if (shelf.keeps && face) "Play" else "Open", held = { hold(e, shelf, k) }) { deck.open(e, page, shelf, k) }
-        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(e.title, e.sub, words).joinToString(", ") }) {
+        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(e.title, e.sub, words).joinToString(", ").replace(DOT, ", ") }) {
         val low by animateFloatAsState(left, tween(300), label = "left")
         val shape = if (face) CircleShape else RoundedCornerShape(coverCorner)
         Box(cover.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.spot(k)) {

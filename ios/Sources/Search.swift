@@ -213,10 +213,10 @@ private final class HitCell: UITableViewCell {
         case .artist, .collection: Lists.count(h.n, "album")
         case .playlist: Lists.count(h.n, "song")
         case .record: a.artist
-        case .song: "\(a.artist), \(a.title)"
+        case .song: a.artist + dot + a.title
         }
         kind.text = h.kind == .record ? "Album" : h.kind.rawValue.capitalized
-        accessibilityLabel = [h.title, sub.text!, kind.text!].joined(separator: ", ")
+        accessibilityLabel = [h.title, sub.text!, kind.text!].joined(separator: ", ").replacingOccurrences(of: dot, with: ", ")
         setNeedsLayout()
     }
 

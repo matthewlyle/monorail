@@ -27,9 +27,9 @@ mod tests {
     const NOW: u64 = 100 * 24 * 3600;
 
     fn library(all: &[(&str, &str, u32, &[&str], usize)]) -> Library {
-        let track = |i: usize| Track { plays: 0, kbps: None, bytes: None, id: i.to_string(), album: String::new(), title: String::new(), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: None };
+        let track = |i: usize| Track { fans: 0, plays: 0, kbps: None, bytes: None, id: i.to_string(), album: String::new(), title: String::new(), artist: None, disc: 1, number: i as i64, ms: 0, part: "/p".into(), played: None };
         Library {
-            albums: all.iter().map(|(id, artist, year, genres, _)| Album { id: id.to_string(), title: id.to_string(), artist: artist.to_string(), year: Some(*year), added: 0, played: None, thumb: None, letter: String::new(), genres: genres.iter().map(|g| g.to_string()).collect(), lossless: false }).collect(),
+            albums: all.iter().map(|(id, artist, year, genres, _)| Album { id: id.to_string(), title: id.to_string(), artist: artist.to_string(), year: Some(*year), added: 0, played: None, thumb: None, letter: String::new(), genres: genres.iter().map(|g| g.to_string()).collect(), lossless: false, released: None }).collect(),
             tracks: all.iter().map(|a| (a.0.to_string(), (0..a.4).map(track).collect())).collect(),
             ..Default::default()
         }
