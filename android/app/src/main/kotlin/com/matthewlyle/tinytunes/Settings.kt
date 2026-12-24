@@ -260,17 +260,15 @@ private val block = RoundedCornerShape(18.dp)
     }
 }
 
-/** White tiles are the tabs beside Home. When they're all taken, you switch one off first. */
+/** White tiles are the tabs beside Home. */
 @Composable private fun TabPicker() {
-    var full by remember { mutableIntStateOf(0) }; val lit = remember { Animatable(0f) }; val bump = remember { Animatable(1f) }
-    LaunchedEffect(full) { if (full > 0) { launch { lit.to(1f, tween(120)); delay(1400); lit.to(0f, tween(600)) }; if (!calm) { bump.to(0.94f, tween(100)); bump.to(1f, spring(0.4f, 0.4f)) } } }
     val scale = LocalConfiguration.current.fontScale; val slim = scale <= 1.15f; val across = if (slim) 4 else if (Type.isLarge) 1 else 2; val gap = if (slim) 6.dp else 10.dp
-    Named(Say.tabsMost, lit = lit.value)
+    Named(Say.tabs)
     Column(if (slim) Modifier.background(box, RoundedCornerShape(22.dp)).padding(8.dp) else Modifier, Arrangement.spacedBy(gap)) {
         for (l in music.filledTabs.drop(1).chunked(across)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             for (t in l) key(t) {
                 val on = t in music.bar; val back by animateColorAsState(if (on) Color.White else box, tween(160), label = "tab"); val ink by animateColorAsState(if (on) Color.Black else grey, tween(160), label = "ink")
-                val tile = Modifier.weight(1f).graphicsLayer { if (on) { scaleX = bump.value; scaleY = bump.value } }.press(role = Role.Checkbox) { if (!on && music.bar.size == Tab.MOST) { Touch.no(); full++; announce(Say.tabsFull) } else { Touch.step(); music.choose(t) } }.semantics { selected = on }
+                val tile = Modifier.weight(1f).press(role = Role.Checkbox) { Touch.step(); music.choose(t) }.semantics { selected = on }
                 if (slim) Column(tile.background(back, RoundedCornerShape(15.dp)).height(66.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(t.icon, 24.dp, ink); Words(t.title, round(12, 600), ink) }
                 else Column(tile.background(back, block).heightIn(min = 88.dp).padding(14.dp), Arrangement.spacedBy(10.dp)) { Icon(t.icon, 28.dp, ink); Words(t.title, strong, ink) }
             }

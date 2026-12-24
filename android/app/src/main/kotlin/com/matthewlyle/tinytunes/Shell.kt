@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -88,6 +89,8 @@ import androidx.core.view.WindowCompat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 class Cut(private val r: Rect, private val corner: Float) : Shape {
@@ -125,7 +128,7 @@ var wantsRoom by mutableStateOf(false)
     val has = music.song != null || music.queue.isNotEmpty()
     val bottom = foot + 8.dp + 64.dp + (if (has) 64.dp else 0.dp) + 28.dp
     LaunchedEffect(music.bar) { d.retab() }
-    LaunchedEffect(music.song?.album?.id) { music.song?.album?.let { music.art.halo(it, music.colours(it).key) } }
+    LaunchedEffect(music.song?.album?.id) { music.song?.album?.let { music.art.halo(listOf(it), music.colours(it).key) } }
     LaunchedEffect(wantsRoom, has) {
         if (!wantsRoom || !has) return@LaunchedEffect
         withFrameNanos { }; wantsRoom = false
@@ -201,7 +204,7 @@ fun Modifier.put(r: () -> Rect) = layout { m, c -> val x = r(); val p = m.measur
 private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), alpha = 0.5f)
 
 @Composable private fun Bar(d: Deck, has: Boolean, foot: Dp, modifier: Modifier) {
-    val real = LocalDensity.current; val tabs = music.bar
+    val real = LocalDensity.current; val tabs = music.bar; val measure = rememberTextMeasurer(); val name = round(11, 600)
     // It never gets taller, so large text gets only a little larger here.
     CompositionLocalProvider(LocalDensity provides Density(real.density, real.fontScale.coerceAtMost(1.2f))) {
         val slim = remember { Animatable(0f) }; val here = remember { Animatable(if (has) 1f else 0f) }; val at = remember { Animatable(tabs.indexOf(d.tab).coerceAtLeast(0).toFloat()) }
@@ -217,15 +220,20 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
             fun Density.pill() = row().let { r -> Rect(Offset(0f, h - r), Size(mix(w - r - gap, r, slim.value), r)) }
             Box(Modifier.put { with(real) { pill() } }.onPlaced { Spots.put("tabs", it) }.dropShadow(CircleShape, shadow).clip(CircleShape).background(panel)) {
                 Box(Modifier.fillMaxSize().then(if (d.slim) Modifier.press(Say.showTabs) { d.slim = false } else Modifier))
-                fun Density.left(n: Float): Float { val r = pill(); val c = (r.width - 12.dp.toPx() * (1 - slim.value)) / tabs.size; return mix(6.dp.toPx() + n * c + c / 2, r.width / 2, slim.value) }
-                Box(Modifier.graphicsLayer { translationX = left(at.value) - 28.dp.toPx(); translationY = mix(8.dp.toPx(), (row() - 32.dp.toPx()) / 2, slim.value); alpha = lit * (1 - slim.value) }.size(56.dp, 32.dp).background(Color.White.copy(alpha = 0.16f), CircleShape))
+                // Each tab is as wide as its word needs, so five fit, and they shrink together when they don't.
+                val words = remember(tabs, LocalDensity.current) { tabs.map { measure.measure(it.title, name).size.width.toFloat() } }
+                val room = with(real) { w - 64.dp.toPx() - gap - 12.dp.toPx() }; val wants = words.map { with(real) { max(it + 6.dp.toPx(), 48.dp.toPx()) } }
+                val fit = min(1f, room / wants.sum()); val slots = wants.map { it * fit + max(0f, room - wants.sum()) / tabs.size }
+                fun Density.middle(n: Int) = 6.dp.toPx() + slots.take(n).sum() + slots[n] / 2
+                fun Density.left(n: Float): Float { val a = n.toInt().coerceIn(0, tabs.lastIndex); val b = (a + 1).coerceAtMost(tabs.lastIndex); return mix(if (b == a) middle(a) + (n - a) * slots[a] else mix(middle(a), middle(b), n - a), pill().width / 2, slim.value) }
+                Box(Modifier.put { with(real) { val x = min(56.dp.toPx(), slots.min()); Rect(Offset(left(at.value) - x / 2, mix(8.dp.toPx(), (row() - 32.dp.toPx()) / 2, slim.value)), Size(x, 32.dp.toPx())) } }.graphicsLayer { alpha = lit * (1 - slim.value) }.background(Color.White.copy(alpha = 0.16f), CircleShape))
                 for ((n, t) in tabs.withIndex()) key(t) {
                     val on = t == d.tab; val c by animateColorAsState(if (on) Color.White else Color(0xFFB8B8BA), tween(160), label = "tab")
                     val shows = on || d.tab == null && n == 0
-                    Column(Modifier.put { with(real) { val r = pill(); val cw = if (slim.value > 0.5f) r.width else (r.width - 12.dp.toPx()) / tabs.size; Rect(Offset(left(n.toFloat()) - cw / 2, 0f), Size(cw, r.height)) } }.graphicsLayer { alpha = if (shows) 1f else (1 - slim.value * 1.8f).coerceAtLeast(0f) }
+                    Column(Modifier.put { with(real) { val r = pill(); val cw = if (slim.value > 0.5f) r.width else slots[n]; Rect(Offset(left(n.toFloat()) - cw / 2, 0f), Size(cw, r.height)) } }.graphicsLayer { alpha = if (shows) 1f else (1 - slim.value * 1.8f).coerceAtLeast(0f) }
                         .then(if (d.slim) Modifier.clearAndSetSemantics { } else Modifier.press(null, 0.92f, role = Role.Tab) { d.select(t) }.semantics { selected = on }), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(t.icon, 24.dp, c, Modifier.graphicsLayer { translationY = mix(12.dp.toPx(), (row() - 24.dp.toPx()) / 2, slim.value) })
-                        Words(t.title, round(11, 600), c, Modifier.graphicsLayer { translationY = 18.dp.toPx(); alpha = (1 - slim.value * 2.5f).coerceAtLeast(0f) }.widthIn(max = 84.dp))
+                        Words(t.title, name, c, Modifier.graphicsLayer { translationY = 18.dp.toPx(); scaleX = fit; scaleY = fit; alpha = (1 - slim.value * 2.5f).coerceAtLeast(0f) }.wrapContentWidth(unbounded = true))
                     }
                 }
             }

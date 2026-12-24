@@ -25,9 +25,30 @@ final class StageView: NSView {
     }
 
     private let dim = CALayer(), room = CALayer(), box = CALayer(), shade = CALayer(), clip = CALayer()
-    private var covers: [CoverBox] = []
-    private let square = CALayer()
-    private var four: [CoverBox] = []
+    private var covers: [Picture] = []
+    private var washed: Album?
+
+    /// One cover, or a playlist's four.
+    private final class Picture {
+        let layer = CALayer(), albums: [Album]
+        private let boxes: [CoverBox]
+        init(_ l: [Album], _ model: Model, side: CGFloat) {
+            albums = l
+            boxes = l.map { let c = CoverBox(); c.show($0, model, sharp: true); return c }
+            for c in boxes { layer.addSublayer(c.layer) }
+            fit(side)
+        }
+        func fit(_ side: CGFloat) {
+            layer.frame = CGRect(x: 0, y: 0, width: side, height: side)
+            for (i, c) in boxes.enumerated() { c.frame = part(i, layer.bounds) }
+        }
+        private func part(_ i: Int, _ r: CGRect) -> CGRect {
+            guard boxes.count > 1 else { return r }
+            let half = r.width / 2
+            return CGRect(x: r.minX + CGFloat(i % 2) * half, y: r.minY + CGFloat(i / 2) * half, width: half, height: half)
+        }
+        func loose(_ r: CGRect) -> [Flight.Loose] { boxes.enumerated().map { i, c in .init(contents: c.layer.contents, colour: c.layer.backgroundColor, rect: part(i, r), corner: boxes.count > 1 ? 0 : coverCorner) } }
+    }
 
     init(model: Model) {
         self.model = model
@@ -55,9 +76,6 @@ final class StageView: NSView {
         shade.opacity = 0
         clip.masksToBounds = true
         for l in [shade, clip] { box.addSublayer(l) }
-        square.zPosition = 1
-        square.isHidden = true
-        clip.addSublayer(square)
         for l in [dim, room, box] { back.layer!.addSublayer(l) }
         for f in [front, over] { f.sizingOptions = [] }
         over.takes = { p in model.question != nil || model.said.map { Over.place($0, model.size).contains(p) } == true }
@@ -108,7 +126,7 @@ final class StageView: NSView {
         clip.frame = b
         shade.frame = b
         shade.shadowPath = CGPath(roundedRect: b, cornerWidth: coverCorner, cornerHeight: coverCorner, transform: nil)
-        for c in covers where c.layer.animation(forKey: "position.x") == nil { c.frame = b }
+        for c in covers where c.layer.animation(forKey: "position.x") == nil { c.fit(side) }
         for (l, k, v) in values(t) { l.setValue(v, forKeyPath: k) }
     }
 
@@ -124,24 +142,9 @@ final class StageView: NSView {
         CATransaction.commit()
     }
 
-    private func blend(_ albums: [Album], out: Bool) {
-        guard !albums.isEmpty else { return }
-        quietly {
-            let was = square.isHidden ? 0 : square.presentation()?.opacity ?? square.opacity, half = RoomPlace(bounds.size).side / 2
-            square.frame = CGRect(x: 0, y: 0, width: half * 2, height: half * 2)
-            while four.count < 4 { four.append(CoverBox()); square.addSublayer(four.last!.layer) }
-            for (i, c) in four.enumerated() {
-                c.frame = CGRect(x: CGFloat(i % 2) * half, y: CGFloat(i / 2) * half, width: half, height: half)
-                c.show(albums[i], model)
-            }
-            square.isHidden = false
-            square.fade(from: out ? 1 : was, to: out ? 0 : 1, 0.2)
-        }
-    }
-
-    /// The tile's picture grows into Room. In a playlist, the playing song's cover can be a different one, and fades in on the way.
-    func open(_ first: Album, four: [Album] = [], to a: Album, from r: CGRect, plate p: CGRect, radius k: CGFloat) {
-        (source, plate, radius) = (r, p, k)
+    /// The tile's picture grows into Room. From the bar or from search it can be a different one, and Room's own fades in on the way.
+    func open(_ first: [Album], to p: [Album], wash a: Album, from r: CGRect, plate q: CGRect, radius k: CGFloat) {
+        (source, plate, radius) = (r, q, k)
         pages.isHidden = false
         motion = Motion()
         quietly {
@@ -150,13 +153,13 @@ final class StageView: NSView {
             room.sublayers = nil
             clear()
             room.contents = WashPicture.of(a, model.colours(a))
+            washed = a
             add(first)
             place(0)
             room.isHidden = false
             box.isHidden = false
         }
-        if a != first { fadeIn(a) }
-        if !model.calm { blend(four, out: true) }
+        show(p)
         if model.calm {
             settle(1)
             fade(from: 0, to: 1) { self.pages.isHidden = true }
@@ -164,12 +167,12 @@ final class StageView: NSView {
         CATransaction.flush()
     }
 
-    func close(to r: CGRect, plate p: CGRect, radius k: CGFloat, as first: Album, four: [Album] = [], was a: Album, done: @escaping () -> Void) {
+    func close(to r: CGRect, plate p: CGRect, radius k: CGFloat, as first: [Album], done: @escaping () -> Void) {
         pages.isHidden = false
         guard !model.calm else { return vanish(done: done) }
         // Closing before it has fully opened keeps the same path, so it can't jump.
         if motion.value(CACurrentMediaTime()).at > 0.98 || motion.to == 0 { (source, plate, radius) = (r, p, k) }
-        if four.isEmpty { if a != first { fadeIn(first) } } else { blend(four, out: false) }
+        show(first)
         go(to: 0) { self.end(done) }
         CATransaction.flush()
     }
@@ -215,28 +218,37 @@ final class StageView: NSView {
         CATransaction.commit()
     }
 
-    private func fadeIn(_ a: Album) {
+    /// Fades to another picture where it is, when it isn't this one already.
+    func show(_ p: [Album]) {
+        guard covers.last?.albums != p else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let c = add(p), f = CABasicAnimation(keyPath: "opacity")
+        CATransaction.setCompletionBlock { self.uncover(c) }
+        f.fillMode = .backwards
+        f.fromValue = 0
+        f.duration = 0.14 * slow
+        c.layer.add(f, forKey: "opacity")
+        CATransaction.commit()
+    }
+
+    /// Takes away what this one now hides.
+    private func uncover(_ c: Picture) {
         quietly {
-            let l = add(a).layer, f = CABasicAnimation(keyPath: "opacity")
-            f.fillMode = .backwards
-            f.fromValue = 0
-            f.duration = 0.14 * slow
-            l.add(f, forKey: "opacity")
+            guard let i = covers.firstIndex(where: { $0 === c }) else { return }
+            covers[..<i].forEach { $0.layer.removeFromSuperlayer() }
+            covers.removeFirst(i)
         }
     }
 
     private func clear() {
         covers.forEach { $0.layer.removeFromSuperlayer() }
         covers = []
-        square.removeAllAnimations()
-        square.isHidden = true
+        washed = nil
     }
 
-    @discardableResult private func add(_ a: Album) -> CoverBox {
-        let l = CoverBox()
-        let side = RoomPlace(bounds.size).side
-        l.frame = CGRect(x: 0, y: 0, width: side, height: side)
-        l.show(a, model, sharp: true)
+    @discardableResult private func add(_ p: [Album]) -> Picture {
+        let l = Picture(p, model, side: RoomPlace(bounds.size).side)
         clip.addSublayer(l.layer)
         covers.append(l)
         return l
@@ -244,37 +256,44 @@ final class StageView: NSView {
 
     /// The next cover slides over the old one while its colours sweep across as one wide, soft edge.
     /// A cover that flies in from the queue arrives on top, so here it only has to be there when it lands.
-    func change(to a: Album, side: CGFloat, flying: CGRect? = nil) {
+    /// In a playlist the picture stays, and only the colours change with the song.
+    func change(to p: [Album], wash a: Album, side: CGFloat, flying: CGRect? = nil) {
+        let same = washed == a
+        washed = a
         if model.calm {
-            fadeIn(a)
+            show(p)
+            if same { return }
             let f = CATransition()
             f.duration = 0.2
             room.add(f, forKey: "contents")
             return quietly { room.contents = WashPicture.of(a, model.colours(a)) }
         }
-        var c: CoverBox!
-        quietly { c = add(a) }
-        let w = bounds.width, wash = CALayer(), edge = CAGradientLayer()
+        if covers.last?.albums != p { slide(p, side, flying) }
+        if !same { sweep(a, side) }
+        // Sent now, so nothing the app does next can hold it up.
+        CATransaction.flush()
+    }
+
+    private func slide(_ p: [Album], _ side: CGFloat, _ flying: CGRect?) {
+        var c: Picture!
+        quietly { c = add(p) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock {
-            quietly {
-                guard let i = self.covers.firstIndex(where: { $0 === c }) else { return }
-                self.covers[..<i].forEach { $0.layer.removeFromSuperlayer() }
-                self.covers.removeFirst(i)
-            }
-        }
-        if let flying {
+        CATransaction.setCompletionBlock { self.uncover(c) }
+        if let flying, p.count == 1 {
             let f = CABasicAnimation(keyPath: "opacity")
             f.fillMode = .backwards
             f.fromValue = 0
             f.toValue = 0
             f.duration = (pace + 0.02) * slow
             c.layer.add(f, forKey: "opacity")
-            queue.fly(a, from: flying, to: RoomPlace(bounds.size).cover, sharp: true, time: pace)
-        } else { c.layer.spring("position.x", c.layer.position.x + side * c.frame.width, c.layer.position.x, time: pace) }
+            queue.fly(p[0], from: flying, to: RoomPlace(bounds.size).cover, sharp: true, time: pace)
+        } else { c.layer.spring("position.x", c.layer.position.x + side * c.layer.bounds.width, c.layer.position.x, time: pace) }
         CATransaction.commit()
+    }
 
+    private func sweep(_ a: Album, _ side: CGFloat) {
+        let w = bounds.width, wash = CALayer(), edge = CAGradientLayer()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock {
@@ -296,8 +315,6 @@ final class StageView: NSView {
         room.addSublayer(wash)
         edge.spring("position.x", side > 0 ? w : -1.7 * w, side > 0 ? -0.7 * w : 0, time: 0.46)
         CATransaction.commit()
-        // Sent now, so nothing the app does next can hold it up.
-        CATransaction.flush()
     }
 
     func recolour() {
@@ -305,10 +322,11 @@ final class StageView: NSView {
     }
 
     func loose() -> [Flight.Loose] {
-        if !box.isHidden, let c = covers.last { return [.init(contents: c.layer.contents, colour: c.layer.backgroundColor, rect: RoomPlace(bounds.size).cover, corner: coverCorner)] }
+        if !box.isHidden, let c = covers.last { return c.loose(RoomPlace(bounds.size).cover) }
         let p = pages.current
         return p.shelves.flatMap { $0.loose(in: p) }
     }
 
+    var picture: [Album] { covers.last?.albums ?? [] }
     var layerCount: Int { covers.count + (room.sublayers?.count ?? 0) }
 }

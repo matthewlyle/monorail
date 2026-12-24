@@ -163,9 +163,9 @@ final class Tile {
     }
 
     func away(_ gone: Bool) { if !isBlank { hide(gone) } }
-    private func hide(_ gone: Bool) { for c in covers.prefix(max(1, entry?.four.count ?? 1)) { c.layer.isHidden = gone } }
+    private func hide(_ gone: Bool) { for c in covers.prefix(max(1, entry?.picture.count ?? 1)) { c.layer.isHidden = gone } }
 
-    var isWhole: Bool { isBlank || !covers.prefix(max(1, entry?.four.count ?? 1)).contains { $0.layer.isHidden } }
+    var isWhole: Bool { isBlank || !covers.prefix(max(1, entry?.picture.count ?? 1)).contains { $0.layer.isHidden } }
 
     func hideFront() { covers.first?.layer.isHidden = true }
 
@@ -185,7 +185,7 @@ final class Tile {
 }
 
 extension Entry {
-    var four: [Album] { look == .mosaic && covers.count > 3 ? Array(covers.prefix(4)) : [] }
+    var picture: [Album] { look == .mosaic && covers.count > 3 ? Array(covers.prefix(4)) : Array(covers.prefix(1)) }
 }
 
 /// Tiles in a grid, or in one row. Only the ones near the screen exist.
@@ -254,7 +254,7 @@ final class Shelf: NSView {
 
     func picture(_ i: Int) -> CGRect {
         let r = rect(i)
-        return entries[i].four.isEmpty ? cover(i) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)
+        return entries[i].picture.count < 4 ? cover(i) : CGRect(x: r.minX, y: r.minY, width: r.width, height: r.width)
     }
 
     func arrange(width: CGFloat) -> CGSize {

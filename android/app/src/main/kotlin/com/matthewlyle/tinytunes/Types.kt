@@ -38,8 +38,7 @@ class Queued(val item: Item, val album: Album, val record: Record) {
 
 enum class Tab(val title: String, val icon: Int) {
     Home(Say.home, R.drawable.ic_home), Albums(Say.albumsTab, R.drawable.ic_album), Artists(Say.artistsTab, R.drawable.ic_artist),
-    Playlists(Say.playlistsTab, R.drawable.ic_queue_music), Collections(Say.collectionsTab, R.drawable.ic_stacks);
-    companion object { val usual = listOf(Home, Albums, Playlists, Collections); const val MOST = 4 }
+    Playlists(Say.playlistsTab, R.drawable.ic_queue_music), Collections(Say.collectionsTab, R.drawable.ic_stacks)
 }
 
 enum class Sort(val title: String, val code: String) { Artist(Say.artist, "artist"), Title(Say.title, "title"), Year(Say.year, "year"), Added(Say.newlyAdded, "added"), Played(Say.lastPlayed, "played") }

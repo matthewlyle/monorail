@@ -2,10 +2,14 @@ package com.matthewlyle.tinytunes
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.graphics.Rect
 import android.util.LruCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -62,12 +66,12 @@ class Art(private val engine: Engine) {
         val k = (a?.id ?: "") + c.tone + c.key.value
         return washes[k] ?: draw(c.wash).also { washes.put(k, it) }
     }
-    fun halo(a: Album) = halos[a.id]
+    private fun key(l: List<Album>) = l.joinToString(",") { it.id }
+    fun lit(l: List<Album>) = halos[key(l)]
     /** The cover's own light, spilling past its edges. Made once and small, so nothing blurs while it moves. */
-    suspend fun halo(a: Album, key: Color): ImageBitmap? = halos[a.id] ?: withContext(Dispatchers.Default) {
-        val f = fetch(a, SMALL) ?: return@withContext null
-        val b = BitmapFactory.decodeFile(f, BitmapFactory.Options().apply { inSampleSize = 2 }) ?: return@withContext null
-        light(b, key).also { halos.put(a.id, it) }
+    suspend fun halo(l: List<Album>, key: Color): ImageBitmap? = lit(l) ?: withContext(Dispatchers.Default) {
+        val all = l.map { a -> if (a.id == Liked.ID) Liked.picture.asAndroidBitmap() else fetch(a, SMALL)?.let { BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 2 }) } ?: return@withContext null }
+        light(if (all.size < 4) all[0] else four(all), key).also { halos.put(key(l), it) }
     }
 
     companion object {
@@ -110,6 +114,11 @@ class Art(private val engine: Engine) {
             return Bitmap.createBitmap(out, n, n, Bitmap.Config.ARGB_8888).asImageBitmap()
         }
 
+        private fun four(l: List<Bitmap>): Bitmap {
+            val half = SMALL / 4; val b = Bitmap.createBitmap(2 * half, 2 * half, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.FILTER_BITMAP_FLAG)
+            l.forEachIndexed { i, a -> c.drawBitmap(a, null, Rect(i % 2 * half, i / 2 * half, (i % 2 + 1) * half, (i / 2 + 1) * half), p) }
+            return b
+        }
         private fun light(art: Bitmap, key: Color): ImageBitmap {
             val side = 64; val pad = (side * SPILL).toInt(); val n = side + 2 * pad
             val px = IntArray(side * side)

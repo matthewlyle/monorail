@@ -3,7 +3,7 @@ import SwiftUI
 @Observable final class RoomState {
     var record: Record
     var tracks: [Track] = []
-    /// The album whose cover and colours fill Room. In a playlist it changes with the song.
+    /// The album whose colours fill Room. In a playlist they change with the song, and the picture stays.
     var face: Album?
     var pick = 0
     /// Where the song starts, when it was left partway.
@@ -40,6 +40,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private var long = false
 
     private struct Front { let album: Album, art: Slab, wash: Wash }
+    private func picture(_ a: Album) -> [Album] { model.picture(state.record, a) }
 
     init(model: Model, record r: Record, page: (any Covers)?, fromBar: Bool) {
         state = RoomState(r)
@@ -51,7 +52,12 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
         let o = UIViewController.Transition.ZoomOptions()
-        o.alignmentRectProvider = { [weak self] _ in self.map { $0.place($0.now).cover } }
+        // Paused, the cover is a little smaller, and that's the one that lands on its tile.
+        o.alignmentRectProvider = { [weak self] _ in
+            guard let self else { return nil }
+            let r = place(now).cover, k = state.here && !model.player.playing ? (1 - Slab.rested) / 2 : 0
+            return r.insetBy(dx: r.width * k, dy: r.height * k)
+        }
         o.interactiveDismissShouldBegin = { [weak self] c in
             guard let self, c.willBegin, !queue.open else { return false }
             // Dragging down is ours, further below.
@@ -134,7 +140,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         pull.delegate = self
         view.addGestureRecognizer(pull)
         queue.spot = { [weak self] in
-            guard let self, state.here, let s = front?.art else { return nil }
+            guard let self, state.here, let s = front?.art, let a = model.player.song?.album, s.picture == [a] else { return nil }
             return s.convert(s.bounds, to: view)
         }
         queue.hideSpot = { [weak self] in self?.box.isHidden = $0 }
@@ -142,7 +148,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         queue.pulled = { [weak self] in self?.toggleQueue() }
         // Under the controls, whose icon it carries.
         queue.closed = { [weak self] in if let self { view.insertSubview(queue, belowSubview: foot) } }
-        if let a = state.face { front = make(a) }
+        if let a = state.face { front = make(a, picture(a)) }
         fill()
     }
 
@@ -441,54 +447,63 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     }
     private var counting: Task<Void, Never>?
 
-    private func make(_ a: Album) -> Front {
-        let s = Slab(), w = Wash(a)
-        s.cover.show(a, sharp: true)
-        s.glow(a)
-        w.frame = washes.bounds
-        washes.addSubview(w)
+    private func make(_ a: Album, _ p: [Album]) -> Front {
+        let s = Slab()
+        s.show(p)
+        s.tint(a)
         s.bounds = box.bounds
         s.center = CGPoint(x: big / 2, y: big / 2)
         s.corner = coverCorner / max(0.01, box.transform.a)
         box.addSubview(s)
-        return Front(album: a, art: s, wash: w)
+        return Front(album: a, art: s, wash: wash(a))
+    }
+
+    private func wash(_ a: Album) -> Wash {
+        let w = Wash(a)
+        w.frame = washes.bounds
+        washes.addSubview(w)
+        return w
     }
 
     /// How far apart two covers are, in the cover's own scale.
     private var step: CGFloat { view.bounds.width / max(0.01, box.transform.a) }
 
-    private func bring(_ a: Album, _ d: Int) {
-        let n = make(a)
+    private func bring(_ n: Front, _ d: Int) {
         coming = n
         way = d
         shift(0)
     }
 
+    /// The next song in a playlist brings only its colours.
+    private var stays: Bool { coming != nil && coming?.art === front?.art }
+
     private func shift(_ p: CGFloat) {
         let x = big / 2, d = CGFloat(way)
-        front?.art.center.x = x - d * p * step
-        coming?.art.center.x = x + d * (1 - p) * step
+        if !stays {
+            front?.art.center.x = x - d * p * step
+            coming?.art.center.x = x + d * (1 - p) * step
+        }
         coming?.wash.sweep(p, way)
     }
 
     private func finish(_ on: Bool, speed: CGFloat = 0) {
         guard let c = coming else { return }
-        let old = on ? front : c
+        let old = on ? front : c, stays = stays
         if on { front = c }
         coming = nil
         let x = big / 2, d = CGFloat(way), way = way, gap = step
-        let done = { (_: Void) in old?.art.removeFromSuperview(); old?.wash.removeFromSuperview() }
+        let done = { (_: Void) in if !stays { old?.art.removeFromSuperview() }; old?.wash.removeFromSuperview() }
         if model.calm {
             c.art.center.x = x
             c.wash.sweep(1, way)
-            if on { c.art.alpha = 0; c.wash.alpha = 0 }
-            UIView.animate(withDuration: 0.16) { c.art.alpha = on ? 1 : 0; c.wash.alpha = on ? 1 : 0 } completion: { _ in done(()) }
+            if on { if !stays { c.art.alpha = 0 }; c.wash.alpha = 0 }
+            UIView.animate(withDuration: 0.16) { if !stays { c.art.alpha = on ? 1 : 0 }; c.wash.alpha = on ? 1 : 0 } completion: { _ in done(()) }
             return
         }
-        spring(0.34) {
+        if !stays { spring(0.34) {
             old?.art.center.x = x + (on ? -d : d) * gap
             (on ? c : self.front)?.art.center.x = x
-        }
+        } }
         // The colours take a little longer than the cover to arrive.
         UIView.animate(withDuration: (on ? 0.55 : 0.3) * slow, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { c.wash.sweep(on ? 1 : 0, way) } completion: { _ in
             if on { c.wash.mask = nil }
@@ -496,11 +511,15 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         }
     }
 
-    /// Another album's cover and colours, for a song elsewhere in a playlist or the next record.
+    /// Another album's cover and colours, for the next record, or only the colours for a song elsewhere in a playlist.
     private func change(to a: Album, _ d: Int) {
-        guard a != front?.album else { return }
+        let p = picture(a), same = p == front?.art.picture
+        guard a != front?.album || !same else { return }
         if coming != nil { finish(false) }
-        bring(a, d)
+        if same, let art = front?.art {
+            art.tint(a)
+            bring(Front(album: a, art: art, wash: wash(a)), d)
+        } else { bring(make(a, p), d) }
         finish(true)
     }
 
@@ -563,7 +582,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
                 coming = nil
                 way = d
                 comingTo = page?.beside(state.record, d)
-                if let r = comingTo, let a = (model.player.song?.record == r ? model.player.song?.album : nil) ?? model.songs(r)[safe: r.start].flatMap({ model.lists.byID[$0.album] }) ?? r.albums.first.flatMap({ model.lists.byID[$0] }) { bring(a, d) } else { comingTo = nil }
+                if let r = comingTo, let a = (model.player.song?.record == r ? model.player.song?.album : nil) ?? model.songs(r)[safe: r.start].flatMap({ model.lists.byID[$0.album] }) ?? r.albums.first.flatMap({ model.lists.byID[$0] }) { bring(make(a, model.picture(r, a)), d) } else { comingTo = nil }
             }
             if coming == nil { front?.art.center.x = big / 2 + x * 0.25 / box.transform.a } else { shift(min(1, abs(x) / view.bounds.width)) }
         default:
@@ -602,6 +621,8 @@ private final class Songs: UIView {
 
 final class Slab: UIView {
     let cover = CoverView()
+    private(set) var picture: [Album] = []
+    private var parts: [CoverView] = []
     private let halo = UIImageView()
     private var lighting: Task<Void, Never>?, strength: CGFloat = 1, resting = false
     var corner = coverCorner { didSet { if corner != oldValue { cover.layer.cornerRadius = corner; outline() } } }
@@ -617,19 +638,43 @@ final class Slab: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    static let rested: CGFloat = 0.94
     func rest(_ on: Bool) {
-        transform = on ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity
+        transform = on ? CGAffineTransform(scaleX: Self.rested, y: Self.rested) : .identity
         resting = on
         halo.alpha = strength * (on ? 0.45 : 1)
     }
 
-    func glow(_ a: Album) {
-        insertSubview(halo, belowSubview: cover)
-        let c = model.colours(a), key = UIColor(c.key).cgColor
-        strength = c.tone == "light" ? 0.4 : 1
+    /// Light doesn't show on a pale background, where other colours would only look like a smudge.
+    func tint(_ a: Album) {
+        strength = model.colours(a).tone == "light" ? 0.4 : 1
         halo.alpha = strength * (resting ? 0.45 : 1)
+    }
+
+    /// One cover, or a playlist's four.
+    func show(_ p: [Album]) {
+        picture = p
+        cover.show(p.count == 1 ? p[0] : nil, sharp: true)
+        parts.forEach { $0.removeFromSuperview() }
+        parts = p.count == 1 ? [] : p.map { a in
+            let c = CoverView()
+            c.layer.cornerRadius = 0
+            c.show(a, sharp: true)
+            cover.addSubview(c)
+            return c
+        }
+        setNeedsLayout()
+        glow(p)
+    }
+
+    private func glow(_ p: [Album]) {
+        insertSubview(halo, belowSubview: cover)
+        let key = UIColor(model.colours(p[0]).key).cgColor
+        lighting?.cancel()
         lighting = Task { [weak self] in
-            guard a.thumb != nil, let art = await model.art.load(a, ArtStore.small), let light = await Halo.of(art, key), !Task.isCancelled, let self else { return }
+            var l: [CGImage] = []
+            for a in p { if a.thumb != nil, let i = await model.art.load(a, ArtStore.small) { l.append(i) } }
+            guard l.count == p.count, let art = await Halo.join(l), let light = await Halo.of(art, key), !Task.isCancelled, let self else { return }
             UIView.transition(with: halo, duration: model.calm ? 0 : 0.5, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.halo.image = UIImage(cgImage: light) }
         }
     }
@@ -639,6 +684,7 @@ final class Slab: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         cover.frame = bounds
+        for (i, c) in parts.enumerated() { c.frame = CGRect(x: CGFloat(i % 2) * bounds.width / 2, y: CGFloat(i / 2) * bounds.height / 2, width: bounds.width / 2, height: bounds.height / 2) }
         halo.frame = bounds.insetBy(dx: -bounds.width * Halo.spill, dy: -bounds.height * Halo.spill)
         outline()
     }
@@ -648,6 +694,14 @@ final class Slab: UIView {
 nonisolated enum Halo {
     static let spill: CGFloat = 0.35
     private static let side: CGFloat = 96
+
+    @concurrent static func join(_ l: [CGImage]) async -> CGImage? {
+        guard l.count > 1 else { return l.first }
+        let n = Int(side), half = n / 2
+        guard let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        for (i, art) in l.enumerated() { c.draw(art, in: CGRect(x: i % 2 * half, y: (1 - i / 2) * half, width: half, height: half)) }
+        return c.makeImage()
+    }
 
     @concurrent static func of(_ art: CGImage, _ key: CGColor) async -> CGImage? {
         let k = side / CGFloat(max(1, art.width)), pad = side * spill
@@ -869,6 +923,9 @@ extension RoomController: UIContextMenuInteractionDelegate {
             name.text = now.title
             whoLabel.text = now.line
             who.accessibilityLabel = now.line
+        }
+        if settled, let s = front?.art, let a = state.face, case let p = picture(a), p != s.picture {
+            UIView.transition(with: s.cover, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction]) { s.show(p); s.layoutIfNeeded() }
         }
         let new = model.songs(r)
         if settled, new.map(\.id) != state.tracks.map(\.id) {

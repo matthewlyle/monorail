@@ -775,12 +775,17 @@ final class Bench: NSObject {
             @_optimize(none) @MainActor func part35() async {
                 func film(_ name: String, _ f: () -> Void) async { let t = Reel.start(w.windowNumber, "\(mark)/\(name)", 0.7); await wait(60); f(); await t.value; await wait(400) }
                 m.go(to: .playlists); await wait(1200)
-                let p = v.pages.current, s = p.shelves[0], i = s.entries.indices.first { !s.entries[$0].four.isEmpty }!
+                let p = v.pages.current, s = p.shelves[0], i = s.entries.indices.first { s.entries[$0].picture.count == 4 }!
                 check("a playlist's whole picture flies", p.picture(s, i).width == s.rect(i).width && p.place(s, i).width == s.rect(i).width / 2)
                 await film("open") { m.go(s, i) }; check("it opens", m.isOpen && s.away == i); await film("back") { m.close() }; check("and all four covers are back", !m.isOpen && s.stray == 0)
+                m.go(s, i); await wait(900); let four = s.entries[i].picture; check("Room shows the same four", v.picture == four)
+                let rows = m.tracks.indices, other = rows.first { m.tracks[$0].album != m.tracks[0].album }!; m.play(0); await wait(700); await still("mosaic-first"); let was = m.face
+                m.play(other); await wait(200); await still("mosaic-turning"); await wait(700); await still("mosaic-next"); check("a song from another album changes the colours, not the picture", m.face != was && v.picture == four)
+                m.showQueue(true); await wait(900); m.showQueue(false); await wait(700); check("nor does the queue", v.picture == four); m.close(); await wait(900); check("and it closes whole", s.stray == 0)
+                m.openPlaying(); await wait(130); await still("mosaic-bar-1"); await wait(900); check("from the bar too", v.picture == four); m.close(); await wait(130); await still("mosaic-bar-2"); await wait(900); m.toggle()
                 for gap in [0, 60, 130, 220, 320] { m.go(s, i); await wait(gap); m.close(); await wait(700); check("back after \(gap) ms leaves nothing missing", !m.isOpen && s.away == nil && s.stray == 0) }
                 m.go(s, i); await wait(700); w.setContentSize(NSSize(width: 1300, height: 860)); await wait(400); await film("back-resized") { m.close() }; check("and after the window changed size", s.stray == 0)
-                m.toggle(); if let e = s.entries.indices.first(where: { s.entries[$0].four.isEmpty }) { m.go(s, e); await wait(600); m.close(); await wait(600); check("one with a single cover still works", s.stray == 0) }
+                m.toggle(); if let e = s.entries.indices.first(where: { s.entries[$0].picture.count == 1 }) { m.go(s, e); await wait(600); m.close(); await wait(600); check("one with a single cover still works", s.stray == 0) }
                 NSApp.terminate(nil)
             }
             if only == "mosaic" { return await part35() }

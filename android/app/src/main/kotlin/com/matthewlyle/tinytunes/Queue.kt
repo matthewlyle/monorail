@@ -141,8 +141,8 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     val p = Animatable(0f); val pull = Animatable(0f)
     var back by mutableFloatStateOf(0f)
     val bump = Animatable(1f); private val fade = Animatable(1f)
-    /** The playing song's cover and Room's are the same cover. */
-    val flying by derivedStateOf { !small && !calm && p.value > 0f }
+    /** The playing song's cover and Room's are the same cover, except in a playlist. */
+    val flying by derivedStateOf { !small && !calm && p.value > 0f && room.showsSong }
     val over by derivedStateOf { isOpen && !small && pull.value < 40 && p.value > 0.6f }
     val key get() = listOf(music.song?.id, music.played, music.queue, music.after, music.radio, music.goesOn, music.turned)
 

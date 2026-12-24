@@ -16,7 +16,7 @@ Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue
 
 ## Choosing tabs
 
-- In Settings, under Tabs, a white tile is a tab you have. Home always has one, so it isn't shown there. All five are on to start with. On the iPhone, Artists is off, because a fifth tab doesn't fit beside search. **Decided.**
+- In Settings, under Tabs, a white tile is a tab you have. Home always has one, so it isn't shown there. All five are on to start with. On the iPhone, Artists is off, because a fifth tab doesn't fit beside search. Android builds its own bar, so all five fit there. **Decided.**
 - A list with nothing in it isn't shown anywhere: no tab, no row on Home, no tile in Settings and no place in the View menu. It comes back when there's something in it, with the choice you made. **Decided.**
 - The order is always Home, Albums, Artists, Playlists, Collections. The Mac fits all five.
 - Lists without a tab are rows on Home, under Newly added: round photos for Artists, covers for the rest. Each shows 20, the last played first. Its name opens the whole list over Home, with a back button.
@@ -63,12 +63,12 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 ## Playlists
 
 - Large tiles, most recently played first, then by name.
-- A playlist's picture is made from the first four different covers in it.
+- A playlist's picture is made from the first four different covers in it. **Its page keeps that picture whichever song is playing.** Only the colours behind it follow the song. **Decided 24 December 2026.** With fewer than four covers, it's the first one.
 - In Room, each of its songs has its album's cover where an album's have a number, and the artist on a second line. **Decided.**
 - Under it: the name and how many songs.
 - Playlists with no music in them, such as Electronic/Other Radar, are hidden. So are video playlists.
 - Smart playlists made in Plex, such as Recently Played, are included and keep updating.
-- Opening one shows Room, with the playing song's own cover. **Decided.**
+- Opening one shows Room.
 
 ### Making and changing them
 
@@ -94,7 +94,7 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 - The playing song has a heart at the right end of its title in Room. It fills and beats twice, like the speaker in the icon. Emptying it only fades. With less movement on, both fade.
 - On the Mac, pointing at a song shows the plus and then a heart, and Command-L likes what's playing. Every song's menu has Like or Unlike.
 - A song you like has a small heart beside its time.
-- **Liked Songs** comes first in Playlists, in every order, once you like something. Its picture is a heart in the icon's speaker. It opens on its songs' own covers, like any playlist.
+- **Liked Songs** comes first in Playlists, in every order, once you like something. Its picture is a heart in the icon's speaker. Its page keeps the heart, and only the colours behind it follow the song, like any playlist.
 - The newest is first, and each song says when you liked it: Today, Yesterday or Dec 21, with the year when it's another one. The phones show that in place of the time.
 - One you stop liking there goes dim and stays until you leave, so a mistake is easy to undo. Playing it plays its album from that song, and Room goes along.
 - A like is five stars in Plex, so every device has the same ones, and songs with five stars already are liked. Liking a song with fewer stars replaces them, and unliking takes the stars away.
@@ -197,11 +197,11 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 | This | Turns into this |
 |---|---|
 | A cover in a grid | Room's cover |
-| A playlist's four covers | Room's cover, and back into all four |
+| A playlist's four covers | The same four in Room, and back |
 | The small cover in the bar | Room's cover |
 | A search result's cover | Room's cover |
 | The queue button | The black queue |
-| A song's cover in the queue | Room's cover |
+| A song's cover in the queue | Room's cover, except in a playlist |
 | A collection's stack | A grid of its albums |
 | Play button | Playback controls |
 | Play icon | Pause icon |

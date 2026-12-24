@@ -34,6 +34,12 @@ class Target(val playlist: Playlist, val covers: List<Album>, val has: Boolean)
 fun Music.playlist(r: Record) = if (r.isAlbum) null else library.playlists.find { it.id == r.id }
 /** How a playlist is now. The one a page was opened with can have an older name or number of songs. */
 fun Music.now(r: Record): Record = playlist(r)?.record()?.let { Record(it.kind, it.id, it.title, it.line, null, it.albums, r.start, r.from) } ?: r
+/** What Room shows. A playlist keeps its own picture, whichever song is playing. */
+fun Music.picture(r: Record, face: Album): List<Album> {
+    if (r.isAlbum) return listOf(face)
+    val l = if (r.isLiked) listOf(Liked.cover) else now(r).albums.mapNotNull(byID::get)
+    return if (l.isEmpty()) listOf(face) else if (l.size < 4) l.take(1) else l.take(4)
+}
 /** Changing it needs the server. */
 fun Music.mayEdit(r: Record) = !offline && playlist(r)?.yours == true
 

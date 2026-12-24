@@ -111,7 +111,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class Room(r: Record, private val page: Page?, private val deck: Deck) {
     var record by mutableStateOf(r); private set
     var tracks by mutableStateOf<List<Track>>(emptyList()); private set
-    /** The album whose cover and colours fill Room. In a playlist it changes with the song. */
+    /** The album whose colours fill Room. In a playlist they change with the song, and the picture stays. */
     var face by mutableStateOf<Album?>(null); private set
     var pick by mutableIntStateOf(0); private set
     /** Where the song starts, when it was left partway. */
@@ -132,14 +132,20 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
 
     val list = LazyListState()
     val words = Animatable(1f)
-    var front by mutableStateOf<Album?>(null); private set
-    var coming by mutableStateOf<Album?>(null); private set
+    var front by mutableStateOf<Shown?>(null); private set
+    var coming by mutableStateOf<Shown?>(null); private set
+    /** The next song in a playlist brings only its colours. */
+    var stays by mutableStateOf(false); private set
+    /** The next picture fades in where it is, and doesn't slide. */
+    var fades by mutableStateOf(calm); private set
+    /** Its picture is the cover of what's playing, so the queue can take it. */
+    val showsSong get() = front?.picture?.singleOrNull()?.id.let { it != null && it == music.song?.album?.id }
     var way by mutableIntStateOf(0); private set
     /** From 0, this cover, to 1, the next one. The colours take a little longer. */
     val slide = Animatable(0f); val sweep = Animatable(0f); val rub = Animatable(0f)
     var travel = 1f
 
-    init { read(); front = face }
+    init { read(); front = face?.let { Shown(it, music.picture(record, it)) } }
 
     private fun read() {
         tracks = music.songs(record)
@@ -197,22 +203,24 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
         if (record.isAlbum || record.isLiked || leaving || id != null && id != record.id) return
         if (music.playlist(record) == null) { fromBar = false; return leave() }
         if (!settled || held != null) return
+        front?.let { f -> val p = music.picture(record, f.album); if (p != (coming ?: f).picture) change(Shown((coming ?: f).album, p), 1, true) }
         val new = music.songs(record)
         if (new.map { it.id } == tracks.map { it.id }) return
         tracks = new
         pick = if (here) place(music.song!!) else pick.coerceIn(0, max(0, new.size - 1))
     }
 
-    /** Liked Songs' own picture is over the first song's cover while Room grows out of it, or shrinks back. */
-    var dressed by mutableStateOf(false); private set
+    /** The one cover Room's picture grows out of, in the bar or in search, or shrinks back into. It's over the picture meanwhile. */
+    var worn by mutableStateOf<Album?>(null); private set
+    private fun wear(a: Album?) { worn = a?.takeIf { !calm && front?.picture != listOf(it) } }
     fun enter(spot: String?) {
         fromBar = spot == Spots.BAR
         origin = Spots.of(spot)
-        dressed = record.isLiked && !fromBar && !calm
+        wear(if (fromBar) music.song?.album else if (page == null) front?.picture?.first() else null)
         deck.away = spot
         deck.motion.launch {
             open.animateTo(1f, spring(0.42f))
-            for (by in listOf(1, -1)) beside(by)?.albums?.firstOrNull()?.let(music.byID::get)?.let { music.art.halo(it, music.colours(it).key) }
+            for (by in listOf(1, -1)) beside(by)?.let { r -> r.albums.firstOrNull()?.let(music.byID::get)?.let { a -> val p = music.picture(r, a); music.art.halo(p, music.colours(p[0]).key) } }
         }
     }
 
@@ -226,7 +234,7 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
             val s = if (fromBar && here) Spots.BAR else page?.takeIf { it === deck.page }?.reveal(record) ?: if (here) Spots.BAR else null
             deck.slim = deck.slim && s != Spots.BAR
             deck.away = s
-            dressed = record.isLiked && s != null && s != Spots.BAR && !calm
+            wear(if (s == Spots.BAR) music.song?.album else null)
             withFrameNanos { }
             val at = Spots.of(s) ?: run { withFrameNanos { }; Spots.of(s) }
             val k = if (calm) 1f else 1 - 0.07f * open.value; val w = LocalSize.width / 2f; val h = LocalSize.height / 2f
@@ -253,7 +261,8 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
             coming = null; way = d; comingTo = beside(d)
             val r = comingTo
             val a = r?.let { music.song?.takeIf { s -> s.record == r }?.album ?: music.songs(r).getOrNull(r.start)?.let { t -> music.byID[t.album] } ?: music.byID[r.albums.firstOrNull()] }
-            if (a == null) comingTo = null else coming = a
+            stays = false; fades = calm
+            if (a == null) comingTo = null else coming = Shown(a, music.picture(r!!, a))
         }
         deck.motion.launch(start = CoroutineStart.UNDISPATCHED) { if (coming == null) rub.snapTo(x * 0.25f) else { rub.snapTo(0f); min(1f, abs(x) / width).let { slide.snapTo(it); sweep.snapTo(it) } } }
     }
@@ -272,13 +281,14 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
             settle(on)
         }
     }
-    private suspend fun settle(on: Boolean) { if (on && coming != null) front = coming; coming = null; way = 0; slide.snapTo(0f); sweep.snapTo(0f) }
+    private suspend fun settle(on: Boolean) { if (on && coming != null) front = coming; coming = null; stays = false; fades = calm; way = 0; slide.snapTo(0f); sweep.snapTo(0f) }
 
-    private fun change(a: Album, d: Int) {
-        if (a.id == (coming ?: front)?.id) return
+    private fun change(to: Shown, d: Int, fade: Boolean = false) {
+        if (to == (coming ?: front)) return
         moving?.cancel()
         if (coming != null) front = coming
-        coming = a; way = d
+        stays = to.picture == front?.picture; fades = calm || fade
+        coming = to; way = d
         moving = deck.motion.launch(start = CoroutineStart.UNDISPATCHED) {
             slide.snapTo(0f); sweep.snapTo(0f)
             launch { slide.animateTo(1f, spring(0.34f)) }
@@ -292,7 +302,7 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
         record = to
         sorting = false
         read()
-        if (!brought) face?.let { change(it, d) }
+        if (!brought) face?.let { change(Shown(it, music.picture(record, it)), d) }
         fromBar = fromBar && here
         list.requestScrollToItem(0, y.toInt())
         deck.away = null
@@ -301,7 +311,7 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
 
     fun follow(was: Record?) {
         val s = music.song ?: return; val d = if (music.player.forward) 1 else -1
-        if (s.record == record) { pick = place(s); if (s.album.id != face?.id) { face = s.album; change(s.album, d) } } else if (was == record) go(s.record, d)
+        if (s.record == record) { pick = place(s); if (s.album.id != face?.id) { face = s.album; change(Shown(s.album, music.picture(record, s.album)), d) } } else if (was == record) go(s.record, d)
     }
     fun showPlaying() { music.song?.record?.let { fromBar = true; go(it, 1) } }
 
@@ -310,6 +320,9 @@ class Room(r: Record, private val page: Page?, private val deck: Deck) {
 
     companion object { var LocalSize = IntSize(1, 1) }
 }
+
+/** A picture and the album whose colours are behind it. */
+data class Shown(val album: Album, val picture: List<Album>)
 
 /** A song being dragged. `y` is where it's under your finger, from the top of the first song. */
 class Held(key: String, val track: Track, val from: Int, y: Float) { var key by mutableStateOf(key); var y by mutableFloatStateOf(y); var let by mutableStateOf(false) }
@@ -422,7 +435,7 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
             val a = place().cover; val p = r.open.value; val k = o.width / a.width
             transformOrigin = TransformOrigin(0f, 0f); val s = mix(k, 1f, p); scaleX = s; scaleY = s; translationX = mix(o.left - a.left * k, 0f, p); translationY = mix(o.top - a.top * k, 0f, p)
         }) {
-        Washes(r, spread, keepAt)
+        Box(Modifier.fillMaxSize().graphicsLayer { if (r.origin != null && !calm) alpha = ease(r.open.value / 0.4f) }) { Washes(r, spread, keepAt) }
         val state = r.list; val usual = ScrollableDefaults.flingBehavior(); val decay = rememberSplineBasedDecay<Float>()
         val snap = remember(usual, g) { Snap({ y() }, { g.travel }, usual, decay) }
         val apart = music.downloads.state(r.record).state == Keep.None; val hides = if (r.queue.isOpen) Modifier.clearAndSetSemantics { } else Modifier
@@ -439,12 +452,12 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
             if (day != null) item(contentType = 1) { Words(day, round(15), c.dim, Modifier.onSizeChanged { more = it.height.toFloat() }.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 26.dp)) }
         }
         Box(Modifier.graphicsLayer { alpha = if (r.queue.flying && r.here) 0f else 1f }) {
-            for (n in 0..1) (if (n == 0) r.front else r.coming)?.let { a ->
+            for (n in 0..1) (if (n == 0) r.front else r.coming.takeIf { !r.stays })?.let { a ->
                 Box(Modifier.graphicsLayer {
-                    val p = place().cover; val k = p.width / g.big; val s = k * mix(1f, 0.94f, rest)
-                    translationX = p.center.x - g.big / 2 + if (calm) 0f else (if (n == 0) -r.way * r.slide.value * w + r.rub.value else r.way * (1 - r.slide.value) * w); translationY = p.center.y - g.big / 2; scaleX = s; scaleY = s
-                    if (calm && n == 1) alpha = r.slide.value
-                }) { Slab(a, with(density) { g.big.toDp() }, { rest }, { 6 * dp / max(0.05f, place().cover.width / g.big) }, { if (n == 0) spread.value else 0f }, { r.open.value }, r.dressed && !r.settled) }
+                    val p = place().cover; val k = p.width / g.big; val s = k * mix(1f, 0.94f, rest * r.open.value.coerceIn(0f, 1f))
+                    translationX = p.center.x - g.big / 2 + if (r.fades || r.stays) r.rub.value else (if (n == 0) -r.way * r.slide.value * w + r.rub.value else r.way * (1 - r.slide.value) * w); translationY = p.center.y - g.big / 2; scaleX = s; scaleY = s
+                    if (r.fades && n == 1) alpha = r.slide.value
+                }) { Slab(a, with(density) { g.big.toDp() }, { rest }, { 6 * dp / max(0.05f, place().cover.width / g.big) }, { if (n == 0) spread.value else 0f }, { r.open.value }, r.worn.takeIf { !r.settled }) }
             }
         }
         val year = if (r.record.isAlbum) r.face?.year?.takeIf { it > 0 } else null; val who = (r.record.artist ?: if (r.record.isLiked) Say.songs(music.liked?.count ?: 0) else rec.line) + (year?.let { "$DOT$it" } ?: "")
@@ -529,7 +542,7 @@ private class Sorting(val r: Room, val g: Plan, val motion: CoroutineScope, val 
 private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 0.94f, rest); val s = p.cover.width * k; return Rect(p.cover.center - Offset(s / 2, s / 2), Size(s, s)) }
 
 @Composable private fun Washes(r: Room, spread: Moving, keep: Array<Offset>) {
-    val a = r.front; val b = r.coming; val ca = music.colours(a); val cb = music.colours(b)
+    val a = r.front?.album; val b = r.coming?.album; val ca = music.colours(a); val cb = music.colours(b)
     val i = remember(a?.id, ca) { music.art.wash(a, ca) }; val j = remember(b?.id, cb) { b?.let { music.art.wash(it, cb) } }
     Box(Modifier.fillMaxSize().drawBehind { wash(i) })
     if (j != null) Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (calm) r.sweep.value else 1f }.drawBehind {
@@ -546,9 +559,9 @@ private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 
     })
 }
 
-@Composable private fun Slab(a: Album, side: Dp, rest: () -> Float, corner: () -> Float, shine: () -> Float, open: () -> Float, dressed: Boolean) {
-    val c = music.colours(a); var halo by remember(a.id) { mutableStateOf<ImageBitmap?>(music.art.halo(a)) }; val glow = remember(a.id) { Animatable(if (halo != null) 1f else 0f) }
-    LaunchedEffect(a.id, c) { if (halo == null) { halo = music.art.halo(a, c.key); glow.to(1f, tween(if (calm) 0 else 120)) } }
+@Composable private fun Slab(s: Shown, side: Dp, rest: () -> Float, corner: () -> Float, shine: () -> Float, open: () -> Float, worn: Album?) {
+    val c = music.colours(s.album); val p = s.picture; val key = music.colours(p[0]).key; var halo by remember(p) { mutableStateOf<ImageBitmap?>(music.art.lit(p)) }; val glow = remember(p) { Animatable(if (halo != null) 1f else 0f) }
+    LaunchedEffect(p, key) { if (halo == null) { halo = music.art.halo(p, key); glow.to(1f, tween(if (calm) 0 else 120)) } }
     // Light doesn't show on a pale background, where other colours would only look like a smudge.
     val strength = if (c.isLight) 0.4f else 1f
     Box(Modifier.size(side)) {
@@ -557,10 +570,10 @@ private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 
         Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = open().coerceIn(0f, 1f) }.dropShadow(RoundedCornerShape(coverCorner), Shadow(22.dp, Color.Black, offset = DpOffset(0.dp, 18.dp), alpha = 0.34f)))
         Box(Modifier.fillMaxSize().graphicsLayer { clip = true; shape = RoundedCornerShape(corner()) }.drawWithContent {
             drawContent()
-            val p = shine(); if (p > 0 && p < 0.75f) { val x = mix(-0.6f, 1.6f, FastOutSlowInEasing.transform(p / 0.75f)) * size.width; drawRect(Brush.linearGradient(0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.6f), 1f to Color.Transparent, start = Offset(x - size.width * 0.15f, 0f), end = Offset(x + size.width * 0.15f, size.height * 0.12f))) }
+            val t = shine(); if (t > 0 && t < 0.75f) { val x = mix(-0.6f, 1.6f, FastOutSlowInEasing.transform(t / 0.75f)) * size.width; drawRect(Brush.linearGradient(0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.6f), 1f to Color.Transparent, start = Offset(x - size.width * 0.15f, 0f), end = Offset(x + size.width * 0.15f, size.height * 0.12f))) }
         }) {
-            CoverArt(a, Modifier.fillMaxSize(), Art.LARGE, androidx.compose.ui.graphics.RectangleShape)
-            if (dressed) CoverArt(Liked.cover, Modifier.fillMaxSize().graphicsLayer { alpha = 1 - ease(open() / 0.6f) }, Art.LARGE, androidx.compose.ui.graphics.RectangleShape)
+            Four(p, Modifier.fillMaxSize(), 0.dp, Art.LARGE)
+            if (worn != null) CoverArt(worn, Modifier.fillMaxSize().graphicsLayer { alpha = 1 - ease(open() / 0.6f) }, Art.LARGE, androidx.compose.ui.graphics.RectangleShape)
         }
     }
 }

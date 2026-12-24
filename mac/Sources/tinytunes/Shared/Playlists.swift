@@ -46,6 +46,12 @@ extension Music {
     /// How a playlist is now. The one a page was opened with can have an older name or number of songs.
     func now(_ r: Record) -> Record { r.kind == .playlist ? playlist(r).map(lists.record) ?? r : r }
     func playlist(_ r: Record) -> Playlist? { r.kind == .playlist ? lists.library.playlists.first { $0.id == r.id } : nil }
+    /// What Room shows. A playlist keeps its own picture, whichever song is playing.
+    func picture(_ r: Record, _ face: Album) -> [Album] {
+        guard r.kind == .playlist else { return [face] }
+        let l = r.isLiked ? [Liked.cover] : now(r).albums.compactMap { lists.byID[$0] }
+        return l.isEmpty ? [face] : l.count < 4 ? [l[0]] : Array(l.prefix(4))
+    }
     func isYours(_ r: Record) -> Bool { playlist(r)?.yours == true }
 
     func say(_ s: Notice) {

@@ -121,7 +121,9 @@ import SwiftUI
             fromBar = false
             return close()
         }
-        guard settled, reading == r else { return }
+        guard settled else { return }
+        if let face { view?.show(picture(r, face)) }
+        guard reading == r else { return }
         let new = songs(r), n = min(new.count, tracks.count)
         let a = (0..<n).first { new[$0].id != tracks[$0].id } ?? n, b = (0..<(n - a)).first { new[new.count - 1 - $0].id != tracks[tracks.count - 1 - $0].id } ?? n - a
         guard a < max(new.count, tracks.count) else { return tracks = new }
@@ -439,7 +441,7 @@ import SwiftUI
             origin = (s, i)
             fromBar = false
             let plate = e.look == .hero ? p.convert(s.rect(i), from: s) : nil
-            open(r, first: e.covers[0], four: e.four, from: p.picture(s, i), plate: plate, radius: e.look == .hero ? 16 : coverCorner)
+            open(r, first: e.picture, from: p.picture(s, i), plate: plate, radius: e.look == .hero ? 16 : coverCorner)
             s.away = i
         case .collection(let c): push(c, from: (s, i))
         case .artist(let a) where e.look == .face:
@@ -489,11 +491,11 @@ import SwiftUI
         view?.pages.resize(coverSize)
     }
 
-    private func open(_ r: Record, first: Album, four: [Album] = [], from rect: CGRect, plate: CGRect?, radius: CGFloat) {
+    private func open(_ r: Record, first: [Album], from rect: CGRect, plate: CGRect?, radius: CGFloat) {
         let song = player.song?.record == r ? player.song : nil
-        let f = song?.album ?? inside(r) ?? first
+        let f = song?.album ?? inside(r) ?? first[0]
         // The cover sets off before anything else hears about it, so redrawing the bar can't hold it up.
-        view?.open(first, four: four, to: f, from: rect, plate: plate ?? rect, radius: radius)
+        view?.open(first, to: picture(r, f), wash: f, from: rect, plate: plate ?? rect, radius: radius)
         shown = r
         face = f
         hushed = true
@@ -502,7 +504,7 @@ import SwiftUI
         read(after: 0.03)
     }
 
-    /// Liked Songs has a picture of its own, so Room starts on its first song's cover.
+    /// Liked Songs has a picture of its own, so Room starts in its first song's colours.
     private func inside(_ r: Record) -> Album? { r.isLiked ? r.albums.first.flatMap { lists.byID[$0] } : nil }
 
     func openPlaying() {
@@ -510,7 +512,7 @@ import SwiftUI
         if isOpen {
             origin = nil
             fromBar = true
-            if face != s.album { view?.change(to: s.album, side: 1) }
+            view?.change(to: picture(s.record, s.album), wash: s.album, side: 1)
             shown = s.record
             face = s.album
             hushed = true
@@ -519,11 +521,11 @@ import SwiftUI
         origin = nil
         fromBar = true
         let b = bar
-        open(s.record, first: s.album, from: b.cover, plate: b.pillFrame, radius: 29)
+        open(s.record, first: [s.album], from: b.cover, plate: b.pillFrame, radius: 29)
     }
 
     func close() {
-        guard let v = view, let r = shown, let f = face, isOpen else { return }
+        guard let v = view, let r = shown, face != nil, isOpen else { return }
         if queueOpen { showQueue(false) }
         isOpen = false
         v.queue.restyle()
@@ -542,10 +544,10 @@ import SwiftUI
             if s.selected != nil { s.selected = i }
             s.away = i
             let plate = e.look == .hero ? v.pages.current.convert(s.rect(i), from: s) : to
-            v.close(to: to, plate: plate, radius: e.look == .hero ? 16 : coverCorner, as: e.covers[0], four: e.four, was: f, done: done)
+            v.close(to: to, plate: plate, radius: e.look == .hero ? 16 : coverCorner, as: e.picture, done: done)
         } else if player.song?.record == r {
             let b = bar
-            v.close(to: b.cover, plate: b.pillFrame, radius: 29, as: f, was: f, done: done)
+            v.close(to: b.cover, plate: b.pillFrame, radius: 29, as: [player.song!.album], done: done)
         } else { v.vanish(done: done) }
     }
 
@@ -558,7 +560,7 @@ import SwiftUI
         origin = (s, j)
         fromBar = false
         let f = player.song?.record == to ? player.song!.album : inside(to) ?? s.entries[j].covers[0]
-        if f != face { v.change(to: f, side: CGFloat(by.signum())) }
+        v.change(to: picture(to, f), wash: f, side: CGFloat(by.signum()))
         shown = to
         face = f
         if !hushed { hushed = true }
@@ -587,8 +589,8 @@ import SwiftUI
     }
 
     private func look(_ side: CGFloat) {
-        guard isOpen, tracks.indices.contains(pick), let a = lists.byID[tracks[pick].album], a != face else { return }
-        view?.change(to: a, side: side)
+        guard isOpen, let r = shown, tracks.indices.contains(pick), let a = lists.byID[tracks[pick].album], a != face else { return }
+        view?.change(to: picture(r, a), wash: a, side: side)
         face = a
     }
 
@@ -627,7 +629,8 @@ import SwiftUI
         guard was == shown else { return }
         origin = nil
         fromBar = false
-        if s.album != face { view?.change(to: s.album, side: 1, flying: from) }
+        let p = picture(s.record, s.album)
+        view?.change(to: p, wash: s.album, side: 1, flying: p == [s.album] ? from : nil)
         shown = s.record
         face = s.album
         hushed = true
@@ -820,9 +823,9 @@ import SwiftUI
         guard !isOpen || shown != r else { return }
         origin = nil
         fromBar = false
-        if !isOpen { return open(r, first: a, from: from, plate: from, radius: coverCorner) }
+        if !isOpen { return open(r, first: [a], from: from, plate: from, radius: coverCorner) }
         let f = inside(r) ?? a
-        if f != face { view?.change(to: f, side: 1, flying: from) }
+        view?.change(to: picture(r, f), wash: f, side: 1, flying: from)
         shown = r
         face = f
         hushed = true

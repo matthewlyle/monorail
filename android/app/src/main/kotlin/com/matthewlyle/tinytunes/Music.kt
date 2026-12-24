@@ -648,7 +648,7 @@ class Music(val app: Application) {
     /** `turn` is what the dashboard knows it by, if it was there. */
     fun counted(q: Queued, turn: Long?) { scope.launch { engine.tell("played") { put("album", q.track.album); put("track", q.track.id); put("ms", q.track.ms); put("radio", q.item.stray); if (turn != null) put("play", turn) } } }
 
-    private var chosen by mutableStateOf(settings.getStringSet("tabs", null)?.let { l -> Tab.entries.filter { it == Tab.Home || it.name in l } } ?: Tab.usual)
+    private var chosen by mutableStateOf(settings.getStringSet("tabs", null)?.let { l -> Tab.entries.filter { it == Tab.Home || it.name in l } } ?: Tab.entries)
     val filledTabs: List<Tab> get() = if (library.albums.isEmpty()) Tab.entries else Tab.entries.filter {
         when (it) {
             Tab.Home, Tab.Albums, Tab.Playlists -> true
@@ -656,9 +656,8 @@ class Music(val app: Application) {
             Tab.Collections -> library.collections.isNotEmpty()
         }
     }
-    val tabs get() = chosen.filter { it in filledTabs }
     /** The ones along the bottom, beside search. */
-    val bar get() = tabs.take(Tab.MOST)
+    val bar get() = chosen.filter { it in filledTabs }
     fun choose(t: Tab) {
         if (t == Tab.Home) return
         chosen = Tab.entries.filter { if (it == t) t !in chosen else it in chosen }
