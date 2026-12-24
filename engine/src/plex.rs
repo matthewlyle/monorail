@@ -218,7 +218,7 @@ impl Client {
         if !p.track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
         self.agent.get(format!("{}/:/timeline?{}", s.url, play_query(p)))
             .config().timeout_global(Some(Duration::from_secs(15))).build()
-            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "Monorail")
             .header("X-Plex-Token", &s.token).call().map(drop).map_err(fail)
     }
 
@@ -226,7 +226,7 @@ impl Client {
         if !track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
         self.agent.put(format!("{}/:/rate?identifier=com.plexapp.plugins.library&key={track}&rating={}", s.url, stars.unwrap_or(-1.0)))
             .config().timeout_global(Some(Duration::from_secs(15))).build()
-            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "Monorail")
             .header("X-Plex-Token", &s.token).send_empty().map(drop).map_err(fail)
     }
 
@@ -235,7 +235,7 @@ impl Client {
         if !m.track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
         let mut r = self.agent.get(format!("{}/:/timeline?key=%2Flibrary%2Fmetadata%2F{1}&ratingKey={1}&state={2}&time={3}&duration={4}", s.url, m.track, m.state, m.at, m.ms))
             .config().timeout_global(Some(Duration::from_secs(10))).build()
-            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "Monorail")
             .header("X-Plex-Version", env!("CARGO_PKG_VERSION")).header("X-Plex-Platform", if cfg!(target_os = "macos") { "macOS" } else if cfg!(target_os = "ios") { "iOS" } else { "Android" })
             .header("X-Plex-Playback-Session-Id", m.play).header("X-Plex-Playback-Id", m.play)
             .header("X-Plex-Token", &s.token);
@@ -248,7 +248,7 @@ impl Client {
     fn get<T: DeserializeOwned>(&self, url: &str, token: Option<&str>) -> Result<T> {
         let mut r = self.agent.get(url).header("Accept", "application/json")
             .header("X-Plex-Client-Identifier", &self.id)
-            .header("X-Plex-Product", "tinytunes");
+            .header("X-Plex-Product", "Monorail");
         if let Some(t) = token {
             r = r.header("X-Plex-Token", t);
         }
@@ -259,11 +259,11 @@ impl Client {
         let r: PinReply = self.agent.post(format!("{}/api/v2/pins", plex_tv()))
             .header("Accept", "application/json")
             .header("X-Plex-Client-Identifier", &self.id)
-            .header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Product", "Monorail")
             .send_form([("strong", "true")]).map_err(fail)?
             .body_mut().read_json().map_err(fail)?;
         let url = format!(
-            "https://app.plex.tv/auth#?clientID={}&code={}&context%5Bdevice%5D%5Bproduct%5D=tinytunes&context%5Bdevice%5D%5Bplatform%5D={platform}",
+            "https://app.plex.tv/auth#?clientID={}&code={}&context%5Bdevice%5D%5Bproduct%5D=Monorail&context%5Bdevice%5D%5Bplatform%5D={platform}",
             self.id, r.code
         );
         Ok(Pin { id: r.id, code: r.code, url })
@@ -277,7 +277,7 @@ impl Client {
     pub fn sign_out(&self, account: &str) -> Result<()> {
         self.agent.delete(format!("{}/api/v2/users/signout", plex_tv()))
             .config().timeout_global(Some(Duration::from_secs(15))).build()
-            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "Monorail")
             .header("X-Plex-Token", account).call().map(drop).map_err(fail)
     }
 
@@ -366,7 +366,7 @@ impl Client {
     }
 
     pub fn converted(&self, track: &str, at: f64, session: &str) -> String {
-        format!("/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F{track}&mediaIndex=0&partIndex=0&protocol=http&directPlay=0&directStream=0&musicBitrate=320&maxAudioBitrate=320&offset={}&session={session}&X-Plex-Client-Identifier={}&X-Plex-Product=tinytunes&X-Plex-Platform=Chrome&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DmusicProfile%26context%3Dstreaming%26protocol%3Dhttp%26container%3Dmp3%26audioCodec%3Dmp3%29&", at.floor() as u64, self.id)
+        format!("/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F{track}&mediaIndex=0&partIndex=0&protocol=http&directPlay=0&directStream=0&musicBitrate=320&maxAudioBitrate=320&offset={}&session={session}&X-Plex-Client-Identifier={}&X-Plex-Product=Monorail&X-Plex-Platform=Chrome&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DmusicProfile%26context%3Dstreaming%26protocol%3Dhttp%26container%3Dmp3%26audioCodec%3Dmp3%29&", at.floor() as u64, self.id)
     }
 
     pub fn music(&self, url: &str, token: &str) -> Result<Vec<Music>> {
@@ -437,7 +437,7 @@ impl Client {
 
     pub fn make_playlist(&self, s: &Server, title: &str, tracks: &[String]) -> Result<String> {
         let mut r = self.agent.post(format!("{}/playlists?type=audio&smart=0&title={}&uri={}", s.url, escape(title), songs(s, tracks)))
-            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "Monorail")
             .header("X-Plex-Token", &s.token).send_empty().map_err(fail)?;
         let r: Reply<Value> = r.body_mut().read_json().map_err(fail)?;
         r.container.metadata.into_iter().find_map(item).map(|p| p.rating_key).ok_or_else(|| "bad reply".into())
@@ -458,12 +458,12 @@ impl Client {
 
     fn put(&self, s: &Server, path: &str) -> Result<()> {
         self.agent.put(format!("{}{path}", s.url))
-            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "Monorail")
             .header("X-Plex-Token", &s.token).send_empty().map(drop).map_err(fail)
     }
     fn delete(&self, s: &Server, path: &str) -> Result<()> {
         self.agent.delete(format!("{}{path}", s.url))
-            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "Monorail")
             .header("X-Plex-Token", &s.token).call().map(drop).map_err(fail)
     }
 

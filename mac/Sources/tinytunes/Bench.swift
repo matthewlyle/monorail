@@ -587,7 +587,7 @@ final class Bench: NSObject {
                     for (i, how) in ["takeout", "takeout=clean", "takeout=late", "takeout=late"].enumerated() {
                         let a = i % 2 == 0 ? 1 : 0, to = a == 1 ? era : den
                         s.press(.join, to); _ = await until { await both() }; await wait(700); await person(how, a); check("\(how), the first one: the other takes over", await until(6) { p.room?.id == to && s.playing == [to] }); await wait(1300)
-                        let y = await seen(1 - a), x = await seen(a); check("and tinytunes follows it (\(Int(y.at)), \(Int(p.seconds)))", p.playing && y.state == "PLAYING" && abs(y.at - p.seconds) < 2 && s.message == nil); check("and the address comes off the first", x.uri.isEmpty && x.state != "PLAYING")
+                        let y = await seen(1 - a), x = await seen(a); check("and Monorail follows it (\(Int(y.at)), \(Int(p.seconds)))", p.playing && y.state == "PLAYING" && abs(y.at - p.seconds) < 2 && s.message == nil); check("and the address comes off the first", x.uri.isEmpty && x.state != "PLAYING")
                     }
                     if let hi = m.lists.library.albums.first(where: { a in let l = m.songs(Lists.record(a)); return a.tracks > 3 && l.count > 1 && l[0].id.hasSuffix("0") && l[0].ms > 130_000 }) {
                         for (how, a) in [("in the Sonos app", 0), ("here", 1)] {
@@ -1058,6 +1058,14 @@ final class Bench: NSObject {
                 m.question = .delete(list("Ünder & over")!); await wait(500); await still("delete"); await key(53); check("Escape keeps it", m.question == nil && m.isOpen); m.question = .delete(list("Ünder & over")!); await wait(200); await key(36); await until(4) { !m.isOpen }; await wait(700); let gone = await told().lists["Ünder & over"]; check("Return deletes it, and the page closes", gone == nil && list("Ünder & over") == nil && !m.isOpen); await still("deleted"); check("the music plays on", m.player.song != nil); rest("end"); return NSApp.terminate(nil)
             }
             if only == "playlists" { return await partLists() }
+            @_optimize(none) @MainActor func partUpdate() async {
+                m.updates.start(); check("it looks for updates", m.updates.canCheck); check("and gets one ready", await until(20) { m.updates.isReady })
+                m.updates.remind = { m.say(Notice(text: "An update is ready", button: "Restart") {}) }; m.updates.remind(); await wait(700); await still("reminder")
+                SettingsWindow.show(m, quiet: true); let sw = SettingsWindow.open!; await until(5) { m.listed }; await wait(700); picture(sw, "\(mark)/settings.png")
+                func press(_ c: UInt16) async { sw.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: sw.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!); await wait(80) }
+                sw.keys.at = .popular; await press(125); check("down goes to Restart", sw.keys.at == .restart); picture(sw, "\(mark)/settings-ring.png")
+                await press(125); check("then to Sign out", sw.keys.at == .out); await press(126); print("restarting"); fflush(stdout); await press(36); await wait(8000); check("Return restarts", false)
+            }
             @_optimize(none) @MainActor func partSave() async {
                 await until(25) { m.trouble == nil && m.lists.library.playlists.contains { !$0.yours && $0.title == "Recently Played" } }; w.setContentSize(NSSize(width: 1240, height: 860)); await wait(900)
                 func list(_ n: String) -> Playlist? { m.lists.library.playlists.first { $0.title == n } }
@@ -1070,6 +1078,7 @@ final class Bench: NSObject {
                 rest("end"); return NSApp.terminate(nil)
             }
             if only == "savelist" { return await partSave() }
+            if only == "update" { return await partUpdate() }
             @_optimize(none) @MainActor func part25() async {
                 await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700); w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
                 let sort = m.sort

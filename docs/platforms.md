@@ -31,6 +31,7 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Adding songs, albums and queued songs to a playlist, with Undo | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
 | Making a playlist: the first one, the New Playlist tile, Save as Playlist, and the moment it's made | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
 | Renaming, deleting, reordering and removing songs in your own playlists | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
+| Updating itself, for friends | Untested: from GitHub | No: Apple only allows it through the App Store or TestFlight | Untested: from GitHub, and on a real phone |
 | Artist pages | Yes | Yes | Yes |
 | Artist pages in the middle, not from the left | Yes | Yes | Yes |
 | Popular songs on an artist's page, with a switch in Settings | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |

@@ -10,7 +10,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "tinytunes"
+        window.title = "Monorail"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = .black
@@ -38,18 +38,23 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return e.window === window && SettingsWindow.open == nil && !model.searching && model.question == nil && model.view?.moment.gather == nil && model.view?.queue.takes(e) == true ? nil : e
         }
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model, window] e in if e.window === window, SettingsWindow.open == nil { model.scrolled(e) }; return e }
-        if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil { Bench.run(model, window) }
+        if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil { Bench.run(model, window) } else {
+            model.updates.remind = { [model] in model.say(Notice(text: "An update is ready", button: "Restart") { model.updates.restart() }) }
+            model.updates.start()
+        }
     }
 
     func applicationWillTerminate(_ n: Notification) { model.player.quit() }
-    func applicationDidBecomeActive(_ n: Notification) { model.returned() }
+    func applicationDidBecomeActive(_ n: Notification) { model.returned(); model.updates.returned() }
 
+    @objc func checkForUpdates() { if model.updates.isReady { showSettings(nil) } else { model.updates.check() } }
     @objc func showSettings(_ s: Any?) { SettingsWindow.show(model, quiet: quiet) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         if i.action == #selector(like) {
             i.title = model.player.song.map { model.isLiked($0.track) } == true ? "Unlike" : "Like"
             return model.player.song != nil
         }
+        if i.action == #selector(checkForUpdates) { i.isHidden = !model.updates.canCheck; return true }
         return i.action != #selector(showSettings(_:)) || model.stage == .ready
     }
 
@@ -80,7 +85,7 @@ func menu() -> NSMenu {
         top.submenu = m
         bar.addItem(top)
     }
-    add("tinytunes", [("About tinytunes", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
+    add("Monorail", [("About Monorail", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for Updates…", #selector(Delegate.checkForUpdates), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
     add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), "") } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
     add("Song", [("Like", #selector(Delegate.like), "l")])
     add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])

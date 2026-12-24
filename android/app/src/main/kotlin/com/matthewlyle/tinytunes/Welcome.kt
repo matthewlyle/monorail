@@ -228,7 +228,7 @@ fun getting(albums: Int, share: Float): String {
             }
             when (p) {
                 Welcome.Hello -> say {
-                    Words("tinytunes", round(44, 700), modifier = Modifier.rise(350).semantics { heading() })
+                    Words("Monorail", round(44, 700), modifier = Modifier.rise(350).semantics { heading() })
                     music.trouble?.let { Says(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                     Does("Sign in with Plex", true, Modifier.rise(430).padding(top = 26.dp)) { s.thump(1.6f); Touch.tap(); music.signIn() }
                 }

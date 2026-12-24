@@ -1,4 +1,4 @@
-# tinytunes for iPhone
+# Monorail for iPhone
 
 Status: agreed by Matt, 22 December 2026. Mockups approved the same day, and building has started. The app is in `../ios/`.
 
@@ -87,7 +87,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **The welcome and your first library.** **Built 23 December 2026,** with the pages, words and speaker in `app.md`. What's different here:
 
-- Plex's page slides up over the speaker inside tinytunes, and closes by itself once you've signed in. Closing it, or swiping it down, goes back to the welcome.
+- Plex's page slides up over the speaker inside Monorail, and closes by itself once you've signed in. Closing it, or swiping it down, goes back to the welcome.
 - The covers rest around the speaker, clear of the words and of where "Choose another" goes, and each thump nudges them. A tap thumps the speaker and skips the wait.
 - They land on Home's own places by the same deal as changing library. Any cover of Home's that hadn't come out yet comes straight from the cone.
 - The first list is the one in Settings, without a tick or a row that grows.
@@ -152,8 +152,8 @@ Both apps tell the Plex server what you've played, so Pick up again matches on e
 - Today neither app does this. The engine keeps it in a file on that device (`heard.json`).
 - Plays without a connection are kept and sent later, with the time they happened if Plex accepts one.
 - The Mac app needs a small change, which belongs to the Mac session.
-- What's playing shows on the server's dashboard as "iPhone", the same as from the Mac. Stopping it there pauses the phone. Closing tinytunes takes it off. Closing doesn't use the Mac's `player.quit()`, which also lets go of a paused speaker, because the Lock Screen's buttons still need that one.
-- Paused and out of sight, iOS puts tinytunes to sleep, so the server takes it off the dashboard in its own time.
+- What's playing shows on the server's dashboard as "iPhone", the same as from the Mac. Stopping it there pauses the phone. Closing Monorail takes it off. Closing doesn't use the Mac's `player.quit()`, which also lets go of a paused speaker, because the Lock Screen's buttons still need that one.
+- Paused and out of sight, iOS puts Monorail to sleep, so the server takes it off the dashboard in its own time.
 - Songs played without a connection count once each when it's back, at the time they were played. Checked with the stand-in server switched off. Matt has the dashboard working from their iPhone.
 
 ## What's shared
@@ -185,7 +185,7 @@ What the engine needs added or changed:
 
 **Built 22 December 2026.** Only checked with pretend speakers, in the simulator. Not tried yet on a real speaker from a real phone.
 
-- **Finding speakers.** The app looks with Bonjour, on Wi-Fi only, and hands the addresses to the engine. Every speaker says its own address there. The engine asking the whole network itself would need a permission that Apple [refused another developer](https://developer.apple.com/forums/thread/838025). iPhone asks once whether tinytunes may use the home network.
+- **Finding speakers.** The app looks with Bonjour, on Wi-Fi only, and hands the addresses to the engine. Every speaker says its own address there. The engine asking the whole network itself would need a permission that Apple [refused another developer](https://developer.apple.com/forums/thread/838025). iPhone asks once whether Monorail may use the home network.
 - **The button.** Once there are speakers, the AirPlay button in Room becomes a speaker. It opens the same list as on the Mac: This iPhone, then each room. The row is the volume, plus adds a room and minus takes it out. AirPlay moved to the end of This iPhone's row. While a room plays, the button is filled and the room's name is between the times.
 - **When something goes wrong,** the list opens on any screen to say what, and stays until you close it. The song is back on the iPhone, paused.
 - **Locked, or in another app.** iOS puts the app to sleep, and the speaker plays on from its own list, which has up to 200 songs. Back in the app, it finds out where the speaker is.
@@ -204,13 +204,13 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 
 **Built 22 December 2026.** Matt has it working by voice on their iPhone. The simulator has no Siri to talk to, so changes here need trying on the phone.
 
-- Siri hands over the words and tinytunes' own search finds the match, so any name in the library works. It understands artists, albums, songs, playlists, "radio", "by", and "play next" or "add to queue".
-- It answers both of Apple's ways of asking: the standard one every music app has (`INPlayMediaIntent`), and the newer one in iOS 27. The first build only had the newer one, and on the iPhone Siri said tinytunes didn't support "Play Mogwai radio in tinytunes". Adding the standard one fixed it.
-- tinytunes asks once whether Siri may be used. The standard way doesn't work without that.
+- Siri hands over the words and Monorail' own search finds the match, so any name in the library works. It understands artists, albums, songs, playlists, "radio", "by", and "play next" or "add to queue".
+- It answers both of Apple's ways of asking: the standard one every music app has (`INPlayMediaIntent`), and the newer one in iOS 27. The first build only had the newer one, and on the iPhone Siri said Monorail didn't support "Play Mogwai radio in Monorail". Adding the standard one fixed it.
+- Monorail asks once whether Siri may be used. The standard way doesn't work without that.
 - Siri also knows the app as "Tiny Tunes", in two words.
-- No names are handed to iOS to learn. "Play tinytunes" is the only fixed phrase, and the only one in the Shortcuts app. It carries on with what's paused, or with the first album on Home, at the song it was left at.
+- No names are handed to iOS to learn. "Play Monorail" is the only fixed phrase, and the only one in the Shortcuts app. It carries on with what's paused, or with the first album on Home, at the song it was left at.
 - Without a connection it plays what's downloaded.
-- tinytunes doesn't shuffle, so asking Siri to shuffle plays in order.
+- Monorail doesn't shuffle, so asking Siri to shuffle plays in order.
 
 ## Widgets
 
@@ -218,18 +218,18 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 
 - **Last Played** has the last album on its own colours, small or wide. The wide one adds the song it was left at.
 - **Covers** has the last album as a full cover, or the last three side by side.
-- The play button works in place, and with tinytunes closed. A tap anywhere else opens that album.
+- The play button works in place, and with Monorail closed. A tap anywhere else opens that album.
 - **Lock Screen:** the last album, which opens it. iOS opens the app for any tap on a Lock Screen widget, so the round play button from the mockup is a control instead. Controls go in the Lock Screen's bottom corners, in Control Center or on the Action button, and play without opening anything.
 - The app writes what they show to a folder it shares with them, whenever the music or Home changes. Nothing is fetched by the widgets.
-- If iOS stops tinytunes while it plays, the widgets show pause until it runs again.
+- If iOS stops Monorail while it plays, the widgets show pause until it runs again.
 
 ## Spotlight
 
-**Built 23 December 2026.** Searching from the Home Screen finds artists, albums, playlists and collections, with their pictures, and opens them in tinytunes.
+**Built 23 December 2026.** Searching from the Home Screen finds artists, albums, playlists and collections, with their pictures, and opens them in Monorail.
 
-- "Search in App" carries the words into tinytunes' own search, which also has songs. Songs aren't in Spotlight itself, because more than 10,000 of them would crowd out the albums.
-- iOS decides where tinytunes sits among the results. For a well-known name, the web and Apple's own results can come first.
-- iOS is told about the library a few seconds after tinytunes opens, and after that only about what changed. Signing out, or changing library, clears it.
+- "Search in App" carries the words into Monorail' own search, which also has songs. Songs aren't in Spotlight itself, because more than 10,000 of them would crowd out the albums.
+- iOS decides where Monorail sits among the results. For a well-known name, the web and Apple's own results can come first.
+- iOS is told about the library a few seconds after Monorail opens, and after that only about what changed. Signing out, or changing library, clears it.
 - Photos of artists come over Wi-Fi only. Until then their newest album stands in.
 - Typed over an earlier search in Spotlight, "Search in App" can hand over the earlier words. That's iOS: in the simulator it was all it sent.
 
@@ -281,4 +281,4 @@ Not confirmed:
 - **The key for streaming** goes to Apple's player through an option that isn't in Apple's public headers. It works on the Mac today. If it stops, the app has to fetch the sound itself.
 - **Converted songs** from Matt's real server haven't been tried, on Mac or iPhone.
 - **Speed.** Colours should take under 5 ms a cover on iPhone, which hasn't been measured. The first launch prepares nearly 1,000 covers and should be done on Wi-Fi.
-- **Signing in** must show Plex's page inside the app. Sending you to Safari would pause tinytunes while it waits for the answer.
+- **Signing in** must show Plex's page inside the app. Sending you to Safari would pause Monorail while it waits for the answer.

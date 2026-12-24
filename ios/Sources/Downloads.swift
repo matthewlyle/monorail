@@ -79,7 +79,7 @@ import UIKit
         let c = URLSessionConfiguration.background(withIdentifier: "com.matthewlyle.tinytunes.songs")
         c.httpMaximumConnectionsPerHost = 2
         c.sessionSendsLaunchEvents = true
-        c.httpAdditionalHeaders = ["X-Plex-Product": "tinytunes"]
+        c.httpAdditionalHeaders = ["X-Plex-Product": "Monorail"]
         session = URLSession(configuration: c, delegate: catcher, delegateQueue: nil)
         open()
     }

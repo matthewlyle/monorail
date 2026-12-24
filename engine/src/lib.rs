@@ -1,4 +1,4 @@
-//! The engine every tinytunes app shares. An app sends one JSON request and gets one JSON reply:
+//! The engine every Monorail app shares. An app sends one JSON request and gets one JSON reply:
 //! `{"ok": …}` or `{"error": "…"}`. Calls block, so apps make them off the main thread.
 mod album;
 mod artist;

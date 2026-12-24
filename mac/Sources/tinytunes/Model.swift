@@ -47,6 +47,7 @@ import SwiftUI
     private(set) var coverSize: CGFloat
 
     @ObservationIgnored weak var view: StageView?
+    @ObservationIgnored let updates = Updates()
     @ObservationIgnored private var words: Task<Void, Never>?
     @ObservationIgnored private var origin: (shelf: Shelf, at: Int)? {
         // Its cover comes back once Room belongs to another tile, however that happened.

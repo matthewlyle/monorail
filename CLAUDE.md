@@ -1,4 +1,6 @@
-# tinytunes
+# Monorail
+
+It was called tinytunes until 24 December 2026. Hidden names still say so, and have to: the app ID, the Keychain entry, the app group, the settings and the folders. Changing one signs everyone out, or makes an update a second app. **Anything a person reads says Monorail.**
 
 A music player for Matt's own Plex library, on Mac, iPhone and Android. `README.md` says where everything is.
 
@@ -21,6 +23,6 @@ What Matt asks for is meant for the Mac, iPhone and Android apps, unless they na
 - Commit only when Matt asks. Nothing is pushed.
 - Check against `tools/fake_plex.py` and `tools/fake_sonos.py`, never Matt's account, server or speakers.
 - Never print or commit `fanart-key.txt`, tokens or server addresses.
-- Never quit a copy of tinytunes that Matt has open.
+- Never quit a copy of Monorail that Matt has open.
 - Users read "album", never "record".
 - Comments say only what someone would break something without knowing: a limit, a quirk, a trap. Not what the code does, and no history.

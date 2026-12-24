@@ -1,6 +1,6 @@
 # Colour
 
-How tinytunes turns a cover into the colours of the window. The code is in `../colour`, it runs in `../mockups/tinytunes-room.html`, and `../mockups/colour-48-random.png` shows 48 covers picked at random.
+How Monorail turns a cover into the colours of the window. The code is in `../colour`, it runs in `../mockups/tinytunes-room.html`, and `../mockups/colour-48-random.png` shows 48 covers picked at random.
 
 Status: method chosen, 21 December 2026, approved by Matt for Room. It has run on all 810 covers in the library that have a stored image.
 

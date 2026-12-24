@@ -119,7 +119,7 @@ final class SettingsWindow: NSWindow {
 }
 
 @Observable final class Keys {
-    enum Spot: Hashable { case open, library(Shelfmark), tab(Tab), popular, cancel, out }
+    enum Spot: Hashable { case open, library(Shelfmark), tab(Tab), popular, restart, cancel, out }
     var at: Spot?
     var asking = false
     var choosing = false
@@ -138,7 +138,7 @@ final class SettingsWindow: NSWindow {
         var tabs = model.filledTabs.dropFirst().map(Spot.tab)
         if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
         let libraries = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } }
-        let all = choosing ? libraries : [.open] + tabs + [.popular] + (asking ? [.cancel, .out] : [.out])
+        let all = choosing ? libraries : [.open] + tabs + [.popular] + (model.updates.isReady ? [.restart] : []) + (asking ? [.cancel, .out] : [.out])
         guard let i = (at ?? (choosing ? model.shelfmark.map { .library($0) } : nil)).flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
         at = all[min(max(0, i + by), all.count - 1)]
     }
@@ -149,6 +149,7 @@ final class SettingsWindow: NSWindow {
         case .library(let m): model.change(to: m)
         case .tab(let t): model.choose(t)
         case .popular: model.showsPopular.toggle()
+        case .restart: model.updates.restart()
         case .cancel: (asking, at) = (false, .out)
         case .out:
             let was = asking
@@ -211,6 +212,17 @@ private struct Choices: View {
                 Showing(name: "Popular songs", why: "On an artist's page", spot: .popular, on: Bindable(model).showsPopular)
             }
             .background(Color(white: 0.11), in: .rect(cornerRadius: 14))
+            if model.updates.isReady {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Update ready").font(rowFont)
+                        Text("It installs when you quit.").font(quietFont).foregroundStyle(muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Restart") { model.updates.restart() }.buttonStyle(PillLook(on: true)).overlay { Ring(on: keys.at == .restart, in: .capsule) }
+                }
+                .padding(.horizontal, 14).frame(minHeight: 58).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20)
+            }
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(asking ? "Sign out of Plex?" : who.isEmpty ? "Signed in" : who).font(rowFont).lineLimit(1).truncationMode(.middle)

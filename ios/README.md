@@ -1,4 +1,4 @@
-# tinytunes for iPhone
+# Monorail for iPhone
 
 The plan is in [docs/iphone.md](../docs/iphone.md), and the approved look is in [mockups/iphone](../mockups/iphone/index.html).
 

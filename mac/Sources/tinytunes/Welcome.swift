@@ -309,11 +309,11 @@ private struct WelcomePage: View {
                 Group {
                     switch part {
                     case .hello: Hello(speak: speak)
-                    case .waiting: Said("tinytunes", "Finish in your browser, then come back.", name: true) {
+                    case .waiting: Said("Monorail", "Finish in your browser, then come back.", name: true) {
                         Button("Open Plex again") { model.signIn() }.buttonStyle(Large())
                         Button("Cancel") { model.stopSigningIn() }.buttonStyle(Large(quiet: true))
                     }
-                    case .finding: Said("tinytunes", "Finding your libraries", name: true) {}
+                    case .finding: Said("Monorail", "Finding your libraries", name: true) {}
                     case .getting(let m): Getting(mark: m).frame(maxWidth: .infinity)
                     case .some(.none): Lacking(title: "No music libraries", why: "Your Plex account can't open any. Add music to your server, or ask someone to share theirs with you.", again: "Check again")
                     case .away(let s): Lacking(title: "Can't reach \(s ?? "Plex")", why: s == nil ? "Check your internet connection." : model.listing.servers.isEmpty ? "Ask whoever shares it to check that it's on." : "Make sure it's turned on and connected to the internet.", again: "Try again")
@@ -340,7 +340,7 @@ private struct Hello: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("tinytunes").font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).modifier(Rise(on: here, after: 0.25))
+            Text("Monorail").font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).modifier(Rise(on: here, after: 0.25))
             if let t = model.trouble { Text(t).font(.system(size: 17, design: .rounded)).foregroundStyle(.white.opacity(0.8)).padding(.top, 6) }
             Button("Sign in with Plex") { speak(1.6); model.signIn() }.buttonStyle(Large()).padding(.top, 24).modifier(Rise(on: here, after: 0.35))
         }

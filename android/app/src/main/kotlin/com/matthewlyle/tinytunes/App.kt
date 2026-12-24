@@ -18,6 +18,7 @@ class App : Application() {
         music = Music(this)
         music.start()
         DownloadJob.listen(this)
+        Updates.start()
     }
 }
 
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
     /** You tapped the song in the notification or on the lock screen. */
     private fun heed(i: Intent) { if (i.action == "room") wantsRoom = true }
 
-    override fun onStart() { super.onStart(); music.returned() }
+    override fun onStart() { super.onStart(); music.returned(); Updates.shown(this) }
+    override fun onStop() { super.onStop(); Updates.hidden(this) }
     override fun onDestroy() { if (Touch.view === window.decorView) Touch.view = null; super.onDestroy() }
 }

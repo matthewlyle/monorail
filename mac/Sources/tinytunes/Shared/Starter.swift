@@ -52,6 +52,8 @@ import SwiftUI
 struct StarterPlace {
     let size: CGSize, top: CGFloat, margin: CGFloat, phone: Bool, extra: Int
     static let gap: CGFloat = 2
+    /// Where the page's title ends, with its back button. In a small window the songs start below it.
+    static let title: CGFloat = 330
 
     var side: CGFloat { phone ? 132 : max(120, min(300, size.width * 0.27, size.height - top - 328)).rounded() }
     var box: CGRect { CGRect(x: margin, y: top, width: side, height: side) }
@@ -72,7 +74,7 @@ struct StarterPlace {
     private var lead: CGFloat { phone ? 154 : side }
     var words: CGRect { phone ? CGRect(x: margin + side + 16, y: top, width: size.width - 2 * margin - side - 16, height: lead) : CGRect(x: margin, y: top + side + under + 18, width: side, height: 240) }
     var list: CGRect {
-        let x = phone ? margin : margin + side + max(36, min(85, size.width * 0.077)), y = phone ? top + lead + under + 14 : top - 44
+        let x = phone ? margin : margin + side + max(36, min(85, size.width * 0.077)), y = phone ? top + lead + under + 14 : x < Self.title ? top : top - 44
         return CGRect(x: x, y: y, width: size.width - x - margin, height: max(0, size.height - y))
     }
 }

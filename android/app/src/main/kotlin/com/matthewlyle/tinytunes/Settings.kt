@@ -175,6 +175,10 @@ private val block = RoundedCornerShape(18.dp)
                 Column(Modifier.background(box, block)) {
                     Choice("Popular songs", "On an artist's page", music.showsPopular) { music.showPopular(!music.showsPopular) }
                 }
+                if (Updates.ready) Row(Modifier.padding(top = 20.dp).fillMaxWidth().background(box, block).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Words("Update ready", strong, lines = 2); Words("Monorail closes to install it.", small, grey, lines = 6) }
+                    Pill("Update", true) { Touch.tap(); Updates.update() }
+                }
                 Box(Modifier.padding(top = 20.dp).background(box, block)) {
                     Ask(l.who.ifEmpty { "Plex" }, "Sign out", "Sign out of Plex?", if (used > 0) "The music stops and your downloads are removed. Nothing on your server changes." else "The music stops. Nothing on your server changes.") { d.settings = false; music.signOut() }
                 }

@@ -18,5 +18,8 @@ object Checks {
     val slow = read("slow")?.toFloatOrNull() ?: 1f
     val net get() = Net.entries.find { it.name.equals(read("net"), ignoreCase = true) }
 
+    /** Where to look for a newer version. */
+    val updates = read("updates")
+
     fun watchNet(scope: CoroutineScope, f: (Net) -> Unit) { scope.launch { var was = net; while (true) { delay(300); val n = net; if (n != null && n != was) { was = n; f(n) } } } }
 }

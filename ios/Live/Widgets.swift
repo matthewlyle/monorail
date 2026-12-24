@@ -41,7 +41,7 @@ struct LockWidget: Widget {
 struct PlayControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "play", provider: Playing()) { on in
-            ControlWidgetToggle(isOn: on, action: ShelfSwitch()) { Text("tinytunes") } valueLabel: { on in Label(on ? "Pause" : "Play", systemImage: on ? "pause.fill" : "play.fill") }
+            ControlWidgetToggle(isOn: on, action: ShelfSwitch()) { Text("Monorail") } valueLabel: { on in Label(on ? "Pause" : "Play", systemImage: on ? "pause.fill" : "play.fill") }
                 .tint(.pink)
         }
         .displayName("Play or Pause").description("Plays the last album from where you left it.")

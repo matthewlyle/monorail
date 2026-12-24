@@ -311,7 +311,7 @@ class Downloads(private val m: Music) {
         c.instanceFollowRedirects = false
         c.readTimeout = 30_000
         c.setRequestProperty("X-Plex-Token", s.token)
-        c.setRequestProperty("X-Plex-Product", "tinytunes")
+        c.setRequestProperty("X-Plex-Product", "Monorail")
         try {
             if (c.responseCode !in 200..299) throw IOException("status ${c.responseCode}")
             val all = c.contentLengthLong.takeIf { it > 0 } ?: t.bytes ?: 0

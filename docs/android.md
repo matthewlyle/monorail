@@ -1,4 +1,4 @@
-# tinytunes for Android
+# Monorail for Android
 
 Status: agreed by Matt, 22 December 2026, who asked for it to be built the same night, before any mockups. **Built 23 December 2026,** everything but Sonos. Not yet tried on a real phone, on a real Plex account, or by ear.
 
@@ -27,7 +27,7 @@ Status: agreed by Matt, 22 December 2026, who asked for it to be built the same 
 
 ## What stays and what becomes Android's
 
-**The rule:** what makes it tinytunes stays. What your hand already knows from other apps is Android's.
+**The rule:** what makes it Monorail stays. What your hand already knows from other apps is Android's.
 
 | Stays the same | Becomes Android's |
 |---|---|
@@ -124,7 +124,7 @@ The app says it's made for Android 16, not 17. It still runs on 17. Saying 17 me
 ## Downloads
 
 - Each is a job you started, which Android lets run for as long as it needs, on Wi-Fi only unless you say otherwise. The older ways are now cut off after six hours or slowed down while music plays.
-- Android insists on a notification while it downloads: "6 of 14", with Stop. It asks once whether tinytunes may show notifications, the first time you download. Playing never needs that.
+- Android insists on a notification while it downloads: "6 of 14", with Stop. It asks once whether Monorail may show notifications, the first time you download. Playing never needs that.
 - Songs are plain files in the app's own private space. They go when the app is removed, and are kept out of Google's backup.
 - If someone stops the app from Android's own list of running apps, the downloads stop too. They carry on the next time it's opened.
 - A playlist's new songs are fetched when the app is open on Wi-Fi, as on the iPhone.
@@ -143,7 +143,7 @@ The app says it's made for Android 16, not 17. It still runs on 17. Saying 17 me
 
 ## Giving it to friends
 
-- You send a file, and they allow installing from wherever they opened it. A new version is a new file. The app can't update itself.
+- You send a file, and they allow installing from wherever they opened it. After that the app updates itself. See Updates in `app.md`.
 - Every version is signed with one key. It stays out of the repo, and it has to be backed up: without it, friends would have to remove the app and start again.
 - **From 2027, Google wants the people who make apps to register,** even outside the store. There's a free kind for up to 50 devices that doesn't ask for ID. That's yours to do, and can wait until you're ready to share.
 - Friends use their own Plex account and server. That means libraries we've never seen, which is a good test.
@@ -196,7 +196,7 @@ Each step ends with something to try.
 
 - Test build: `./gradlew assembleDebug`. The one to share: `./gradlew assembleRelease`. Speed checks: `assembleBench`, which is as fast as the shared one and can use a pretend server.
 - A test build reads `debug.tinytunes.server`, `.slow`, `.net` (`wifi`, `mobile` or `none`) and `.fresh` (`1` starts signed out and `half` signed in with no library chosen, and both remember signing in), set with `adb shell setprop` before it starts.
-- **Until Chrome has been opened once,** its own setup page opens instead of Plex's, as a separate app. Android then won't let tinytunes come back to the front, so you switch back yourself. A new simulator is like this.
+- **Until Chrome has been opened once,** its own setup page opens instead of Plex's, as a separate app. Android then won't let Monorail come back to the front, so you switch back yourself. A new simulator is like this.
 - **The shared build is signed with its own key,** in `~/.android/tinytunes` on Matt's Mac, with its password in `signing.properties` beside it. Without that folder the shared build comes out unsigned. **Keep a copy somewhere safe:** without it, nobody can update without deleting the app first. A copy signed with the old test key has to be deleted once.
 - Its version number is the number of commits, so a later build always installs over an earlier one.
 - It holds no keys, accounts or server addresses, and none of this Mac's folder names. TheAudioDB's key is the free one everyone shares.

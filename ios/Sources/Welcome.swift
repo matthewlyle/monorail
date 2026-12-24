@@ -110,12 +110,12 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         let soft = UIColor(white: 1, alpha: 0.8)
         switch w {
         case .hello:
-            return Words([.name("tinytunes", 44)] + (model.trouble.map { [.line($0, soft)] } ?? []), buttons: [.pill("Sign in with Plex") { [weak self] in
+            return Words([.name("Monorail", 44)] + (model.trouble.map { [.line($0, soft)] } ?? []), buttons: [.pill("Sign in with Plex") { [weak self] in
                 self?.thump(1.6)
                 model.signIn()
             }])
         case .waiting:
-            return Words([.name("tinytunes", 44), .line("Finish on Plex's page.", soft)], buttons: [.pill("Cancel", quiet: true) { Touch.tap(); model.stopSigningIn() }])
+            return Words([.name("Monorail", 44), .line("Finish on Plex's page.", soft)], buttons: [.pill("Cancel", quiet: true) { Touch.tap(); model.stopSigningIn() }])
         case .finding: return Words([.line("Finding your libraries", soft)])
         case .choosing: return nil
         case .getting(let m):

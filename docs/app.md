@@ -1,4 +1,4 @@
-# tinytunes: tabs, motion and icons
+# Monorail: tabs, motion and icons
 
 Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue are mocked up in `../mockups/tabs/index.html`, using Matt's real library. The Mac app is in `../mac`, and so far has signing in, the tabs, the bar, Room, playback, the queue, filters, search and similar albums. Colour has its own spec in `colour.md`.
 
@@ -319,7 +319,7 @@ The first time anyone sees the app. Built on 23 December 2026 from `mockups/welc
 
 ## Settings
 
-A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 December 2026 from `mockups/settings`, and made tidier the day after from `mockups/settings-tidy` ("One row"), because the list of libraries had taken it over. **Decided.**
+A small window from the Monorail menu, or with ⌘ and comma. Built on 22 December 2026 from `mockups/settings`, and made tidier the day after from `mockups/settings-tidy` ("One row"), because the list of libraries had taken it over. **Decided.**
 
 - It opens on one row for the library in use, then the tabs, then what to show, then your email address with Sign out. Phones also have downloads and data.
 - "Show" has one switch, Popular songs, which starts on. **Decided.**
@@ -334,6 +334,20 @@ A small window from the tinytunes menu, or with ⌘ and comma. Built on 22 Decem
 - Your choice is never changed for you. If that library can't be reached, the app says so and keeps showing its saved albums.
 - Servers number their albums separately, so each library has its own folder for covers, colours and history. The first one is in the app's own folder, the others in `libraries`.
 - **Sign out** asks once, stops the music, and removes everything the app saved on the Mac, the sign-in included. Plex is told too, so the old sign-in stops working. Without a connection it's only removed here. Nothing changes on the server.
+
+## Updates
+
+Friends' copies keep themselves up to date from the repo's Releases page on GitHub. Built on 24 December 2026.
+
+- **Mac:** [Sparkle](https://sparkle-project.org) looks once a day, fetches a new version quietly and installs it when you quit. Settings then has **Update ready** with Restart. After a week without quitting, a message offers it when you come back to the app. **Check for Updates…** is in the app's menu.
+- **Android:** the app looks once a day while it's open, on Wi-Fi, and installs a few minutes after you leave, unless music is playing or songs are downloading. The first time, a message offers it and Android asks you to allow Monorail to install apps. If Android wants a yes again, the message comes back.
+- **iPhone:** no. Apple doesn't allow it outside the App Store and TestFlight.
+- A copy from `mac/build.sh` has nowhere to look, so Matt's own is never replaced. `mac/dmg.sh` adds the address.
+- **The version is the number of commits,** on both.
+- **`tools/release.sh` makes a version** in `build/release`, and `--publish` puts it on GitHub. It refuses unless everything is committed and pushed and the repo is public.
+- **Two keys.** The Mac's update key is in Matt's keychain as "tinytunes", and both the list of versions and the app have to be signed with it. Android's is in `docs/android.md`. **Keep a copy of both somewhere safe.**
+- Sparkle adds about 3 ms to opening the app, and 4 MB.
+- **Checked** with pretend updates. On the Mac: installing on quit, Restart, and refusing a changed list. On Android: the first yes, installing while you're away, waiting for music, and refusing an app signed with another key. **Not checked:** GitHub itself, and a real Android phone.
 
 ## Moving between pages
 

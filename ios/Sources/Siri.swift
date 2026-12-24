@@ -267,7 +267,7 @@ enum Siri {
         case signedOut, nothing, missing, away
         var localizedStringResource: LocalizedStringResource {
             switch self {
-            case .signedOut: "Open tinytunes and sign in first."
+            case .signedOut: "Open Monorail and sign in first."
             case .nothing: "You haven't played anything yet."
             case .missing: "That isn't in your library."
             case .away: "That isn't downloaded, and there's no connection."

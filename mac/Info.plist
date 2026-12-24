@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>tinytunes</string>
+<key>CFBundleExecutable</key><string>Monorail</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundleIdentifier</key><string>com.matthewlyle.tinytunes</string>
-<key>CFBundleName</key><string>tinytunes</string>
+<key>CFBundleName</key><string>Monorail</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>tinytunes plays music from your Plex server and on your speakers.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Monorail plays music from your Plex server and on your speakers.</string>
+<key>SUPublicEDKey</key><string>MjFsnTaMZ4X9gsz+DoQhQ8ZFFjWlF4ezzCfK+6Glyrw=</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUAutomaticallyUpdate</key><true/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
 </dict></plist>
