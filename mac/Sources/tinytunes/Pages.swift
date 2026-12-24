@@ -61,6 +61,8 @@ class Page: NSScrollView {
     fileprivate(set) var head: NSHostingView<AnyView>!
     let edge: Edge
     var shelves: [Shelf] { [] }
+    /// Songs are being picked for a new playlist here.
+    fileprivate(set) var picking: Start?
 
     init(model: Model, edge tall: CGFloat = 76, solid: Bool = false) {
         self.model = model
@@ -221,11 +223,28 @@ final class GridPage: Page {
     required init?(coder: NSCoder) { fatalError() }
 
     func show(moving: Bool = false) {
-        let l = model.entries(listing, list.map(model.order) ?? .artist, filter), was = heading.count
-        heading.count = filter?.total ?? l.count
-        if heading.count != was { top() }
+        var l = model.entries(listing, list.map(model.order) ?? .artist, filter)
+        let was = (heading.count, isEmpty)
+        isEmpty = list == .playlists && l.isEmpty && !model.lists.library.albums.isEmpty
+        heading.count = isEmpty ? nil : filter?.total ?? l.count
+        heading.sorts = list != nil && !isEmpty
+        if heading.count != was.0 || isEmpty != was.1 { top() }
+        if list == .playlists, !l.isEmpty { l.append(.new) }
         place(l, moving: moving)
+        if isEmpty { start() } else if starter != nil { starter?.removeFromSuperview(); (starter, picking) = (nil, nil) }
     }
+
+    /// With no playlists yet, the page is where you make the first.
+    private(set) var isEmpty = false
+    private var starter: NSView?
+    private func start() {
+        guard isEmpty, starter == nil, !isHiddenOrHasHiddenAncestor else { return }
+        let s = Start(model), v = model.starter(s, "Make your first playlist")
+        (starter, picking) = (v, s)
+        paper.addSubview(v)
+        arrange()
+    }
+    override func viewDidUnhide() { super.viewDidUnhide(); start() }
 
     private func top(gone: Bool = false) { head.rootView = AnyView(HeadingView(heading: heading, filter: filter, gone: gone).environment(model)) }
     override func fadeHead() { top(gone: true) }
@@ -250,6 +269,7 @@ final class GridPage: Page {
         shelf.frame = CGRect(x: 0, y: 140, width: bounds.width, height: s.height)
         paper.setFrameSize(NSSize(width: bounds.width, height: max(bounds.height, 140 + s.height + 90)))
         shelf.fill(contentView.bounds.offsetBy(dx: 0, dy: -140))
+        starter?.frame = CGRect(origin: .zero, size: bounds.size)
     }
 
     private var needsRoom: Bool { heading.sorts && model.sorting || filter?.isOpen(model) == true || filter.map { $0.isOn && $0.left == 0 } == true }
@@ -296,6 +316,28 @@ final class GridPage: Page {
         }
         hide = h
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: h)
+    }
+}
+
+/// Picking the songs for another playlist.
+final class StarterPage: Page {
+    private let heading: Heading, starter: NSView
+
+    init(model: Model, back: @escaping () -> Void) {
+        heading = Heading(title: "New Playlist", back: back)
+        let s = Start(model)
+        starter = model.starter(s, "No songs yet")
+        super.init(model: model)
+        picking = s
+        head.rootView = AnyView(HeadingView(heading: heading).environment(model))
+        paper.addSubview(starter)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func arrange() {
+        head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 140)
+        paper.setFrameSize(bounds.size)
+        starter.frame = CGRect(origin: .zero, size: bounds.size)
     }
 }
 
@@ -472,6 +514,21 @@ final class Pages: NSView {
         push(p, from: from) { p.show() }
     }
 
+    func pushNew(back: @escaping () -> Void) {
+        guard !(current is StarterPage) else { return }
+        push(StarterPage(model: model, back: back), from: nil) {}
+    }
+
+    /// The page you were picking songs on is done with, behind the moment that covers it.
+    func dropNew() {
+        guard let p = current as? StarterPage else { return }
+        over[tab]?.removeLast()
+        p.removeFromSuperview()
+        current.isHidden = false
+        current.layer!.removeAllAnimations()
+        current.layer!.opacity = 1
+    }
+
     func lists(_ t: Tab) -> [GridPage] { subviews.compactMap { $0 as? GridPage }.filter { $0.list == t } }
 
     func push(_ t: Tab, back: @escaping () -> Void) {
@@ -588,7 +645,7 @@ private struct HeadingView: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             HStack(alignment: .top, spacing: 8) {
                 if let filter { FilterButton(filter: filter).zIndex(filter.isOpen(model) ? 1 : 0) }
-                if let t = heading.list, t != .albums {
+                if let t = heading.list, t != .albums, heading.sorts {
                     SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? "Name" : $0.rawValue }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
                 } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, show: { model.sorting = $0 }, pick: { model.sort = $0 }).zIndex(model.sorting ? 1 : 0) }
             }

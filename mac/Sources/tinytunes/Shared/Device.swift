@@ -10,6 +10,15 @@ enum Device {
     static let name = isPad ? "iPad" : "iPhone", icon = isPad ? "ipad" : "iphone"
     #endif
 
+    /// VoiceOver takes longer to get to something.
+    static var isRead: Bool {
+        #if os(macOS)
+        NSWorkspace.shared.isVoiceOverEnabled
+        #else
+        UIAccessibility.isVoiceOverRunning
+        #endif
+    }
+
     static func parts(_ c: Color) -> (Double, Double, Double) {
         #if os(macOS)
         let n = NSColor(c).usingColorSpace(.sRGB)!
@@ -18,6 +27,16 @@ enum Device {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: nil)
         return (r, g, b)
+        #endif
+    }
+
+    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> CTFont {
+        #if os(macOS)
+        let f = NSFont.systemFont(ofSize: size, weight: weight == .bold ? .bold : .regular)
+        return f.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? f
+        #else
+        let f = UIFont.systemFont(ofSize: size, weight: weight == .bold ? .bold : .regular)
+        return f.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? f
         #endif
     }
 

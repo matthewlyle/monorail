@@ -48,11 +48,11 @@ let settings: UserDefaults = {
     var filledTabs: [Tab] {
         let l = lists.library
         guard !l.albums.isEmpty else { return Tab.allCases }
+        // Playlists always shows, because that's where the first one is made.
         return Tab.allCases.filter {
             switch $0 {
-            case .home, .albums: true
+            case .home, .albums, .playlists: true
             case .artists: !l.artists.isEmpty
-            case .playlists: !l.playlists.isEmpty
             case .collections: !l.collections.isEmpty
             }
         }
@@ -355,6 +355,8 @@ let settings: UserDefaults = {
     func signedIn() {}
     func filled() {}
     func likesChanged() {}
+    /// A playlist was made, changed or deleted, or couldn't be. `settled` means nothing else is on its way.
+    func playlistsChanged(_ id: String?, settled: Bool) {}
     func relocated() {}
     /// Without a connection, only some songs can.
     func canPlay(_ t: Track) -> Bool { true }
@@ -543,8 +545,47 @@ let settings: UserDefaults = {
         return (a, n)
     }
 
-    /// Which row a song is on, or -1 when Liked Songs no longer has it.
-    func row(_ s: Queued, in l: [Track]) -> Int { s.record.isLiked ? l.firstIndex { $0.id == s.track.id } ?? -1 : s.index }
+    /// Which row a song is on, or -1 when it's no longer there. Playlists change while they play.
+    func row(_ s: Queued, in l: [Track]) -> Int {
+        if l.indices.contains(s.index), l[s.index].id == s.track.id { return s.index }
+        return l.indices.filter { l[$0].id == s.track.id }.min { abs($0 - s.index) < abs($1 - s.index) } ?? -1
+    }
+
+    // MARK: Playlists
+
+    /// The server hears about each change before the next one, because a song is found by its place.
+    @ObservationIgnored private var editing: Task<Void, Never>?
+    @ObservationIgnored private var edits = 0
+    var said: Notice?
+    var question: Question?
+    var isEditing: Bool { edits > 0 }
+    func edited() async { await editing?.value }
+    @ObservationIgnored var sayings = 0
+
+    /// `nil` when it wasn't saved, and then it has already said why.
+    func edit(_ act: String, _ id: String?, _ args: [String: any Sendable]) async -> Edited? {
+        let mine = era, before = editing
+        edits += 1
+        let t = Task { () -> Edited? in
+            await before?.value
+            guard mine == era else { return nil }
+            do { return try await engine.call("playlist", args.merging(["act": act, "id": id ?? ""]) { a, _ in a }) } catch {
+                guard mine == era else { return nil }
+                say(Notice.trouble((error as? EngineError)?.code ?? "", making: act == "make"))
+                if let l: Library = try? await engine.call("library"), mine == era { lists = Lists(l) }
+                if (error as? EngineError)?.code == "gone" { Task { await update() } }
+                return nil
+            }
+        }
+        editing = Task { _ = await t.value }
+        let r = await t.value
+        edits -= 1
+        guard mine == era else { return nil }
+        if let r, let id = r.playlist?.id ?? id { lists.change(id, to: r.playlist) }
+        // While more changes are on their way, what's on screen is ahead of the server.
+        playlistsChanged(id, settled: edits == 0)
+        return r
+    }
 
     func start(_ l: [Record]) {
         guard let r = l.first else { return }
@@ -568,6 +609,7 @@ let settings: UserDefaults = {
         case .record(let r): [r]
         case .collection(let c): entries(.inside(c), .artist).compactMap(\.covers.first).map { Lists.record($0) }
         case .artist(let a): entries(.by(a), .year).compactMap(\.covers.first).map { Lists.record($0) }
+        case .new: []
         }
     }
 
@@ -681,7 +723,7 @@ let settings: UserDefaults = {
     }
 
     /// New covers are there before the old ones turn over, unless they're slow to come.
-    private func covers(_ l: [Album]) async {
+    func covers(_ l: [Album]) async {
         let l = Set(l).filter { art.ready($0, ArtStore.small) == nil }
         guard !l.isEmpty else { return }
         let loading = l.map { a in Task { _ = await art.load(a, ArtStore.small) } }

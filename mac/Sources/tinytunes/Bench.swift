@@ -1009,6 +1009,67 @@ final class Bench: NSObject {
                 return NSApp.terminate(nil)
             }
             if only == "details" { return await partDetails() }
+            // What the stand-in server has been told, and each playlist's songs as it has them.
+            nonisolated struct Told: Decodable, Sendable { struct In: Decodable, Sendable { let lists: [String: [Int]] }; let MediaContainer: In; var lists: [String: [Int]] { MediaContainer.lists } }
+            func told() async -> Told { try! JSONDecoder().decode(Told.self, from: await URLSession.shared.data(for: URLRequest(url: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/edits")!, cachePolicy: .reloadIgnoringLocalCacheData)).0) }
+            @MainActor func quietServer(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/do?" + q)!) }
+            @_optimize(none) @MainActor func partFirst() async {
+                await until(25) { m.lists.library.albums.count > 0 && m.trouble == nil && m.lists.library.playlists.allSatisfy { !$0.yours } }; w.setContentSize(NSSize(width: 1240, height: 860)); await wait(600); w.makeKeyAndOrderFront(nil)
+                m.go(to: .playlists); await wait(1400); let p = v.pages.current as! GridPage; check("the page is where you make the first", p.isEmpty && p.picking != nil && p.title?.text == "Playlists"); await still("empty")
+                guard let s = p.picking else { return NSApp.terminate(nil) }
+                let side = StarterPlace(size: v.bounds.size, top: 150, margin: 62, phone: false, extra: 0), list = side.list, one = s.left[0], two = s.left[1]
+                check("a dozen songs to start with", s.offered.count == 12); func at(_ i: Int) -> CGPoint { CGPoint(x: list.minX + 60 + CGFloat(i) * 140, y: list.minY + 110) }
+                await click(at(0).x, at(0).y); check("a click picks the first, and it leaves the list", s.chosen.map(\.id) == [one.id] && s.left[0].id == two.id); await still("one")
+                let seat = side.seat(0, small: false); await click(seat.midX, seat.midY); check("a click on it puts it back where it was", s.chosen.isEmpty && s.left[0].id == one.id); await still("back")
+                s.others(); await wait(700); check("others", s.offered[0].id != one.id); await still("others")
+                await key(4, "h"); await key(34, "i"); await key(5, "g"); await key(4, "h"); check("typing finds a song: \(s.text)", s.text == "high" && s.searching && !m.searching && !s.offered.isEmpty); await still("find")
+                await key(36); check("Return adds the first", s.chosen.count == 1); await key(53); check("Escape ends finding", s.text.isEmpty)
+                for i in 0..<5 { let t = s.left[i]; s.add(t) }; await wait(700); await still("six"); check("two sit under the four", s.seats.filter(\.small).count == s.chosen.count - 4)
+                s.name = "Late night"; await wait(500); await still("named"); let want = s.chosen, box = side.box
+                m.make(s.name, want, from: box); let reel = Reel.start(w.windowNumber, "\(mark)-film", 4); await until(3) { v.moment.gather != nil }; await until(5) { v.moment.gather == nil }; await reel.value; await wait(500); await still("landed")
+                let l = await told().lists["Late night"] ?? []; check("Plex has it: \(l.count) songs, in order", l.map(String.init) == want.map(\.id))
+                check("it's on the page, with a place for another after it", !p.isEmpty && p.shelf.entries.map(\.title) == ["Late night", "New Playlist"] && p.shelf.away == nil)
+                await click(middle(1).x, middle(1).y); check("New Playlist opens the same thing", v.pages.current is StarterPage); await still("another"); await key(53); await wait(400); check("Escape goes back", v.pages.current === p)
+                await click(middle(0).x, middle(0).y); await wait(700); check("it opens", m.isOpen && m.tracks.map(\.id) == want.map(\.id)); await still("open"); rest("end")
+                m.close(); await wait(700); w.setContentSize(NSSize(width: 720, height: 560)); await wait(500); m.go(p.shelf, 1); await wait(1200); await still("small"); for i in 0..<5 { let q = v.pages.current.picking!; q.add(q.left[i]) }; await wait(800); await still("small-picked"); return NSApp.terminate(nil)
+            }
+            if only == "firstlist" { return await partFirst() }
+            @_optimize(none) @MainActor func partLists() async {
+                await until(25) { m.trouble == nil && m.lists.library.playlists.contains { !$0.yours && $0.title == "Recently Played" } }; w.setContentSize(NSSize(width: 1240, height: 860)); await wait(900)
+                func list(_ n: String) -> Playlist? { m.lists.library.playlists.first { $0.title == n } }
+                @MainActor func server(_ n: String) async -> [String] { (await told().lists[n] ?? []).map(String.init) }
+                let mine = m.targets([m.picks(0)[0]]); print("  \(mine.count) of \(m.lists.library.playlists.count) can be added to"); check("not the smart ones or Liked Songs", !mine.isEmpty && mine.allSatisfy { $0.playlist.yours && $0.playlist.title != "Recently Played" })
+                let p = mine.first { $0.playlist.title == "New" }!.playlist, t = m.picks(0).first { x in !m.songs(m.lists.record(p)).contains { $0.id == x.id } }!, before = await server(p.title)
+                m.add([t], to: p); await until(4) { m.said != nil }; await wait(400); check("said so: \(m.said?.text ?? "")", m.said?.text == "Added to \(p.title)" && m.said?.button == "Undo"); let first = m.said!; await still("added"); let after = await server(p.title); check("Plex has it at the end", after == before + [t.id])
+                check("it's the first to add to now, with a tick", m.targets([t]).first?.id == p.id && m.targets([t]).first?.has == true)
+                m.go(to: .playlists); await wait(700); let g = v.pages.current as! GridPage; check("and first on the page after Liked Songs", g.shelf.entries.prefix(2).contains { $0.title == p.title }); check("New Playlist is last", g.shelf.entries.last!.go == .new); await still("page"); g.scroll(to: 1e5); await wait(300); await still("page-end"); g.scroll(to: 0)
+                m.say(first); await wait(400); let u = Over.place(m.said!, v.bounds.size); await click(u.maxX - 40, u.midY); await until(3) { !m.isEditing }; let undone = await server(p.title); check("Undo takes it out", undone == before && m.said == nil)
+                m.add(m.songs(m.lists.record(p)), to: p); await until(3) { m.said?.text.hasPrefix("Already") == true }; check("Already in it: \(m.said?.text ?? "")", m.said?.text == "Already in \(p.title)")
+                m.go(g.shelf, g.shelf.entries.firstIndex { $0.title == p.title }!); await wait(1000); check("open", m.isOpen && m.tracks.map(\.id) == before); await still("room")
+                let x = RoomPlace(v.bounds.size).right + 200, top = RoomPlace(v.bounds.size).top + 122; func y(_ i: Int) -> CGFloat { top + 54 * CGFloat(i) }
+                Task { await wait(170); await still("dragging") }; await pull(CGPoint(x: x, y: y(0)), CGPoint(x: x, y: y(3))); await until(3) { !m.isEditing }; var want = before; let f = want.remove(at: 0); want.insert(f, at: 3); let moved = await server(p.title); check("dragging the first song three down", m.tracks.map(\.id) == want && moved == want && m.player.song == nil); await still("dragged")
+                await pull(CGPoint(x: x, y: y(4)), CGPoint(x: x, y: y(1))); await until(3) { !m.isEditing }; let e = want.remove(at: 4); want.insert(e, at: 1); let up = await server(p.title); check("and one up", m.tracks.map(\.id) == want && up == want)
+                await click(x, y(1)); check("a click still plays", m.player.song?.track.id == want[1] && m.pick == 1)
+                m.remove(song: 0); await until(4) { !m.isEditing }; let less = await server(p.title); check("Remove from Playlist", less == Array(want.dropFirst()) && m.tracks.map(\.id) == less && m.pick == 0 && m.said?.text == "Removed from \(p.title)"); await still("removed"); m.said?.act(); await wait(100); await until(4) { !m.isEditing }; let back = await server(p.title); check("Undo puts it back in its place", back == want && m.tracks.map(\.id) == want && m.pick == 1)
+                m.remove(song: 1); await until(4) { !m.isEditing }; check("taking out the one that's playing leaves none marked", m.pick == -1 && m.player.song?.track.id == want[1]); m.said?.act(); await wait(100); await until(4) { !m.isEditing }; check("and Undo marks it again", m.tracks.map(\.id) == want && m.pick == 1)
+                m.remove(song: 2); m.move(song: 0, to: 2); m.remove(song: 1); await until(6) { !m.isEditing }; let fast = await server(p.title); check("three quick changes end up the same on both", fast == m.tracks.map(\.id) && fast.count == want.count - 2)
+                await quietServer("nolists=1"); let was = m.tracks.map(\.id); m.remove(song: 0); await until(4) { !m.isEditing }; await wait(300); check("a server that says no: \(m.said?.text ?? "")", m.tracks.map(\.id) == was && m.said?.text == "Plex doesn't let you change this playlist"); await still("refused"); await quietServer("nolists=0")
+                m.question = .rename(list(p.title)!); await wait(700); await still("rename"); await key(0, "a", .command); m.answer(m.question!, "Ünder & over", from: .zero); await until(4) { !m.isEditing }; await wait(500); check("renamed, and the page says so", list("Ünder & over")?.id == p.id && m.question == nil); let named = await server("Ünder & over"); check("in Plex too", named == was); await still("renamed")
+                m.question = .delete(list("Ünder & over")!); await wait(500); await still("delete"); await key(53); check("Escape keeps it", m.question == nil && m.isOpen); m.question = .delete(list("Ünder & over")!); await wait(200); await key(36); await until(4) { !m.isOpen }; await wait(700); let gone = await told().lists["Ünder & over"]; check("Return deletes it, and the page closes", gone == nil && list("Ünder & over") == nil && !m.isOpen); await still("deleted"); check("the music plays on", m.player.song != nil); rest("end"); return NSApp.terminate(nil)
+            }
+            if only == "playlists" { return await partLists() }
+            @_optimize(none) @MainActor func partSave() async {
+                await until(25) { m.trouble == nil && m.lists.library.playlists.contains { !$0.yours && $0.title == "Recently Played" } }; w.setContentSize(NSSize(width: 1240, height: 860)); await wait(900)
+                func list(_ n: String) -> Playlist? { m.lists.library.playlists.first { $0.title == n } }
+                @MainActor func server(_ n: String) async -> [String] { (await told().lists[n] ?? []).map(String.init) }
+                w.makeKeyAndOrderFront(nil); m.start([m.lists.record(list("New")!)]); await wait(900)
+                m.showQueue(true); await wait(900); await still("queue"); let songs = m.queued; await click(v.queue.saveAt.x, v.queue.saveAt.y); check("Save as Playlist asks for a name", { if case .name(let l)? = m.question { l.map(\.id) == songs.map(\.id) } else { false } }()); await wait(300); await still("name"); await click(v.bounds.midX + 40, v.bounds.midY - 14); print("  typing goes to \(String(describing: w.firstResponder.map { type(of: $0) })), key window \(w.isKeyWindow)"); for (c, k) in zip("road trip", [15, 31, 0, 2, 49, 17, 15, 34, 35] as [UInt16]) { await key(k, String(c)) }; await still("typed"); let reel = Reel.start(w.windowNumber, "\(mark)-film", 3); await key(36); await until(4) { v.moment.gather != nil }; await wait(1400); await click(300, 300); await until(3) { v.moment.gather == nil }; await wait(300); await still("made"); check("made, with a way to it: \(m.said?.text ?? "")", m.said?.text == "Made road trip" && m.said?.button == "Open"); let road = await server("road trip"); check("Plex has the queue: \(road.count)", road == songs.map(\.id))
+                if let s = m.said { let r = Over.place(s, v.bounds.size); await click(r.maxX - 40, r.midY) }; await wait(900); check("Open shows it", m.isOpen && m.shown?.title == "road trip"); await still("opened"); print("  row menu: \(right(.zero))")
+                m.close(); await wait(800); m.go(to: .albums); await wait(600); let sh = v.pages.current.shelves[0], q = v.pages.current.convert(sh.rect(0), from: sh); let menu = sh.menu(for: NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: q.midX, y: v.bounds.height - q.midY), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)!; check("an album can be added: \(menu.items.map(\.title))", menu.items.last?.submenu?.items.first?.title == "New Playlist…" && menu.items.last!.submenu!.items.count > 3)
+                await quietServer("busy=1"); m.make("Never", [m.picks(0)[0]], from: nil); await until(8) { m.said?.text == "That couldn't be saved" || m.said?.text == "Can't reach your Plex server" }; check("a server with trouble: \(m.said?.text ?? "")", list("Never") == nil && !m.making && v.moment.gather == nil); await quietServer("busy=0")
+                rest("end"); return NSApp.terminate(nil)
+            }
+            if only == "savelist" { return await partSave() }
             @_optimize(none) @MainActor func part25() async {
                 await until(20) { m.lists.library.albums.count > 0 && m.trouble == nil }; await wait(2500); m.go(to: .albums); await wait(700); w.setContentSize(NSSize(width: 1240, height: 860)); await wait(500)
                 let sort = m.sort
@@ -1302,7 +1363,11 @@ private nonisolated enum Reel {
             var all: [(Int, CGImage)] = []
             while CACurrentMediaTime() - from < secs {
                 let t = CACurrentMediaTime()
-                if let i = shot(.null, 8, UInt32(window), 1 | 16)?.takeRetainedValue() { all.append((Int((t - from) * 1000), i)) }
+                if let i = shot(.null, 8, UInt32(window), 1 | 16)?.takeRetainedValue(), let c = CGContext(data: nil, width: i.width / 2, height: i.height / 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+                    // Drawn now, because a picture that is only kept shows whatever is there when it is read.
+                    c.draw(i, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+                    c.makeImage().map { all.append((Int((t - from) * 1000), $0)) }
+                }
                 let left = 0.016 - (CACurrentMediaTime() - t)
                 if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             }

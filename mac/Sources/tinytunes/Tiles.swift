@@ -12,9 +12,30 @@ final class Tile {
         title.isWrapped = false
     }
 
+    /// Four empty places and a plus.
+    private lazy var blank: CALayer = {
+        let l = CALayer(), plus = CALayer()
+        for _ in 0..<4 { let q = CALayer(); q.backgroundColor = CGColor(gray: 0.13, alpha: 1); l.addSublayer(q) }
+        plus.contents = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 26, weight: .medium).applying(.init(paletteColors: [NSColor(white: 0.82, alpha: 1)])))
+        plus.contentsGravity = .center
+        plus.contentsScale = 2
+        l.addSublayer(plus)
+        art.addSublayer(l)
+        return l
+    }()
+    private var isBlank = false {
+        didSet {
+            guard isBlank || oldValue else { return }
+            blank.isHidden = !isBlank
+            blank.frame = art.bounds
+            let k = (art.bounds.width - 2) / 2
+            for (i, q) in blank.sublayers!.enumerated() { q.frame = i == 4 ? blank.bounds : CGRect(x: CGFloat(i % 2) * (k + 2), y: CGFloat(i / 2) * (k + 2), width: k, height: k) }
+        }
+    }
+
     static func front(_ look: Entry.Look, _ size: CGSize, covers: Int) -> CGRect {
         switch look {
-        case .cover, .face: CGRect(x: 0, y: 0, width: size.width, height: size.width)
+        case .cover, .face, .blank: CGRect(x: 0, y: 0, width: size.width, height: size.width)
         case .mosaic: CGRect(x: 0, y: 0, width: covers < 4 ? size.width : size.width / 2, height: covers < 4 ? size.width : size.width / 2)
         case .stack: CGRect(x: 0, y: size.width * 0.11, width: size.width * 0.89, height: size.width * 0.89)
         case .hero: CGRect(x: 0, y: 0, width: size.height, height: size.height)
@@ -51,10 +72,11 @@ final class Tile {
         art.masksToBounds = e.look != .stack
         art.cornerRadius = hero ? 16 : e.look == .face ? side / 2 : coverCorner
         art.contents = hero ? e.covers.first.map { WashPicture.of($0, model.colours($0)) } : nil
+        isBlank = e.look == .blank
         for i in 0..<min(n, e.covers.count) {
             let c = covers[i]
             switch e.look {
-            case .cover, .hero, .face: c.frame = f
+            case .cover, .hero, .face, .blank: c.frame = f
             case .mosaic: c.frame = f.offsetBy(dx: CGFloat(i % 2) * f.width, dy: CGFloat(i / 2) * f.height)
             case .stack:
                 c.frame = f
@@ -140,9 +162,10 @@ final class Tile {
         for l in [art, title, sub, note] { l.removeAnimation(forKey: "arrive") }
     }
 
-    func away(_ gone: Bool) { for c in covers.prefix(max(1, entry?.four.count ?? 1)) { c.layer.isHidden = gone } }
+    func away(_ gone: Bool) { if !isBlank { hide(gone) } }
+    private func hide(_ gone: Bool) { for c in covers.prefix(max(1, entry?.four.count ?? 1)) { c.layer.isHidden = gone } }
 
-    var isWhole: Bool { !covers.prefix(max(1, entry?.four.count ?? 1)).contains { $0.layer.isHidden } }
+    var isWhole: Bool { isBlank || !covers.prefix(max(1, entry?.four.count ?? 1)).contains { $0.layer.isHidden } }
 
     func hideFront() { covers.first?.layer.isHidden = true }
 
@@ -509,9 +532,18 @@ final class Shelf: NSView {
     override func menu(for e: NSEvent) -> NSMenu? {
         guard let i = hit(e) else { return nil }
         let m = NSMenu(), go = entries[i].go
+        if go == .new { return nil }
         m.addItem(Choice.item("Play") { [model] in model.start(go) })
         m.addItem(Choice.item("Play Next") { [model, unowned self] in model.enqueue(self, i, next: true) })
         m.addItem(Choice.item("Add to Queue") { [model, unowned self] in model.enqueue(self, i) })
+        if case .record(let r) = go {
+            if r.kind == .album { m.addItem(model.addItem(model.songs(r))) }
+            if let p = model.playlist(r), p.yours {
+                m.addItem(.separator())
+                m.addItem(Choice.item("Rename…") { [model] in model.question = .rename(p) })
+                m.addItem(Choice.item("Delete Playlist…") { [model] in model.question = .delete(p) })
+            }
+        }
         return m
     }
 

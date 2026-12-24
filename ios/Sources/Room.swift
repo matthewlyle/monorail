@@ -23,8 +23,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     var record: Record { state.record }
     private weak var page: (any Covers)?
     private var fromBar: Bool
-    private let washes = UIView(), songs = UIView(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
-    private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton(), day = label(.round(15))
+    private let washes = UIView(), songs = Songs(), list = UITableView(frame: .zero, style: .plain), box = UIView(), grab = UIButton(type: .custom)
+    private let name = label(.round(28, .bold), lines: 2), who = UIButton(type: .custom), whoLabel = label(.round(18)), keep = KeepButton(), dots = UIButton(type: .system), day = label(.round(15))
     private var arriving: Set<String> = []
     /// The record as a whole isn't downloaded, so each song says whether it is.
     private var apart = false
@@ -111,14 +111,18 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         controls.view.backgroundColor = .clear
         controls.safeAreaRegions = []
         keep.grew = { [weak self] in self?.lay() }
+        dots.showsLargeContentViewer = true
+        dots.addInteraction(UILargeContentViewerInteraction())
+        dots.addAction(UIAction { [weak self] _ in self?.edit(false) }, for: .touchUpInside)
+        box.addInteraction(UIContextMenuInteraction(delegate: self))
         keep.arrived = { [weak self] in
             guard let self else { return }
             view.ripple(from: keep.center, UIColor(tone.ink), under: box)
             front?.art.cover.shine()
             spring(0.14) { self.box.transform = self.box.transform.scaledBy(x: 1.03, y: 1.03) } done: { spring(0.5, 0.3) { self.lay() } }
         }
-        for v in [washes, box, songs, name, who, keep, grab, queue, foot] { view.addSubview(v) }
-        view.accessibilityElements = [grab, name, who, keep, songs, queue, foot]
+        for v in [washes, box, songs, name, who, keep, dots, grab, queue, foot] { view.addSubview(v) }
+        view.accessibilityElements = (model.view.map { [$0.words] } ?? []) + [grab, name, who, keep, dots, songs, queue, foot]
         addChild(controls)
         foot.addSubview(controls.view)
         controls.didMove(toParent: self)
@@ -249,11 +253,13 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         let u = min(1, max(0, (now - 0.55) / 0.45)), go = u * u * (3 - 2 * u), w = view.bounds.width
         func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * go }
         keep.small = go
-        let kw = lerp(keep.wide, KeepButton.high)
+        let kw = lerp(keep.wide, KeepButton.high), dw = dots.isHidden ? 0 : list.isEditing ? max(KeepButton.high, dots.intrinsicContentSize.width) : KeepButton.high, d = dw == 0 ? 0 : dw + 10, y = lerp(p.who.y + 5 + line / 2, top + 30)
         keep.bounds.size = CGSize(width: kw, height: 44)
-        keep.center = CGPoint(x: w - 20 - kw / 2, y: lerp(p.who.y + 5 + line / 2, top + 30))
-        name.bounds.size.width = go > 0 ? min(wide, (lerp(w - 20, w - 76) - p.name.x) / p.nameScale) : wide
-        whoLabel.bounds.size.width = max(0, min(whoLabel.intrinsicContentSize.width + 2, (lerp(keep.isHidden ? w - 20 : w - 32 - keep.wide, w - 76) - p.who.x) / p.whoScale))
+        keep.center = CGPoint(x: w - 20 - d - kw / 2, y: y)
+        dots.frame = CGRect(x: w - 20 - dw, y: y - KeepButton.high / 2, width: dw, height: KeepButton.high)
+        let used = keep.isHidden || keep.alpha == 0 ? d : d + kw + 12
+        name.bounds.size.width = go > 0 ? min(wide, (lerp(w - 20, w - 76 - d) - p.name.x) / p.nameScale) : wide
+        whoLabel.bounds.size.width = max(0, min(whoLabel.intrinsicContentSize.width + 2, (w - 20 - used - p.who.x) / p.whoScale))
         who.frame = CGRect(x: p.who.x, y: p.who.y - 8, width: whoLabel.bounds.width * p.whoScale, height: 16 + line)
         whoLabel.layer.position = CGPoint(x: 0, y: 8)
         whoLabel.transform = CGAffineTransform(scaleX: p.whoScale, y: p.whoScale)
@@ -271,7 +277,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     /// Dragging down from here closes Room: anywhere while the cover is large, and from the cover and words once it's small.
     private func canPull(_ p: CGPoint) -> Bool {
         let c = place(now)
-        return !queue.open && swipe.state != .changed && !inTime(p) && (list.contentOffset.y <= 4 || p.y < max(c.cover.maxY, c.who.y + line) + 10)
+        return !queue.open && !list.isEditing && swipe.state != .changed && !inTime(p) && (list.contentOffset.y <= 4 || p.y < max(c.cover.maxY, c.who.y + line) + 10)
     }
 
     /// Apple's drag springs back unless you go far, misses a quick flick, and can't be told otherwise. This one closes on a short pull or a flick.
@@ -322,7 +328,10 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     private func inTime(_ p: CGPoint) -> Bool { let y = view.bounds.height - p.y; return y > 95 + Controls.time && y < 150 + Controls.time }
 
     private func fill() {
-        let r = state.record, c = tone, ink = UIColor(c.ink)
+        let r = model.now(state.record), c = tone, ink = UIColor(c.ink)
+        if list.isEditing { list.isEditing = false }
+        dress(dots, ink)
+        list.overrideUserInterfaceStyle = c.tone == "light" ? .light : .dark
         name.text = r.title
         let year = r.kind == .album ? state.face?.year : nil
         whoLabel.text = r.isLiked ? likedLine : (r.artist ?? r.line) + (year.map { dot + String($0) } ?? "")
@@ -365,6 +374,8 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
     }
 
     private func play(_ t: Track, _ i: Int) {
+        // The server finds a song by its place, so changes to the places are saved first.
+        if model.isEditing { return Task { await model.edited(); if let n = state.tracks.firstIndex(of: t) { play(t, n) } }.quiet() }
         let (r, at) = model.place(t, i, in: state.record)
         model.begin([r], at: at)
         if r != state.record { showPlaying() }
@@ -372,22 +383,32 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
 
     func tableView(_ t: UITableView, contextMenuConfigurationForRowAt p: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
         let r = state.record, i = p.row
-        guard let song = state.tracks[safe: i], model.canPlay(song) else { return nil }
+        guard let song = state.tracks[safe: i], model.canPlay(song), !t.isEditing else { return nil }
         return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
-            Model.menu(song: song) { self?.play(song, i) } add: { next in
+            let m = Model.menu(song: song) { self?.play(song, i) } add: { next in
                 let (from, at) = model.place(song, i, in: r)
                 model.add([Portion(record: from, at: at)], next: next, from: self?.front?.art)
             }
+            guard !model.offline, model.isYours(r) else { return m }
+            return m.replacingChildren(m.children + [UIMenu(options: .displayInline, children: [UIAction(title: "Remove from Playlist", image: UIImage(systemName: "minus.circle"), attributes: .destructive) { _ in if let n = self?.find(song, i) { self?.remove(n) } }])])
         }
     }
 
     func tableView(_ t: UITableView, previewForHighlightingContextMenuWithConfiguration c: UIContextMenuConfiguration) -> UITargetedPreview? { lifted(c) }
     func tableView(_ t: UITableView, previewForDismissingContextMenuWithConfiguration c: UIContextMenuConfiguration) -> UITargetedPreview? { lifted(c) }
 
+    func tableView(_ t: UITableView, willEndContextMenuInteraction c: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+        let clear: () -> Void = { [weak t] in t?.visibleCells.forEach { $0.contentView.backgroundColor = .clear } }
+        if let animator { animator.addCompletion(clear) } else { clear() }
+    }
+
     private func lifted(_ c: UIContextMenuConfiguration) -> UITargetedPreview? {
         guard let p = c.identifier as? IndexPath, let cell = list.cellForRow(at: p) else { return nil }
         let q = UIPreviewParameters()
-        q.backgroundColor = front.map { UIColor(model.colours($0.album).key) } ?? .darkGray
+        // The system leaves a clear row see-through, whatever colour it's given here.
+        let wash = front.map { model.colours($0.album).wash } ?? []
+        cell.contentView.backgroundColor = wash.isEmpty ? .darkGray : UIColor(wash[wash.count / 2])
+        q.backgroundColor = .clear
         q.visiblePath = UIBezierPath(roundedRect: cell.contentView.bounds.insetBy(dx: 8, dy: 0), cornerRadius: 14)
         return UITargetedPreview(view: cell.contentView, parameters: q)
     }
@@ -404,7 +425,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         if on { if small { view.bringSubviewToFront(queue) } else { view.insertSubview(queue, belowSubview: foot) } }
         foot.accessibilityElementsHidden = on && small
         list.isScrollEnabled = long && !on
-        for v in [songs, name, who, keep, grab] { v.accessibilityElementsHidden = on }
+        for v in [songs, name, who, keep, dots, grab] { v.accessibilityElementsHidden = on }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
@@ -492,7 +513,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         // The scroll goes back up unless only the small cover was showing.
         let y = min(list.contentOffset.y, travel)
         UIView.transition(with: songs, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil)
-        for v in [name, who, keep] { UIView.transition(with: v, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil) }
+        for v in [name, who, keep, dots] { UIView.transition(with: v, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil) }
         fill()
         measure()
         list.layoutIfNeeded()
@@ -524,7 +545,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
             return v.y > abs(v.x) && canPull(CGPoint(x: p.x - t.x, y: p.y - t.y))
         }
         guard g === swipe else { return true }
-        guard !queue.open else { return false }
+        guard !queue.open, !list.isEditing else { return false }
         let v = swipe.velocity(in: view), p = swipe.location(in: view)
         // The very edge is for going back.
         return abs(v.x) > abs(v.y) * 1.2 && p.x > 24 && box.frame.insetBy(dx: -20, dy: -10).contains(p)
@@ -572,6 +593,11 @@ private final class Foot: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override func point(inside p: CGPoint, with e: UIEvent?) -> Bool { p.y >= (open ? Controls.words + 4 : 0) && super.point(inside: p, with: e) }
+}
+
+/// The list covers the whole page, so what isn't a song belongs to the cover behind it.
+private final class Songs: UIView {
+    override func hitTest(_ p: CGPoint, with e: UIEvent?) -> UIView? { super.hitTest(p, with: e).flatMap { $0 === self || $0 is UITableView || $0.superview is UITableView && !($0 is UITableViewCell) ? nil : $0 } }
 }
 
 final class Slab: UIView {
@@ -752,3 +778,123 @@ final class SongCell: UITableViewCell {
         sub.frame = CGRect(x: names, y: 9 + Self.one, width: title.frame.width, height: Self.two)
     }
 }
+
+// MARK: Your own playlists
+
+extension RoomController: UIContextMenuInteractionDelegate {
+    private func dress(_ b: UIButton, _ ink: UIColor) {
+        let on = list.isEditing
+        AboveState.shared.low = on ? foot.frame.minY - Pill.high - 4 : nil
+        b.isHidden = model.offline || !model.isYours(state.record)
+        var c = UIButton.Configuration.filled()
+        c.cornerStyle = .capsule
+        c.baseBackgroundColor = on ? ink : ink.withAlphaComponent(0.16)
+        c.baseForegroundColor = !on ? ink : tone.tone == "light" ? .white : .black
+        c.contentInsets = .init(top: 0, leading: on ? 14 : 0, bottom: 0, trailing: on ? 14 : 0)
+        if on { c.attributedTitle = AttributedString("Done", attributes: AttributeContainer([.font: UIFont.round(15, .semibold, upTo: 19)])) } else { c.image = UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)) }
+        b.configuration = c
+        b.accessibilityLabel = on ? "Done" : "More"
+        b.largeContentTitle = b.accessibilityLabel
+        b.showsMenuAsPrimaryAction = !on
+        b.menu = on ? nil : UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] f in
+            guard let self else { return f([]) }
+            f([UIAction(title: "Edit Songs", image: UIImage(systemName: "line.3.horizontal")) { _ in self.edit(true) }] + model.editing(state.record))
+        }])
+    }
+
+    /// Apple's own minus buttons and handles.
+    private func edit(_ on: Bool) {
+        guard on != list.isEditing else { return }
+        Touch.tap()
+        list.setEditing(on, animated: !model.calm)
+        dress(dots, UIColor(tone.ink))
+        // More songs fit with the cover small.
+        if on, long, list.contentOffset.y < travel { list.setContentOffset(CGPoint(x: 0, y: travel), animated: !model.calm) }
+        spring(0.3) { self.keep.alpha = on ? 0 : 1; self.lay() }
+    }
+
+    func tableView(_ t: UITableView, canEditRowAt p: IndexPath) -> Bool { t.isEditing }
+    func tableView(_ t: UITableView, canMoveRowAt p: IndexPath) -> Bool { t.isEditing }
+    func tableView(_ t: UITableView, editingStyleForRowAt p: IndexPath) -> UITableViewCell.EditingStyle { t.isEditing ? .delete : .none }
+    func tableView(_ t: UITableView, titleForDeleteConfirmationButtonForRowAt p: IndexPath) -> String? { "Remove" }
+    func tableView(_ t: UITableView, commit s: UITableViewCell.EditingStyle, forRowAt p: IndexPath) { if s == .delete { remove(p.row) } }
+
+    func tableView(_ t: UITableView, moveRowAt a: IndexPath, to b: IndexPath) {
+        let i = a.row, to = b.row
+        guard i != to, let song = state.tracks[safe: i] else { return }
+        let picked = state.tracks.indices.contains(state.pick)
+        state.tracks.insert(state.tracks.remove(at: i), at: to)
+        if picked {
+            if state.pick == i { state.pick = to } else {
+                if i < state.pick { state.pick -= 1 }
+                if to <= state.pick { state.pick += 1 }
+            }
+        }
+        Touch.tap()
+        model.move(song, from: i, to: to, in: state.record)
+    }
+
+    /// The menu was open while the list may have changed.
+    private func find(_ t: Track, _ i: Int) -> Int? { state.tracks[safe: i] == t ? i : state.tracks.firstIndex(of: t) }
+
+    /// It's done on screen first. If Plex says no, it goes back.
+    private func remove(_ i: Int) {
+        guard let t = state.tracks[safe: i] else { return }
+        Touch.tap()
+        // The last one takes the playlist with it, so the page closes once Plex has done it.
+        if state.tracks.count > 1 {
+            state.tracks.remove(at: i)
+            if state.pick == i, state.here { state.pick = -1 } else if state.pick > i || state.pick == state.tracks.count { state.pick -= 1 }
+            list.performBatchUpdates { list.deleteRows(at: [IndexPath(row: i, section: 0)], with: model.calm ? .none : .fade) } completion: { [weak self] _ in self?.fit() }
+        }
+        model.remove(t, at: i, from: state.record)
+    }
+
+    private func fit() {
+        measure()
+        lay()
+        for c in list.visibleCells { if let p = list.indexPath(for: c), let c = c as? SongCell { dress(c, p.row) } }
+    }
+
+    func changed(_ id: String?, settled: Bool) {
+        let r = state.record
+        guard r.kind == .playlist, !r.isLiked, id == nil || id == r.id else { return }
+        guard model.playlist(r) != nil else {
+            fromBar = false
+            return dismiss(animated: true)
+        }
+        let now = model.now(r)
+        if name.text != now.title || whoLabel.text != now.line {
+            for v in [name, who] { UIView.transition(with: v, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction], animations: nil) }
+            name.text = now.title
+            whoLabel.text = now.line
+            who.accessibilityLabel = now.line
+        }
+        let new = model.songs(r)
+        if settled, new.map(\.id) != state.tracks.map(\.id) {
+            state.tracks = new
+            let s = model.player.song
+            state.pick = state.here ? model.row(s!, in: new) : min(max(0, state.pick), max(0, new.count - 1))
+            UIView.transition(with: list, duration: 0.22, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.list.reloadData() }
+        }
+        fit()
+    }
+
+    /// Holding the cover of an album offers what holding it anywhere else does.
+    func contextMenuInteraction(_ i: UIContextMenuInteraction, configurationForMenuAtLocation p: CGPoint) -> UIContextMenuConfiguration? {
+        let r = state.record
+        guard !queue.open, !list.isEditing, r.kind == .album else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            Model.menu(keep: r) { model.start([r]) } add: { next in model.add([Portion(record: r)], next: next, from: self?.front?.art) }
+        }
+    }
+    func contextMenuInteraction(_ i: UIContextMenuInteraction, configuration c: UIContextMenuConfiguration, highlightPreviewForItemWithIdentifier id: any NSCopying) -> UITargetedPreview? {
+        guard let v = front?.art.cover, v.window != nil else { return nil }
+        let q = UIPreviewParameters()
+        q.backgroundColor = .clear
+        q.visiblePath = UIBezierPath(roundedRect: v.bounds, cornerRadius: v.layer.cornerRadius)
+        return UITargetedPreview(view: v, parameters: q)
+    }
+}
+
+private extension Task { func quiet() {} }

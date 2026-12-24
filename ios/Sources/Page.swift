@@ -1,4 +1,4 @@
-import UIKit
+import SwiftUI
 
 class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching, Covers {
     struct Shelf {
@@ -14,7 +14,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         var isNone: Bool { stays && shape == .grid && entries.isEmpty }
         var size: Int { shape == .songs ? tracks.count : shape == .faces ? near.count : isNone ? 1 : entries.count }
         func same(_ o: Shelf) -> Bool {
-            name == o.name && shape == o.shape && list == o.list && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.sub == $1.sub && $0.paused == $1.paused && $0.from == $1.from && $0.covers == $1.covers && $0.photo == $1.photo }
+            name == o.name && shape == o.shape && list == o.list && tracks == o.tracks && near.map(\.name) == o.near.map(\.name) && entries.count == o.entries.count && zip(entries, o.entries).allSatisfy { $0.go == $1.go && $0.title == $1.title && $0.sub == $1.sub && $0.paused == $1.paused && $0.from == $1.from && $0.covers == $1.covers && $0.photo == $1.photo }
         }
     }
     let deep: Bool
@@ -29,6 +29,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     private static var across = settings.object(forKey: "across") as? Int ?? 3
     private(set) var across = Page.fitting
     private var laid: CGFloat = 0, pinch: Pinch?
+    private(set) var picking: Start?
+    private var starter: UIHostingController<Starter>?
     private static var fitting: Int { Type.isLarge ? 2 : across }
 
     init(_ name: String, deep: Bool = false, sift: Sift? = nil) {
@@ -74,6 +76,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         edge.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + 10)
+        let under = view.safeAreaInsets.top + HeadCell.high
+        starter?.view.frame = CGRect(x: 0, y: under, width: view.bounds.width, height: max(0, view.bounds.height - under))
         wait.frame = CGRect(x: 40, y: view.bounds.midY - 100, width: view.bounds.width - 80, height: 160)
     }
 
@@ -81,7 +85,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         super.updateProperties()
         let none = model.lists.library.albums.isEmpty
         wait.text = none ? model.trouble ?? "Reading your library" : bareWords
-        wait.isHidden = !none && (!model.offline || !shelves.isEmpty)
+        wait.isHidden = !none && (!model.offline || !shelves.isEmpty) || starter != nil
     }
 
     var bareWords: String? {
@@ -135,7 +139,34 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
 
     func fill() {
         guard let e = sift?.entries() else { return }
-        show([Shelf(shape: .grid, entries: e, stays: sift!.isNarrow)], count: e.count)
+        show([Shelf(shape: .grid, entries: e, stays: sift!.isNarrow)], count: e.isEmpty && makes ? nil : Self.count(e))
+        if e.isEmpty, makes { start("Make your first playlist") } else { stop() }
+    }
+    private static func count(_ l: [Entry]) -> Int { l.count { $0.go != .new } }
+    private var makes: Bool { name == Tab.playlists.name && !model.offline && !model.lists.library.albums.isEmpty }
+
+    /// Here you pick the songs for a new playlist.
+    func start(_ title: String) {
+        guard starter == nil, isViewLoaded else { return }
+        let s = Start(model), c = UIHostingController(rootView: Starter(start: s, top: 14, margin: 20, phone: true, calm: model.calm, title: title, points: { Type.points($0) }, touch: Touch.tap) { [weak self] name, l, r in
+            guard let v = self?.starter?.view else { return }
+            model.make(name, l, from: v.convert(r, to: nil))
+        })
+        (picking, starter) = (s, c)
+        c.view.backgroundColor = .black
+        c.safeAreaRegions = []
+        addChild(c)
+        view.insertSubview(c.view, belowSubview: edge)
+        c.didMove(toParent: self)
+        view.setNeedsLayout()
+        setNeedsUpdateProperties()
+    }
+    private func stop() {
+        guard let c = starter else { return }
+        (picking, starter) = (nil, nil)
+        c.willMove(toParent: nil)
+        c.view.removeFromSuperview()
+        c.removeFromParent()
     }
 
     func regather() {
@@ -165,8 +196,8 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         }
         shelves[s].entries = l
         shelves[s].stays = sift.isNarrow
-        if shelves[s].count != nil { shelves[s].count = l.count }
-        if count != nil { count = l.count }
+        if shelves[s].count != nil { shelves[s].count = Self.count(l) }
+        if count != nil { count = Self.count(l) }
         let now = shelves[s].size, other = wasNone != shelves[s].isNone
         func items(_ r: Range<Int>) -> [IndexPath] { r.map { IndexPath(item: $0, section: s) } }
         UIView.performWithoutAnimation {
@@ -310,6 +341,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         case .record(let r): model.open(r, from: self)
         case .collection(.picked): (tabBarController as? Tabs)?.pushSongs(from: (c.cellForItem(at: p) as? TileCell)?.source)
         case .collection(let g): (tabBarController as? Tabs)?.push(g, from: (c.cellForItem(at: p) as? TileCell)?.source)
+        case .new: (tabBarController as? Tabs)?.pushNew()
         case .artist(let a) where s.keeps: model.play(radio: a)
         case .artist(let a):
             let cell = c.cellForItem(at: p) as? TileCell
@@ -328,6 +360,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
             }
         }
         let go = s.shape == .faces ? Go.artist(s.near[p.item].name) : s.entries[p.item].go
+        if go == .new { return nil }
         if go == .collection(.picked) {
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { [weak self] _ in
                 let l = model.picked

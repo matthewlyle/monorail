@@ -26,6 +26,7 @@ object Lists {
 
     fun tile(a: Album, sub: String = a.artist, mark: String = "") = Entry(Go.Play(a.record()), a.title, sub, listOf(a), Look.Cover, mark)
     fun tile(p: Playlist, mark: String = ""): Entry? = if (p.id == Liked.ID) Entry(Go.Play(p.record()), p.title, count(p.count, "song"), listOf(Liked.cover), Look.Cover, mark) else p.covers.mapNotNull(music.byID::get).takeIf { it.isNotEmpty() }?.let { Entry(Go.Play(p.record()), p.title, count(p.count, "song"), it, Look.Mosaic, mark) }
+    val new = Entry(Go.New, "New Playlist", "Pick some songs", emptyList(), Look.Blank)
     fun tile(c: Collection, mark: String = ""): Entry? {
         val l = c.albums.filter { !music.offline || it in music.downloads.some }.mapNotNull(music.byID::get)
         return if (l.isEmpty()) null else Entry(Go.Group(c), c.title, count(l.size, "album"), l.take(3), Look.Stack, mark)

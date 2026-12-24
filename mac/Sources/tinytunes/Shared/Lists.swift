@@ -41,6 +41,12 @@ struct Lists {
         if let p { library.playlists.insert(p, at: 0) }
     }
 
+    mutating func change(_ id: String, to p: Playlist?) {
+        let at = library.playlists.firstIndex { $0.id == id }
+        if let at { library.playlists.remove(at: at) }
+        if let p { library.playlists.insert(p, at: at ?? library.playlists.count) }
+    }
+
     func cover(_ h: Hit) -> Album? { h.kind == .playlist && h.source == Liked.id ? Liked.cover : byID[h.album] }
 
     func home(_ h: HomeList) -> (again: [Entry], new: [Entry]) {

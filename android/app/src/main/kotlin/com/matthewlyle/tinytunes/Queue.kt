@@ -81,10 +81,15 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -94,10 +99,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 private enum class Part { Played, Now, Next, After }
 /** A song's place in the list, and how many seconds after the song that's playing it starts. */
@@ -242,7 +243,7 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
             base = System.currentTimeMillis() + (music.player.left * 1000).toLong()
             val n = music.queue.size; val end = base + music.queue.sumOf { it.track.ms.toLong() }
-            until = if (n > 0) "${count(n, "song")}, until ${time(end)}" else if (music.song == null) "Nothing queued" else if (music.radio != null && music.goesOn) "Keeps going until you play something else" else "This is the last song"
+            until = if (n > 0) "${count(n, "song")}, until ${time(end)}" else if (music.song == null) "Nothing queued" else if (music.radio != null && music.goesOn) "Keeps going" else "This is the last song"
         }
     }
 
@@ -357,7 +358,15 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
                 clip = true; shape = Cut(r, if (calm && v > 0) 40 * g else mix(22 * g, 40 * g, v.coerceIn(0f, 1f))); alpha = if (calm && v > 0) v else 1f
             }.drawBehind { drawRect(Color.Black) }) {
                 if (small && (isOpen || p.value > 0)) Card(s, hint) else if (isOpen || cells.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { paneTitle = "Up next" }.graphicsLayer { translationY = pull.value + back * 90 * g; alpha = fade.value }.gestures(s)) {
-                    Box(Modifier.graphicsLayer { translationX = 20 * g; translationY = s.top - 4 * g; alpha = ((p.value - 0.25f) / 0.5f).coerceIn(0f, 1f) }) { Words("Up next", round(34, 700), modifier = Modifier.semantics { heading() }) }
+                    Box(Modifier.graphicsLayer { translationX = 20 * g; translationY = s.top - 4 * g; alpha = ((p.value - 0.25f) / 0.5f).coerceIn(0f, 1f) }) {
+                        Row(Modifier.width(with(density) { (s.w - 40 * g).toDp() }), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Words("Up next", round(34, 700), modifier = Modifier.weight(1f).semantics { heading() })
+                            val any = music.queued.isNotEmpty()
+                            if (!music.offline) androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides Density(g, density.fontScale.coerceAtMost(1.2f))) {
+                                Box(Modifier.graphicsLayer { alpha = if (any) 1f else 0.4f }.press(small = 0.94f, enabled = any) { Touch.tap(); deck.question = Question.Name(music.queued) }.background(Color.White.copy(alpha = 0.14f), CircleShape).height(36.dp).padding(horizontal = 14.dp), Alignment.Center) { Words("Save as Playlist", round(15, 600)) }
+                            }
+                        }
+                    }
                     Box(Modifier.graphicsLayer { translationX = 20 * g; translationY = s.top + s.head; alpha = ((p.value - 0.25f) / 0.5f).coerceIn(0f, 1f) }.width(with(density) { (s.w - 40 * g).toDp() })) { Words(until, round(17, digits = true), grey, Modifier.height(until0)) }
                     Box(Modifier.offset(8.dp, with(density) { s.portTop.toDp() }).size(with(density) { s.full.width.toDp() }, with(density) { s.high.toDp() }).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                         drawContent()
@@ -415,7 +424,8 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
             onClick(if (now) "Play or pause" else "Play") { tapped(setOf(q.id)); true }
             fun act(n: String, f: () -> Unit) = CustomAccessibilityAction(n) { f(); true }
             fun step(by: Int) { val i = music.queue.indexOfFirst { it.id == q.id }; if (i >= 0 && i + by >= 0) music.move(setOf(q.id), i + by) }
-            if (!now) customActions = listOf(act("Play Next") { music.playNext(q.id) }) + (if (c.part == Part.Next) listOf(act("Move Up") { step(-1) }, act("Move Down") { step(1) }) else emptyList()) + act("Remove") { music.remove(setOf(q.id)) }
+            val put = if (music.offline) emptyList() else listOf(act("Add to Playlist") { deck.adding = listOf(q.track) })
+            customActions = if (now) put else listOf(act("Play Next") { music.playNext(setOf(q.id)) }) + put + (if (c.part == Part.Next) listOf(act("Move Up") { step(-1) }, act("Move Down") { step(1) }) else emptyList()) + act("Remove") { music.remove(setOf(q.id)) }
         }) {
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 22.dp).graphicsLayer { alpha = if (now) 0f else ((-c.x.value - 16 * g) / (44 * g)).coerceIn(0f, 1f) }) { Icon(R.drawable.ic_delete, 22.dp, grey) }
             Box(Modifier.fillMaxSize().graphicsLayer { translationX = c.x.value; alpha = down }.drawBehind {
@@ -456,6 +466,15 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
 
     private fun tapped(ids: Set<Long>) { val id = ids.first(); if (id == music.song?.id) { Touch.tap(); music.toggle() } else { Touch.tap(); music.jump(id) } }
 
+    /** `at` is the row's place in the list. */
+    private fun offer(ids: Set<Long>, part: Part) {
+        val l = lines.filter { it.song.id in ids }; val first = l.firstOrNull() ?: return; val s = m; val y = s.portTop + (if (part == Part.Now) pinned(first.y) else first.y) - offset
+        val go = if (part == Part.Now) emptyList() else listOf(Pick("Play Next", R.drawable.ic_playlist_play) { Touch.tap(); music.playNext(ids) })
+        val put = deck.adding { l.map { it.song.track } }; val away = if (part == Part.Now) emptyList() else listOf(Pick("Remove", R.drawable.ic_delete) { Touch.tap(); music.remove(ids) })
+        val all = go + (if (go.isEmpty()) put else deck.apart(put)) + deck.apart(away)
+        if (all.isNotEmpty()) deck.menu = Menu(Rect(Offset(12 * s.dp, y), Size(s.wide, first.high)), { all })
+    }
+
     private fun hit(x: Float, y: Float): Triple<Set<Long>, Part, Boolean>? {
         nowCell?.let { val t = top(it); if (y >= t && y < t + it.high) return Triple(setOf(it.song.id), Part.Now, false) }
         discs.firstOrNull { d -> !d.gone && d.part != Part.Now && top(d).let { y > it - 4 * m.dp && y < it + m.side + 4 * m.dp } && x > 6 * m.dp && x < 64 * m.dp }?.let { d -> runs.find { it.id == d.id }?.let { return Triple(it.songs.toSet(), it.part, true) } }
@@ -470,15 +489,16 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
             val h = if (inList && !busy) hit(a.x - 8 * g, a.y - s.portTop + offset) else null
             val on = h != null && heading?.let { t -> (a.y - s.portTop + offset).let { it < t || it > t + s.tail } || h.second == Part.Now } != false
             val speed = VelocityTracker(); var mode = 0; var start = Offset.Zero; val pieces: List<Piece> = if (!on || h == null) emptyList() else cells.filter { !it.gone && it.song.id in h.first } + runs.filter { it.songs.toSet() == h.first && (h.third || it.songs.size == 1) }.mapNotNull { r -> discs.find { it.id == r.id && !it.gone } }
-            val far = min(90 * g, max(30 * g, a.x * 0.6f)); var armed = false; val still = h?.second == Part.Now; var creep: Job? = null; val began = down.uptimeMillis; var t = Offset.Zero
+            val far = min(90 * g, max(30 * g, a.x * 0.6f)); var armed = false; val still = h?.second == Part.Now; var creep: Job? = null; val began = down.uptimeMillis; var t = Offset.Zero; var held = Offset.Zero; var still0 = true
             while (true) {
                 val left = 300 - (System.nanoTime() / 1_000_000 - began)
-                val e = if (mode == 0 && on && h!!.second == Part.Next) withTimeoutOrNull(max(1, left)) { awaitPointerEvent(PointerEventPass.Initial) } else awaitPointerEvent(PointerEventPass.Initial)
+                val e = if (mode == 0 && on) withTimeoutOrNull(max(1, left)) { awaitPointerEvent(PointerEventPass.Initial) } else awaitPointerEvent(PointerEventPass.Initial)
                 if (e == null) {
                     pressed = -1
+                    if (h!!.second != Part.Next) { mode = 6; Touch.lift(); offer(h.first, h.second); continue }
                     val first = lines.firstOrNull { it.song.id in h!!.first } ?: break; val songs = music.queue.filter { it.id in h!!.first }; val at = music.queue.indexOfFirst { it.id in h!!.first }
                     if (songs.isEmpty() || at < 0) break
-                    mode = 4; Touch.lift(); finger = a.y + t.y - s.portTop
+                    mode = 4; held = t; Touch.lift(); finger = a.y + t.y - s.portTop
                     lift = pick(h!!.first, songs, music.queue.filter { it.id !in h.first }, h.third, a.y - s.portTop + offset - first.y, at); plan(); place(true, 0.3f)
                     creep = motion.launch { while (isActive && lift != null) { withFrameNanos { }; val hi = 90 * g - finger; val lo = finger - (s.high - 70 * g); val by = if (hi > 0) -min(hi, 60 * g) / 9 else if (lo > 0) min(lo, 60 * g) / 9 else 0f; if (by != 0f) { offset = (offset + by).coerceIn(0f, most); drag() } } }
                     continue
@@ -498,14 +518,14 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
                 when (mode) {
                     1 -> { val v = min(0f, if (still) d.x * 0.2f else d.x); for (o in pieces) snap(o.x, v); if (!still && (v < -far) != armed) { armed = !armed; Touch.armed(armed) } }
                     2 -> snap(pull, max(0f, d.y))
-                    4 -> { finger = x.position.y - s.portTop; drag() }
+                    4 -> { if ((t - held).getDistance() > 8 * g) still0 = false; finger = x.position.y - s.portTop; drag() }
                 }
                 if (!x.pressed) {
                     val v = speed.calculateVelocity()
                     when (mode) {
                         1 -> if (!still && (d.x < -far || v.x < -700 * g && d.x < -20 * g)) { for ((i, o) in pieces.withIndex()) motion.launch { wait(0.014f * min(i, 12)); o.x.animateTo(-s.w, spring(0.34f), v.x) }; motion.launch { wait(0.12f); music.remove(h!!.first) } } else for (o in pieces) motion.launch { o.x.animateTo(0f, spring(0.42f)) }
                         2 -> if (d.y > 110 * g || v.y > 900 * g) shut() else motion.launch { pull.animateTo(0f, spring(0.46f, 0.16f)) }
-                        4 -> { creep?.cancel(); drop(true) }
+                        4 -> { creep?.cancel(); drop(true); if (still0) offer(h!!.first, Part.Next) }
                     }
                     mode = 5; break
                 }

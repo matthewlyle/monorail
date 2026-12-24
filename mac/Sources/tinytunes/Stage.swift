@@ -6,7 +6,8 @@ final class StageView: NSView {
     let pages: Pages
     let queue: QueueView
     let search: SearchView
-    let veil = Veil()
+    let veil = Veil(), moment = Moment()
+    private let over: Front
     private let back: Back
     private let front: Front
     /// 0 is a cover on its page, 1 fills the window.
@@ -35,10 +36,11 @@ final class StageView: NSView {
         search = SearchView(model: model)
         back = Back()
         front = Front(rootView: AnyView(Contents().environment(model)))
+        over = Front(rootView: AnyView(Over().environment(model)))
         super.init(frame: .zero)
         wantsLayer = true
         layer!.backgroundColor = .black
-        for v in [pages, back, front, queue, search, veil] { addSubview(v) }
+        for v in [pages, back, front, queue, search, over, moment, veil] { addSubview(v) }
         back.wantsLayer = true
         dim.backgroundColor = .black
         dim.opacity = 0
@@ -57,7 +59,8 @@ final class StageView: NSView {
         square.isHidden = true
         clip.addSublayer(square)
         for l in [dim, room, box] { back.layer!.addSublayer(l) }
-        front.sizingOptions = []
+        for f in [front, over] { f.sizingOptions = [] }
+        over.takes = { p in model.question != nil || model.said.map { Over.place($0, model.size).contains(p) } == true }
         front.takes = { [weak self] p in
             guard self != nil else { return false }
             // The page gets every click except those on the bar.
@@ -70,8 +73,8 @@ final class StageView: NSView {
 
     override func layout() {
         super.layout()
-        for v in [pages, back, front, queue, search, veil] { v.frame = bounds }
-        if model.size != bounds.size { model.flight?.end() }
+        for v in [pages, back, front, queue, search, over, moment, veil] { v.frame = bounds }
+        if model.size != bounds.size { model.flight?.end(); moment.gather?.go() }
         model.size = bounds.size
         quietly {
             dim.frame = back.bounds

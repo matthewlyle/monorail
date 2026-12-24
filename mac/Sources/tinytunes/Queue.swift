@@ -19,7 +19,7 @@ final class QueueView: NSView {
     private struct Line { let song: Queued, part: Part, y, height: CGFloat, head: Bool }
     /// Songs in a row from one album share a cover, which stays in view while they scroll past.
     private struct Run { let id: Int, album: Album, part: Part, y: CGFloat; var end: CGFloat, songs: [Int] }
-    private enum Spot: Equatable { case song(Int), cover(Int), refresh, similar, close, none }
+    private enum Spot: Equatable { case song(Int), cover(Int), refresh, similar, close, save, none }
 
     private final class Row {
         let box = CALayer(), title = words(16, .semibold, .white), sub = words(14, .regular, dimmed), time = words(15, .regular, dimmed)
@@ -46,7 +46,7 @@ final class QueueView: NSView {
     private let shape = CALayer(), list = CALayer(), rail = CALayer(), mark = CALayer(), over = CALayer(), cross = CALayer(), glow = CALayer(), top = CAGradientLayer(), low = CAGradientLayer()
     private let head = words(28, .bold, .white), until = words(16, .regular, dimmed), empty = words(16, .regular, dimmed)
     private let similar = CALayer(), knob = CALayer(), then = words(15, .regular, dimmed), again = CALayer(), waves = CALayer()
-    private let icon = CALayer()
+    private let icon = CALayer(), save = CALayer(), saving = words(14, .semibold, .white)
     private var lines: [Line] = [], runs: [Run] = [], heading: CGFloat?, tall: CGFloat = 0, rest: CGFloat = 0
     private var rows: [Int: Row] = [:], covers: [Int: CoverBox] = [:]
     private var motion = Motion(), turn = 0, moving = false, scroll: CGFloat = 0
@@ -87,7 +87,13 @@ final class QueueView: NSView {
         }
         for l in [over, mark, then, waves, again, similar] { rail.addSublayer(l) }
         for l in [rail, top, low] { list.addSublayer(l) }
-        for l in [list, head, until, empty, cross, icon] { shape.addSublayer(l) }
+        save.backgroundColor = CGColor(gray: 1, alpha: 0.14)
+        save.cornerRadius = 15
+        saving.string = "Save as Playlist"
+        saving.alignmentMode = .center
+        saving.frame = CGRect(x: 0, y: 6, width: Self.saveWide, height: 20)
+        save.addSublayer(saving)
+        for l in [list, head, until, empty, cross, save, icon] { shape.addSublayer(l) }
         glow.backgroundColor = CGColor(gray: 1, alpha: 0.12)
         glow.isHidden = true
         shape.insertSublayer(glow, below: list)
@@ -114,7 +120,10 @@ final class QueueView: NSView {
     private var similarPlace: CGRect { CGRect(x: Self.edge + wide - 12 - 38, y: (heading ?? 0) + 11, width: 38, height: 22) }
     private var title: String { model.radio.map { "\($0.name) radio" } ?? "Similar" }
     private var crossPlace: CGRect { CGRect(x: panel.width - 50, y: 10, width: 40, height: 40) }
-    private var texts: [CALayer] { [list, head, until, empty, cross] }
+    private var texts: [CALayer] { [list, head, until, empty, cross, save] }
+    private static let saveWide: CGFloat = 132
+    private var canSave: Bool { !model.queued.isEmpty }
+    private var savePlace: CGRect { CGRect(x: panel.width - 24 - Self.saveWide, y: 54, width: Self.saveWide, height: 30) }
     private var limit: CGFloat { max(rest, hold, tall + Self.foot + Self.inset - port.height) }
 
     private func plan() {
@@ -197,7 +206,9 @@ final class QueueView: NSView {
         let p = panel, w = port
         restyle()
         head.frame = CGRect(x: Self.edge + 12, y: 20, width: max(0, p.width - 90), height: 36)
-        until.frame = CGRect(x: Self.edge + 12, y: 58, width: max(0, p.width - 48), height: 22)
+        save.frame = savePlace
+        save.isHidden = !canSave
+        until.frame = CGRect(x: Self.edge + 12, y: 58, width: max(0, p.width - 48 - (canSave ? Self.saveWide + 8 : 0)), height: 22)
         empty.frame = CGRect(x: Self.edge + 12, y: w.minY + Self.inset, width: max(0, p.width - 48), height: 44)
         cross.frame = crossPlace
         list.frame = w
@@ -289,7 +300,7 @@ final class QueueView: NSView {
             if l.part == .next { end = at }
         }
         let n = model.queue.count
-        until.string = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : model.radio != nil && model.goesOn ? "Keeps going until you play something else" : "This is the last song"
+        until.string = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : model.radio != nil && model.goesOn ? "Keeps going" : "This is the last song"
         empty.string = lines.isEmpty ? "Right-click an album or a song and choose Add to Queue." : ""
     }
 
@@ -646,6 +657,7 @@ final class QueueView: NSView {
     private func spot(at p: CGPoint) -> Spot {
         let q = CGPoint(x: p.x - panel.minX, y: p.y - panel.minY), w = port
         if crossPlace.contains(q) { return .close }
+        if canSave, savePlace.contains(q) { return .save }
         guard w.contains(q), q.x > Self.edge, q.x < Self.edge + wide else { return .none }
         let y = q.y - w.minY - Self.inset + scroll
         if let h = heading, y >= h, y < h + 42 {
@@ -667,6 +679,7 @@ final class QueueView: NSView {
     override func mouseExited(with e: NSEvent) { pointer = .zero; quietly { light(); shine() } }
 
     var isLit: Bool { !glow.isHidden }
+    var saveAt: CGPoint { CGPoint(x: panel.minX + savePlace.midX, y: panel.minY + savePlace.midY) }
     var closeAt: CGPoint { CGPoint(x: panel.minX + crossPlace.midX, y: panel.minY + crossPlace.midY) }
     var hasRefresh: Bool { heading != nil && model.goesOn }
     func over(_ p: CGPoint) { pointer = p; quietly { if open { light() }; shine() } }
@@ -676,6 +689,7 @@ final class QueueView: NSView {
         guard panel.contains(pointer) else { return nil }
         switch spot(at: pointer) {
         case .close: return (cross, crossPlace.insetBy(dx: 2, dy: 2))
+        case .save: return (save, savePlace)
         case .refresh:
             let c = list.convert(CGPoint(x: again.frame.midX, y: again.frame.midY), from: rail)
             return (again, CGRect(x: list.frame.minX + c.x - 17, y: list.frame.minY + c.y - 17, width: 34, height: 34))
@@ -685,7 +699,7 @@ final class QueueView: NSView {
     private func shine() {
         let k = knobUnder
         glow.isHidden = k == nil
-        if let k { glow.frame = k.1; glow.cornerRadius = k.1.width / 2 }
+        if let k { glow.frame = k.1; glow.cornerRadius = k.1.height / 2 }
     }
     private func dip(_ l: CALayer?) {
         guard l !== dipped, !model.calm else { return }
@@ -789,6 +803,7 @@ final class QueueView: NSView {
         guard s == d?.spot else { return }
         switch s {
         case .close: model.showQueue(false)
+        case .save: model.question = .name(model.queued)
         case .similar: model.toggleSimilar()
         case .refresh: refresh()
         case .song(let id): if let i = lines.firstIndex(where: { $0.song.id == id }) { model.jump(i) }
@@ -811,10 +826,12 @@ final class QueueView: NSView {
         guard first != now || !ids.isEmpty else { return nil }
         let m = NSMenu(), track = ids.count == 1 ? lines.first { ids.contains($0.song.id) }?.song.track : nil
         let more = track.map { t in [Choice.item(model.isLiked(t) ? "Unlike" : "Like") { [model] in model.like(t) }, Choice.item("Start Radio") { [model] in model.startRadio(t) }] } ?? []
-        if ids == [now] { more.forEach(m.addItem); return more.isEmpty ? nil : m }
+        let chosen = lines.filter { ids.contains($0.song.id) }.map(\.song.track), put = chosen.isEmpty ? nil : model.addItem(chosen)
+        if ids == [now] { if let put { m.addItem(put) }; more.forEach(m.addItem); return more.isEmpty ? nil : m }
         if first != now { m.addItem(Choice.item("Play") { [model] in if let i = model.line.firstIndex(where: { $0.id == first }) { model.jump(i) } }) }
         m.addItem(Choice.item("Play Next") { [model] in model.playNext(ids) })
         m.addItem(Choice.item(ids.count == 1 ? "Remove" : "Remove \(ids.count) Songs") { [model] in model.remove(ids) })
+        if let put { m.addItem(put) }
         if !more.isEmpty { m.addItem(.separator()); more.forEach(m.addItem) }
         return m
     }
@@ -850,6 +867,7 @@ final class QueueView: NSView {
         }
         if heading != nil { l.append(spoken("\(title), \(model.goesOn ? "on" : "off")", similarPlace.offsetBy(dx: 0, dy: y)) { [model] in model.toggleSimilar() }) }
         if heading != nil, model.goesOn { l.append(spoken(model.radio == nil ? "Find something else similar" : "Pick other songs", again.frame.offsetBy(dx: 0, dy: y)) { [weak self] in self?.refresh() }) }
+        if canSave { l.append(spoken("Save as Playlist", savePlace) { [model] in model.question = .name(model.queued) }) }
         return l + [spoken("Close", crossPlace) { [model] in model.showQueue(false) }]
     }
 }

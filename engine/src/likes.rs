@@ -35,7 +35,7 @@ pub(crate) fn gather(l: &mut Library) {
         }).collect();
     if tracks.is_empty() { return }
     tracks.sort_by_key(|t| Reverse(t.0));
-    let p = Playlist { id: ID.into(), title: "Liked Songs".into(), played: None, added: tracks[0].0, tracks: tracks.into_iter().map(|t| t.1).collect() };
+    let p = Playlist { id: ID.into(), title: "Liked Songs".into(), played: None, added: tracks[0].0, smart: false, touched: None, tracks: tracks.into_iter().map(|t| t.1).collect() };
     l.playlists.insert(0, p);
 }
 

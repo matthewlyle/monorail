@@ -35,6 +35,8 @@ struct Words: View {
 private struct Songs: View {
     @Environment(Model.self) private var model
     let record: Record, album: Album, place: RoomPlace
+    @State private var hand = Hand()
+    @State private var scroll = ScrollPosition()
 
     var body: some View {
         // The top fades what scrolls under it, and never the title at rest.
@@ -42,18 +44,20 @@ private struct Songs: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(record.title).font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.7)
+                    let now = model.now(record), own = model.isYours(record)
+                    Text(now.title).font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.7)
                     HStack(spacing: 0) {
                         if let artist = record.artist {
                             Name(artist: artist, colours: c)
                             if let y = album.year { Text(dot + String(y)) }
-                        } else { Text(record.isLiked ? Lists.count(model.lists.liked?.count ?? 0, "song") : record.line).contentTransition(.numericText()) }
+                        } else { Text(record.isLiked ? Lists.count(model.lists.liked?.count ?? 0, "song") : now.line).contentTransition(.numericText()) }
+                        if own, let p = model.playlist(record) { Spacer(minLength: 12); Dots(playlist: p, ink: c.ink).padding(.vertical, -6) }
                     }
                     .lineLimit(1).font(.system(size: 20, design: .rounded)).foregroundStyle(c.dim).padding(.top, 6).padding(.bottom, 18)
                     LazyVStack(spacing: 0) {
                         // The same song can be in a playlist twice, so its place is its identity.
-                        ForEach(Array(model.tracks.enumerated()), id: \.offset) { i, t in
-                            row(t, i, c).id(i)
+                        ForEach(Array(zip(model.keys, model.tracks).enumerated()), id: \.element.0) { i, x in
+                            if own { row(x.1, i, c).modifier(Movable(hand: hand, key: x.0, at: i, ink: c.ink) { lift(x.0, i, $0) } dropped: { drop(x.1) }) } else { row(x.1, i, c) }
                         }
                     }
                     if let day = record.kind == .album ? album.released : nil { Text(day).font(.system(size: 15, design: .rounded)).foregroundStyle(c.dim).padding(.top, 18) }
@@ -61,11 +65,13 @@ private struct Songs: View {
                 .padding(.leading, 40).padding(.trailing, 12).padding(.top, place.top - 6).padding(.bottom, max(104, model.size.height * 0.23))
                 .frame(width: 40 + place.list + 12).frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollPosition($scroll).coordinateSpace(.named("songs"))
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { hand.scrolled = $1; hand.follow(model.tracks.count) }
             .scrollIndicators(.never)
             .mask(LinearGradient(stops: [.init(color: .clear, location: clear * 0.2), .init(color: .black, location: clear), .init(color: .black, location: 0.78), .init(color: .clear, location: 0.94)], startPoint: .top, endPoint: .bottom))
             .onChange(of: model.pick) { _, i in
-                guard model.tracks.indices.contains(i) else { return }
-                withAnimation(.smooth42) { proxy.scrollTo(i, anchor: i < 3 ? .bottom : nil) }
+                guard model.keys.indices.contains(i), hand.key == nil, !model.isEditing else { return }
+                withAnimation(.smooth42) { proxy.scrollTo(model.keys[i], anchor: i < 3 ? .bottom : nil) }
             }
         }
         .id(record.id)
@@ -73,9 +79,102 @@ private struct Songs: View {
         .padding(.leading, place.right - 40)
     }
 
+    private func lift(_ key: Int, _ i: Int, _ y: CGFloat) {
+        if hand.key == nil {
+            hand.key = key
+            (hand.from, hand.to) = (i, i)
+            hand.start = y + hand.scrolled
+            hand.reaching = Task {
+                while !Task.isCancelled {
+                    // Near an edge the list moves on by itself, faster the closer you are.
+                    let low = model.size.height * 0.78, by: CGFloat = hand.y < 90 ? (hand.y - 90) / 9 : hand.y > low ? (hand.y - low) / 9 : 0
+                    if by != 0 { scroll.scrollTo(y: max(0, hand.scrolled + max(-14, min(14, by)))) }
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+            }
+        }
+        hand.y = y
+        hand.follow(model.tracks.count)
+    }
+
+    private func drop(_ t: Track) {
+        hand.reaching?.cancel()
+        let from = hand.from, to = hand.to, key = hand.key
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            if from != to { model.move(song: from, to: to) }
+            hand.lift -= CGFloat(to - from) * Hand.row
+            (hand.from, hand.dropping) = (to, true)
+        }
+        withAnimation(model.calm ? nil : .spring(duration: 0.3 * slow, bounce: 0.2)) { hand.lift = 0 } completion: { if hand.key == key { hand.key = nil; hand.dropping = false } }
+    }
+
     private func row(_ t: Track, _ i: Int, _ c: Colours) -> Row {
         let cover = record.kind == .playlist ? model.lists.byID[t.album] : nil
-        return Row(track: t, number: i + 1, on: model.pick == i, colours: c, inLikes: record.isLiked, cover: cover, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) })
+        return Row(track: t, number: i + 1, on: model.pick == i, colours: c, inLikes: record.isLiked, cover: cover, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) }, remove: model.isYours(record) ? { model.remove(song: i) } : nil)
+    }
+}
+
+/// The song being dragged to another place in a playlist.
+@Observable private final class Hand {
+    static let row: CGFloat = 54
+    var key: Int?
+    var from = 0
+    var to = 0
+    var lift: CGFloat = 0
+    var dropping = false
+    @ObservationIgnored var start: CGFloat = 0
+    @ObservationIgnored var y: CGFloat = 0
+    @ObservationIgnored var scrolled: CGFloat = 0
+    @ObservationIgnored var reaching: Task<Void, Never>?
+
+    func follow(_ n: Int) {
+        guard key != nil, !dropping else { return }
+        lift = y + scrolled - start
+        let t = min(max(0, from + Int((lift / Self.row).rounded())), n - 1)
+        if t != to { to = t }
+    }
+}
+
+private struct Movable: ViewModifier {
+    let hand: Hand, key: Int, at: Int, ink: Color, moved: (CGFloat) -> Void, dropped: () -> Void
+    func body(content: Content) -> some View {
+        let mine = hand.key == key, aside: CGFloat = hand.key == nil || hand.dropping || mine ? 0 : at > hand.from && at <= hand.to ? -Hand.row : at < hand.from && at >= hand.to ? Hand.row : 0
+        content
+            .background { if mine { RoundedRectangle(cornerRadius: 12).fill(ink.opacity(0.14)).padding(.horizontal, -8) } }
+            .scaleEffect(mine && !hand.dropping ? 1.02 : 1).animation(.snappy(duration: 0.2), value: mine && !hand.dropping)
+            .offset(y: mine ? hand.lift : aside).animation(mine || hand.dropping || hand.key == nil ? nil : .snappy(duration: 0.24 * slow), value: aside)
+            .zIndex(mine ? 1 : 0)
+            // Ahead of the click, or letting go would play it.
+            .highPriorityGesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("songs")).onChanged { moved($0.location.y) }.onEnded { _ in dropped() })
+    }
+}
+
+private struct Dots: View {
+    @Environment(Model.self) private var model
+    let playlist: Playlist, ink: Color
+    var body: some View {
+        Menu {
+            Button("Rename…") { model.question = .rename(playlist) }
+            Button("Delete Playlist…") { model.question = .delete(playlist) }
+        } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(ink).frame(width: 36, height: 36).contentShape(.circle) }
+            .menuStyle(.button).buttonStyle(Dip(round: ink)).menuIndicator(.hidden).fixedSize().help("More").accessibilityLabel("More for \(playlist.title)")
+    }
+}
+
+/// The playlists to add some songs to, with a tick on those that have them.
+struct AddMenu: View {
+    let model: Model, songs: [Track]
+    var body: some View {
+        Menu("Add to Playlist") {
+            let all = model.targets(songs)
+            Button("New Playlist…") { model.question = .name(songs) }
+            if !all.isEmpty { Divider() }
+            ForEach(all) { t in
+                Toggle(isOn: Binding { t.has } set: { _ in model.add(songs, to: t.playlist) }) { Label { Text(t.playlist.title) } icon: { Image(nsImage: model.icon(t.covers)) } }.labelStyle(.titleAndIcon)
+            }
+        }
     }
 }
 
@@ -90,7 +189,7 @@ private struct Name: View {
 
 struct Row: View {
     @Environment(Model.self) private var model
-    let track: Track, number: Int, on: Bool, colours: Colours, inLikes: Bool; var cover: Album? = nil; let play: () -> Void, add: (Bool) -> Void, radio: () -> Void
+    let track: Track, number: Int, on: Bool, colours: Colours, inLikes: Bool; var cover: Album? = nil; let play: () -> Void, add: (Bool) -> Void, radio: () -> Void; var remove: (() -> Void)? = nil
     @State var over = false
 
     var body: some View {
@@ -121,9 +220,11 @@ struct Row: View {
             Button("Play", action: play)
             Button("Play Next") { add(true) }
             Button("Add to Queue") { add(false) }
+            AddMenu(model: model, songs: [track])
             Divider()
             Button(liked ? "Unlike" : "Like") { model.like(track) }
             Button("Start Radio", action: radio)
+            if let remove { Divider(); Button("Remove from Playlist", action: remove) }
         }
         .buttonStyle(Still())
         .overlay(alignment: .trailing) {

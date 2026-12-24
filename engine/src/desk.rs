@@ -557,7 +557,7 @@ mod tests {
     #[test]
     fn previous_in_liked_songs_keeps_its_place_when_they_change() {
         let mut t = T::new();
-        let liked = |l: &Library, songs: &[&str]| crate::Playlist { id: crate::likes::ID.into(), title: String::new(), played: None, added: 0, tracks: songs.iter().map(|s| l.tracks[&s[..1]].iter().find(|t| t.id == *s).unwrap().clone()).collect() };
+        let liked = |l: &Library, songs: &[&str]| crate::Playlist { id: crate::likes::ID.into(), title: String::new(), played: None, added: 0, smart: false, touched: None, tracks: songs.iter().map(|s| l.tracks[&s[..1]].iter().find(|t| t.id == *s).unwrap().clone()).collect() };
         t.l.playlists = vec![liked(&t.l, &["0-0", "1-0", "2-0", "3-0"])];
         t.act(Act::Begin { from: vec![Source { kind: Kind::Playlist, id: crate::likes::ID.into() }], at: 3 });
         t.l.playlists = vec![liked(&t.l, &["0-0", "2-0", "3-0"])];

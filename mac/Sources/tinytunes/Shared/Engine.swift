@@ -14,7 +14,7 @@ nonisolated struct Track: Decodable, Identifiable, Hashable, Sendable {
     var kbps: Int?, bytes: Int?
 }
 
-nonisolated struct Playlist: Decodable, Hashable, Sendable { let id: String, title: String, count: Int, covers: [String], added: Int, played: Int? }
+nonisolated struct Playlist: Decodable, Hashable, Sendable { let id: String, title: String, count: Int, covers: [String], added: Int, played: Int?, yours: Bool }
 nonisolated struct Collection: Decodable, Hashable, Sendable { let id: String, title: String, albums: [String], added: Int }
 
 nonisolated struct Person: Decodable, Equatable, Sendable { let name: String, photo: String? }

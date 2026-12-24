@@ -55,7 +55,7 @@ private class Found(val hit: Hit, val album: Album) {
         "collection" -> music.library.collections.find { it.id == hit.id }?.let { Go.Group(it) }; "song" -> null; else -> Go.Play(album.record())
     }
     val record get() = if (hit.kind == "song") album.record() else (go as? Go.Play)?.it
-    val can get() = !music.offline || when (val g = go) { null -> song?.let(music.downloads::has) == true; is Go.Play -> music.can(g.it); is Go.By -> music.library.albums.any { it.artist == g.name && it.id in music.downloads.some }; is Go.Group -> g.it.albums.any { it in music.downloads.some } }
+    val can get() = !music.offline || when (val g = go) { null -> song?.let(music.downloads::has) == true; is Go.Play -> music.can(g.it); is Go.By -> music.library.albums.any { it.artist == g.name && it.id in music.downloads.some }; is Go.Group -> g.it.albums.any { it in music.downloads.some }; Go.New -> false }
     val key get() = "${hit.kind} ${hit.id} ${hit.album} ${hit.n}"
 }
 
@@ -106,6 +106,7 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
             is Go.Play -> deck.open(g.it, null, k)
             is Go.By -> deck.push(Page.by(g.name))
             is Go.Group -> deck.push(Page(Kind.Inside(g.it), g.it.title), Spots.of(k))
+            Go.New -> {}
         }
     }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(h.title, sub, kind, mark.words()).joinToString(", ").replace(DOT, ", ") }.padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         val m = Modifier.size(48.dp).spot(k)

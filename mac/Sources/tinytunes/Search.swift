@@ -104,7 +104,7 @@ private struct Line: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 12)
-                Text(hit.kind.rawValue.capitalized).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.67))
+                Text(hit.kind.name).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.67))
             }
             .padding(.horizontal, SearchPlace.inset).frame(height: SearchPlace.row)
             .background(.white.opacity(on ? 0.14 : over && model.pointing ? 0.07 : 0), in: .rect(cornerRadius: 14)).contentShape(.rect)
@@ -112,7 +112,7 @@ private struct Line: View {
         .buttonStyle(Still()).onContinuousHover { p in
             if case .active = p { over = true; model.pointed() } else { over = false }
         }
-        .accessibilityLabel("\(hit.title), \(sub), \(hit.kind.rawValue)".replacingOccurrences(of: dot, with: ", ")).accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel("\(hit.title), \(sub), \(hit.kind.name)".replacingOccurrences(of: dot, with: ", ")).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var sub: String {

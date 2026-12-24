@@ -125,6 +125,7 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         case .go(.record(let r)): model.open(r, from: self)
         case .go(.artist(let a)): tabs?.push(artist: a, photo: cell?.photo)
         case .go(.collection(let c)): tabs?.push(c, from: cover)
+        case .go(.new): break
         }
     }
 
@@ -215,7 +216,7 @@ private final class HitCell: UITableViewCell {
         case .record: a.artist
         case .song: a.artist + dot + a.title
         }
-        kind.text = h.kind == .record ? "Album" : h.kind.rawValue.capitalized
+        kind.text = h.kind.name
         accessibilityLabel = [h.title, sub.text!, kind.text!].joined(separator: ", ").replacingOccurrences(of: dot, with: ", ")
         setNeedsLayout()
     }

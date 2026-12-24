@@ -29,7 +29,7 @@ pub(crate) struct Ask {
     /// Without a connection, the only albums there are.
     #[serde(default)]
     only: Option<HashSet<String>>,
-    /// When playlists were last played in this app, which the server doesn't know.
+    /// When playlists were last played in this app, which the server doesn't know. One you change moves to the front too.
     #[serde(default)]
     heard: HashMap<String, u64>,
 }
@@ -121,7 +121,7 @@ pub(crate) fn list(l: &Library, played: &dyn Fn(&Album) -> Option<u64>, q: &Ask)
         }
         Of::Playlists | Of::Collections => {
             let mut all: Vec<(&str, &str, u64)> = if q.of == Of::Playlists {
-                l.playlists.iter().map(|p| (p.id.as_str(), p.title.as_str(), if q.sort == Sort::Added { p.added } else { p.played.max(q.heard.get(&p.id).copied()).unwrap_or(0) })).collect()
+                l.playlists.iter().map(|p| (p.id.as_str(), p.title.as_str(), if q.sort == Sort::Added { p.added } else { p.played.max(q.heard.get(&p.id).copied()).max(p.touched).unwrap_or(0) })).collect()
             } else {
                 l.collections.iter().filter(|c| c.albums.iter().any(here)).map(|c| (c.id.as_str(), c.title.as_str(), if q.sort == Sort::Added { c.added } else { c.albums.iter().filter_map(|a| played(known.get(a.as_str())?)).max().unwrap_or(0) })).collect()
             };
@@ -145,7 +145,7 @@ mod tests {
             l.albums.push(Album { id: id.into(), title: title.into(), artist: artist.into(), year: Some(year), added: id.parse().unwrap(), played: None, thumb: None, letter: artist.into(), genres: genres.into_iter().map(Into::into).collect(), lossless, released: None });
             l.tracks.insert(id.into(), (0..n).map(|i| Track { fans: 0, plays: 0, kbps: None, bytes: None, id: format!("{id}-{i}"), album: id.into(), title: String::new(), artist: None, disc: 1, number: i, ms: 0, part: "/p".into(), played: None }).collect());
         }
-        l.playlists = ["b", "a"].map(|t| Playlist { id: t.into(), title: t.into(), played: None, added: 0, tracks: vec![] }).into();
+        l.playlists = ["b", "a"].map(|t| Playlist { id: t.into(), title: t.into(), played: None, added: 0, smart: false, touched: None, tracks: vec![] }).into();
         l
     }
     fn ask(q: &str) -> Value { list(&library(), &|a| (a.id == "3").then_some(50), &serde_json::from_str(q).unwrap()) }

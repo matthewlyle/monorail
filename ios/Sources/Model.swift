@@ -7,9 +7,14 @@ import SwiftUI
 @Observable final class Model: Music {
     @ObservationIgnored weak var window: UIWindow?
     @ObservationIgnored private var screens: Tabs?
-    @ObservationIgnored weak var room: RoomController?
+    @ObservationIgnored weak var room: RoomController? { didSet { if room == nil { AboveState.shared.low = nil } } }
     @ObservationIgnored private var nowRecord: Record?
     @ObservationIgnored private var panel: SpeakerPanel?
+    @ObservationIgnored private(set) var view: Above?
+    /// Songs waiting for you to choose a playlist for them.
+    var adding: [Track]?
+    /// A new playlist is being saved, or is still coming together on screen.
+    var making = false
     @ObservationIgnored private(set) var lock: LockScreen?
     @ObservationIgnored let widgets = Widgets()
     @ObservationIgnored let spotlight = Spotlight()
@@ -155,6 +160,7 @@ import SwiftUI
         case .record(let r): can(r)
         case .collection(let c): !offline || c.albums.contains { downloads.some.contains($0) }
         case .artist(let a): !offline || downloads.some.contains { lists.byID[$0]?.artist == a }
+        case .new: !offline
         }
     }
 
@@ -215,6 +221,7 @@ import SwiftUI
             screens = t
             window.rootViewController = t
             if panel == nil { panel = SpeakerPanel(in: window) }
+            if view == nil { view = Above(in: window) }
         } else if welcoming == nil {
             screens = nil
             replace(WelcomeController())
@@ -245,6 +252,7 @@ import SwiftUI
         let t = Tabs(model: self)
         screens = t
         if panel == nil, let window { panel = SpeakerPanel(in: window) }
+        if view == nil, let window { view = Above(in: window) }
         guard let deal, let window else { return replace(t) }
         room = nil
         window.rootViewController?.dismiss(animated: false)
@@ -295,6 +303,23 @@ import SwiftUI
         // With Liked Songs downloaded, a new one comes too. One that left goes when the library is next read, so a wrong tap costs nothing.
         if beat?.on == true, let p = lists.liked, downloads.state(lists.record(p)) != .none { downloads.check() }
     }
+    override func playlistsChanged(_ id: String?, settled: Bool) {
+        guard !making else { return }
+        screens?.relist()
+        room?.changed(id, settled: settled)
+        guard settled else { return }
+        spotlight.changed()
+        downloads.check()
+    }
+    var picking: Start? { screens?.page?.picking }
+    /// The page you picked songs on gives way to the one with the new playlist on it.
+    func unveil() {
+        guard making else { return }
+        making = false
+        screens?.dropNew()
+        playlistsChanged(nil, settled: true)
+    }
+    func place(of r: Record) -> UIView? { room == nil ? screens?.page?.cover(r) : nil }
     override func retabbed() { screens?.retab(); screens?.freshen() }
     override func reshown() { screens?.reshow() }
 
@@ -371,8 +396,9 @@ import SwiftUI
     static func menu(keep r: Record? = nil, song t: Track? = nil, artist: String? = nil, play: @escaping () -> Void, add: @escaping (_ next: Bool) -> Void) -> UIMenu {
         func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
         let last = r.map(keeping) ?? t.map(keeping) ?? artist.map { keeping(radio: $0) } ?? []
+        let put = t.map { t in model.adding { [t] } } ?? r.map { r in r.kind == .album ? model.adding { model.songs(r) } : [] } ?? [], mine = r.map(model.editing) ?? []
         let radio = t.map { t in { model.startRadio(t) } } ?? artist.map { a in { model.startRadio(a) } }
-        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (t.map { t in [model.isLiked(t) ? item("Unlike", "heart.slash") { Touch.tap(); model.like(t) } : item("Like", "heart") { Touch.tap(); model.like(t) }] } ?? []) + (radio.map { [item("Start Radio", Self.waves, $0)] } ?? []) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]))
+        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (t.map { t in [model.isLiked(t) ? item("Unlike", "heart.slash") { Touch.tap(); model.like(t) } : item("Like", "heart") { Touch.tap(); model.like(t) }] } ?? []) + (radio.map { [item("Start Radio", Self.waves, $0)] } ?? []) + (put.isEmpty ? [] : [UIMenu(options: .displayInline, children: put)]) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]) + (mine.isEmpty ? [] : [UIMenu(options: .displayInline, children: mine)]))
     }
 
     static func keeping(_ r: Record) -> [UIAction] {

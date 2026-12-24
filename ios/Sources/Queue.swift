@@ -31,7 +31,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private var moving = false, turn = 0, laid = CGSize.zero, radius: CGFloat = 54
     private let shape = UIView(), inside = UIView(), port = UIView(), scroll = Scroll(), probe = UIView()
     private let head = label(.round(34, .bold)), until = label(.digits(17), grey)
-    private let nothing = label(.round(20, .bold)), hint = label(.round(16), grey, lines: 0), cross = UIButton(type: .system)
+    private let nothing = label(.round(20, .bold)), hint = label(.round(16), grey, lines: 0), cross = UIButton(type: .system), save = UIButton(type: .system)
     private let fade = Fade([.clear, .black, .black, .clear], [0, 0.03, 0.94, 1])
     private let tail = UIView(), then = label(.round(17), grey), again = UIButton(type: .system), same = UISwitch()
     private let waves = UIImageView(image: UIImage(systemName: Model.waves, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
@@ -39,6 +39,9 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private let pan = UIPanGestureRecognizer(), press = UILongPressGestureRecognizer()
     private var lines: [Line] = [], runs: [Run] = [], heading: CGFloat?, tall: CGFloat = 0, rest: CGFloat = 0, hold: CGFloat = 0
     private var rows: [Int: Row] = [:], discs: [Int: Disc] = [:]
+    /// Holding a song picks it up. Let go where it was, and it offers a menu.
+    private let menu = UIButton()
+    private var began: CGPoint?
     private var lift: Lift?, swipe: Swipe?, creep: CADisplayLink?, clock: Timer?
     private var flyer: Slab?
     private var leaving: [CALayer] = []
@@ -60,6 +63,13 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         cross.tintColor = .white
         cross.accessibilityLabel = "Close the queue"
         cross.addAction(UIAction { [weak self] _ in self?.pulled() }, for: .touchUpInside)
+        save.configuration = .filled()
+        save.configuration?.cornerStyle = .capsule
+        save.configuration?.baseBackgroundColor = UIColor(white: 1, alpha: 0.14)
+        save.configuration?.baseForegroundColor = .white
+        save.configuration?.contentInsets = .init(top: 0, leading: 14, bottom: 0, trailing: 14)
+        save.configuration?.attributedTitle = AttributedString("Save as Playlist", attributes: AttributeContainer([.font: UIFont.round(15, .semibold, upTo: 19)]))
+        save.addAction(UIAction { _ in Touch.tap(); model.question = .name(model.queued) }, for: .touchUpInside)
         scroll.delegate = self
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = true
@@ -77,7 +87,10 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         same.addAction(UIAction { _ in Touch.step(); model.toggleSimilar() }, for: .valueChanged)
         for v in [waves, then, again, same] { tail.addSubview(v) }
         scroll.addSubview(tail)
-        for v in [port, head, until, nothing, hint, cross] { inside.addSubview(v) }
+        menu.showsMenuAsPrimaryAction = true
+        menu.isAccessibilityElement = false
+        scroll.insertSubview(menu, at: 0)
+        for v in [port, head, until, nothing, hint, cross, save] { inside.addSubview(v) }
         for v in [nothing, hint] { v.alpha = 0 }
         cross.isHidden = true
         shape.addSubview(inside)
@@ -133,6 +146,10 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         let top = max(28, safeAreaInsets.top + 4)
         inside.bounds.size = bounds.size
         head.frame = CGRect(x: 20, y: top, width: bounds.width - 40, height: Type.tall(40, 34))
+        let sw = save.intrinsicContentSize.width
+        save.frame = CGRect(x: bounds.width - 20 - sw, y: head.frame.midY - 17, width: sw, height: 34)
+        head.frame.size.width -= sw + 12
+        head.adjustsFontSizeToFitWidth = true
         until.frame = CGRect(x: 20, y: head.frame.maxY, width: bounds.width - 40, height: Type.tall(23, 17))
         port.frame = CGRect(x: full.minX, y: until.frame.maxY + 5, width: full.width, height: max(1, bounds.height - Self.foot - until.frame.maxY - 5))
         nothing.frame = CGRect(x: card.minX + 28, y: card.minY + 28, width: card.width - 56, height: Type.tall(30, 20))
@@ -295,7 +312,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             if l.part == .next { end = at }
         }
         let n = model.queue.count
-        until.text = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : model.radio != nil && model.goesOn ? "Keeps going until you play something else" : "This is the last song"
+        save.isEnabled = !model.queued.isEmpty
+        until.text = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : model.radio != nil && model.goesOn ? "Keeps going" : "This is the last song"
         for (id, r) in rows { if let t = times[id] { r.time.text = t } }
     }
 
@@ -352,7 +370,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         if on {
             // Closing into the button, it can still change its mind.
             if !moving || !bare { small = bare }
-            for v in [head, until, port] { v.isHidden = small }
+            for v in [head, until, port, save] { v.isHidden = small }
+            if model.offline { save.isHidden = true }
             cross.isHidden = !small
         }
         open = on
@@ -555,7 +574,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         guard open else { return false }
         if g === away { return small && !shape.frame.contains(g.location(in: self)) }
         if small { return g === pan && pan.velocity(in: self).y > 0 }
-        if g === press { return swipe == nil && !scroll.isDecelerating && hit(press.location(in: scroll))?.part == .next }
+        if g === press { return swipe == nil && !scroll.isDecelerating && hit(press.location(in: scroll))?.part != nil }
         guard g === pan, lift == nil, swipe == nil else { return g !== pan }
         let v = pan.velocity(in: self), p = pan.location(in: self)
         if v.x < 0, abs(v.x) > abs(v.y) * 1.2 {
@@ -613,7 +632,10 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     @objc private func held() {
         switch press.state {
         case .began:
-            guard let h = hit(press.location(in: scroll)), h.part == .next, let first = lines.first(where: { $0.song.id == h.ids[0] }) else { return }
+            guard let h = hit(press.location(in: scroll)) else { return }
+            guard h.part == .next else { return offer(h.ids, h.part) }
+            guard let first = lines.first(where: { $0.song.id == h.ids[0] }) else { return }
+            began = press.location(in: self)
             let ids = Set(h.ids), y = press.location(in: scroll).y, songs = model.queue.filter { ids.contains($0.id) }, rest = model.queue.filter { !ids.contains($0.id) }
             guard let at = model.queue.firstIndex(where: { ids.contains($0.id) }), !songs.isEmpty else { return }
             Touch.tap()
@@ -624,10 +646,29 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
             creep = CADisplayLink(target: self, selector: #selector(crept))
             creep?.add(to: .main, forMode: .common)
         case .changed:
+            let p = press.location(in: self)
+            if let b = began, hypot(p.x - b.x, p.y - b.y) > 8 { began = nil }
             lift?.finger = press.location(in: scroll).y - offset
             drag()
-        default: if lift != nil { drop(press.state == .ended) }
+        default:
+            let still = began != nil && press.state == .ended ? lift.map { $0.songs.map(\.id) } : nil
+            began = nil
+            if lift != nil { drop(press.state == .ended) }
+            if let still { offer(still, .next) }
         }
+    }
+
+    private func offer(_ ids: [Int], _ part: Part) {
+        let l = lines.filter { ids.contains($0.song.id) }, all = Set(ids), tracks = l.map(\.song.track)
+        func act(_ t: String, _ i: String, _ a: UIMenuElement.Attributes = [], _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i), attributes: a) { _ in f() } }
+        let next = part == .now ? [] : [act("Play Next", "text.insert") { model.playNext(all) }]
+        let away = part == .now ? [] : [act("Remove", "trash", .destructive) { model.remove(all) }]
+        let groups = [next, model.adding { tracks }, away].filter { !$0.isEmpty }
+        guard !groups.isEmpty, let f = rows[ids[0]]?.frame else { return }
+        menu.menu = UIMenu(children: groups.flatMap(\.self))
+        menu.frame = f
+        Touch.tap()
+        menu.performPrimaryAction()
     }
 
     @objc private func crept() {
@@ -776,11 +817,11 @@ private final class Disc: UIControl {
 private final class Row: UIControl {
     static var one: CGFloat { Type.tall(22, 17) }
     static var other: CGFloat { Type.tall(19, 15) }
-    let id: Int, body = UIView(), words = UIView(), bin = UIImageView(image: UIImage(systemName: "trash.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18)))
+    let id: Int, track: Track, body = UIView(), words = UIView(), bin = UIImageView(image: UIImage(systemName: "trash.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18)))
     let title = label(.round(17, .semibold)), sub = label(.round(15), grey), time = label(.digits(15), grey), bars = Bars()
 
     init(_ q: Queued) {
-        id = q.id
+        (id, track) = (q.id, q.track)
         super.init(frame: .zero)
         title.text = q.track.title
         sub.text = q.artist
@@ -809,10 +850,10 @@ private final class Row: UIControl {
     private func offer(_ part: String) {
         guard part != offered else { return }
         offered = part
-        let id = id
+        let id = id, track = track
         func act(_ n: String, _ f: @escaping () -> Void) -> UIAccessibilityCustomAction { UIAccessibilityCustomAction(name: n) { _ in f(); return true } }
         func step(_ by: Int) { if let i = model.queue.firstIndex(where: { $0.id == id }) { model.move([id], to: i + by) } }
-        accessibilityCustomActions = part == "Now playing" ? [] : [act("Play Next") { model.playNext([id]) }] + (part == "Up next" ? [act("Move Up") { step(-1) }, act("Move Down") { step(1) }] : []) + [act("Remove") { model.remove([id]) }]
+        accessibilityCustomActions = part == "Now playing" ? [] : [act("Play Next") { model.playNext([id]) }] + (model.offline ? [] : [act("Add to Playlist") { model.adding = [track] }]) + (part == "Up next" ? [act("Move Up") { step(-1) }, act("Move Down") { step(1) }] : []) + [act("Remove") { model.remove([id]) }]
     }
     private var offered = ""
 

@@ -69,7 +69,23 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - Playlists with no music in them, such as Electronic/Other Radar, are hidden. So are video playlists.
 - Smart playlists made in Plex, such as Recently Played, are included and keep updating.
 - Opening one shows Room, with the playing song's own cover. **Decided.**
-- Making and editing playlists stays in Plex for the first version. Liked Songs is the one the app makes itself.
+
+### Making and changing them
+
+Built on 24 December 2026 from `mockups/playlists`, on all three.
+
+- **Add to Playlist** is in the menu of every song, album and queued song. An album adds all its songs. The playlist you last added to comes first, and one that has the song already has a tick. Songs already in it are left out. A small message says what happened, with Undo.
+- **New Playlist** there asks for a name. Nothing is made until it has one, so there's never an empty playlist.
+- **Save as Playlist** is at the top of the queue. It takes the song playing and everything you queued after it, not the similar ones.
+- **The first one.** With no playlists yet, the Playlists page is an empty cover of four slots with songs to pick beside it, or below it on a phone. A song you pick flies into its slot and leaves the list, and the others close the gap. Clicking one you picked sends it back where it came from. After four, the rest are in a small row under the cover. A search field finds any song, and the refresh button beside it, the queue's own, shows others.
+- After that, a **New Playlist** tile with four empty slots is always last on the page, and opens the same thing.
+- **Making one is a moment.** The page goes dark, its covers fly in and square up into its picture, its first cover's colours spread behind, the name arrives letter by letter and the songs count up. Then it flies to its tile, or into a message with Open when its tile isn't on this page. A click or a key skips it. With less movement on, there's only the message.
+- **Your own playlists** have a button with dots in Room: Rename and Delete Playlist, which asks first. On the Mac you drag songs into another order and right-click one to remove it. On the phones, Edit Songs shows a minus and a handle on each, until Done.
+- Smart playlists and Liked Songs have no dots and aren't offered when adding, because Plex or the app decides what's in them.
+- A change shows straight away. If Plex says no, it goes back and a message says so. Changes are sent one at a time, because Plex finds a song by its place in the playlist.
+- Removing the last song deletes the playlist, as Plex does.
+- Offline, all of this is hidden.
+- **Not known:** whether Plex lets someone you share your library with keep playlists on your server. Each person would only see their own.
 
 ## Liked songs
 
@@ -140,7 +156,7 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 - Left and right go to the neighbouring album in the grid you came from, without playing it.
 - When a page scrolls, what goes under the top of the window blurs and fades to black. macOS's own scroll edge effect was tried and draws nothing on these pages.
 - Every cover has the same corners, 6 points, in grids, Room and the queue, and while it moves between them.
-- Right-click a cover, or a song in Room, for Play, Play Next and Add to Queue. In Room, pointing at a song also shows a plus that adds it, and a heart. An album or a playlist is added as all of its songs.
+- Right-click a cover, or a song in Room, for Play, Play Next, Add to Queue and Add to Playlist. In Room, pointing at a song also shows a plus that adds it, and a heart. An album or a playlist is added as all of its songs.
 - The queue is a list of songs, each with the time it starts: the last five you played, the one playing, what's next, then something similar. **Decided.**
 - Open, it's 400 points wide and only as tall as its songs, up to three quarters of the window, then it scrolls. It stays clear of the bar, which doesn't change.
 - Songs in a row from one album share a cover, which stays in view while they scroll past. **Decided.**

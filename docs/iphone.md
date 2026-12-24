@@ -66,7 +66,9 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Search.** The round button gives solid black with the keyboard already up, and results as you type. **Decided.** A result's cover grows into Room, an artist opens their page, and a song plays. Holding one opens the same menu as a cover. The ✕ goes back to where you were.
 
-**Holding a cover or a song** opens Play, Play Next, Add to Queue and Download.
+**Holding a cover or a song** opens Play, Play Next, Add to Queue, Add to Playlist and Download. An open album's own cover can be held too. In the queue, holding a song lifts it: move it to drag it, or let go for its menu.
+
+**Playlists** are the Mac's, in `app.md`. Choosing one to add to, naming one and deleting one are panels from the bottom. Messages are at the top, or just above the player while you edit a playlist's songs, so Done stays free.
 
 **Opening an artist** from a round photo, or from their name in Room, is a fade, as on the Mac. The page you're on fades out where it is, their picture fades in, soft at first, and the words come just after. From Room, Room itself fades away over their page. Going back is a plain fade, and swiping back is Apple's slide, which follows your finger. **Decided** 22 December 2026, after trying the round photo growing into the picture. A pile of covers still grows open. Without a photo, the page starts with the colours of the artist's newest album, never black.
 

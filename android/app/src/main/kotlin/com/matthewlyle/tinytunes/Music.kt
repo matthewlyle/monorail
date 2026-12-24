@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +21,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -26,15 +30,13 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import kotlinx.serialization.json.addJsonArray
-import kotlinx.serialization.json.add
-import java.io.File
-import java.util.UUID
 
 lateinit var music: Music
 lateinit var settings: SharedPreferences
@@ -469,6 +471,43 @@ class Music(val app: Application) {
     }
     private fun sendLikes() { scope.launch { engine.tell("send_likes") } }
 
+    /** The server hears about each change before the next one, because a song is found by its place. */
+    private val editing = Mutex()
+    private var edits = 0
+    val isEditing get() = edits > 0
+    suspend fun edited() = editing.withLock { }
+
+    /** Nothing when it wasn't saved, and then it has already said why. */
+    suspend fun edit(act: String, id: String?, args: JsonObjectBuilder.() -> Unit = {}): Edited? {
+        val mine = era
+        edits++
+        return editing.withLock {
+            var r: Edited? = null
+            try {
+                if (mine == era) r = engine.call<Edited>("playlist") { put("act", act); put("id", id ?: ""); args() }
+            } catch (e: EngineError) {
+                if (mine == era) {
+                    deck.say(Said.trouble(e.code, act == "make"))
+                    runCatching { engine.call<Library>("library") }.getOrNull()?.let { if (mine == era) read(it) }
+                    if (e.code == "gone") scope.launch { update() }
+                }
+            } finally { edits-- }
+            if (mine != era) return null
+            val p = r?.playlist
+            (p?.id ?: id)?.takeIf { r != null }?.let { k -> library = library.let { l -> l.copy(playlists = if (p == null) l.playlists.filter { it.id != k } else if (l.playlists.any { it.id == k }) l.playlists.map { if (it.id == k) p else it } else l.playlists + p) } }
+            // While more changes are on their way, what's on screen is ahead of the server.
+            relist(id, edits == 0)
+            r
+        }
+    }
+    /** A playlist was made, changed or deleted. */
+    fun relist(id: String?, settled: Boolean) {
+        if (deck.making) return
+        filled++
+        deck.room?.changed(id, settled)
+        if (settled) downloads.check()
+    }
+
     private val items = HashMap<Long, Queued>()
     private var desk: Desk? = null
     var song by mutableStateOf<Queued?>(null); private set
@@ -534,6 +573,9 @@ class Music(val app: Application) {
         }
     }
 
+    /** Where a song is in a list that may have changed since it started. */
+    fun row(s: Queued, l: List<Track>) = if (l.getOrNull(s.index)?.id == s.track.id) s.index else l.indices.filter { l[it].id == s.track.id }.minByOrNull { kotlin.math.abs(it - s.index) } ?: -1
+
     fun songs(r: Record): List<Track> = runCatching {
         if (r.isAlbum) engine.now<List<Track>>("tracks") { put("albums", listOf(r.id)) } else engine.now("playlist_tracks") { put("id", r.id) }
     }.getOrDefault(emptyList())
@@ -553,6 +595,7 @@ class Music(val app: Application) {
         is Go.Play -> listOf(g.it)
         is Go.Group -> g.it.albums.mapNotNull { byID[it]?.record() }
         is Go.By -> library.albums.filter { it.artist == g.name }.sortedByDescending { it.year ?: 0 }.map { it.record() }
+        Go.New -> emptyList()
     }
     fun play(t: Track) { val r = byID[t.album]?.record() ?: return; begin(r, songs(r).indexOfFirst { it.id == t.id }.coerceAtLeast(0)) }
     fun play(t: Track, among: List<Track>) { tell("among") { put("song", t.id); putJsonArray("list") { among.forEach { x -> addJsonArray { add(x.album); add(x.id) } } } } }
@@ -561,7 +604,7 @@ class Music(val app: Application) {
         put("next", next)
         putJsonArray("picks") { for ((r, t) in l) add(buildJsonObject { put("from", json.encodeToJsonElement(r.source)); t?.let { put("at", songs(r).indexOfFirst { s -> s.id == it.id }) } }) }
     }?.items?.size ?: 0
-    fun playNext(id: Long) { tell("play_next") { ids(setOf(id)) } }
+    fun playNext(ids: Set<Long>) { tell("play_next") { ids(ids) } }
 
     private fun JsonObjectBuilder.ids(ids: Set<Long>) { putJsonArray("ids") { ids.forEach { add(it) } } }
     fun remove(ids: Set<Long>) { tell("remove") { ids(ids) } }
@@ -608,9 +651,8 @@ class Music(val app: Application) {
     private var chosen by mutableStateOf(settings.getStringSet("tabs", null)?.let { l -> Tab.entries.filter { it == Tab.Home || it.name in l } } ?: Tab.usual)
     val filledTabs: List<Tab> get() = if (library.albums.isEmpty()) Tab.entries else Tab.entries.filter {
         when (it) {
-            Tab.Home, Tab.Albums -> true
+            Tab.Home, Tab.Albums, Tab.Playlists -> true
             Tab.Artists -> library.artists.isNotEmpty()
-            Tab.Playlists -> library.playlists.isNotEmpty()
             Tab.Collections -> library.collections.isNotEmpty()
         }
     }

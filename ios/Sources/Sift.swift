@@ -29,8 +29,9 @@ final class Sift {
     }
 
     func entries() -> [Entry] {
-        let l = model.here(model.entries(of, sort, filter))
-        whole = max(whole, filter.total)
+        var l = model.here(model.entries(of, sort, filter))
+        if case .playlists = of, !l.isEmpty, !model.offline { l.append(.new) }
+        whole = l.isEmpty && !filter.isOn ? 0 : max(whole, filter.total)
         refresh()
         return l
     }

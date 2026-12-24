@@ -5,8 +5,17 @@ final class TileCell: UICollectionViewCell {
     private let box = UIView(), title = label(.round(14, .semibold)), sub = label(.round(13), grey), note = label(.round(16))
     private let wash = UIImageView()
     private(set) var entry: Entry?
+    /// Four empty places and a plus.
+    private lazy var blank: UIView = {
+        let v = UIView(), plus = UIImageView(image: UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .medium)))
+        for _ in 0..<4 { let q = UIView(); q.backgroundColor = UIColor(white: 0.13, alpha: 1); v.addSubview(q) }
+        plus.tintColor = UIColor(white: 0.82, alpha: 1)
+        plus.contentMode = .center
+        v.addSubview(plus)
+        return v
+    }()
     private let veil = UIView(), dark = CALayer()
-    private var keeps = false, missing = 0.0
+    private var keeps = false, missing = 0.0, blankMade = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -109,8 +118,8 @@ final class TileCell: UICollectionViewCell {
         veil.isHidden = !k
         setNeedsUpdateProperties()
         land()
-        let n = switch e.look { case .mosaic: e.covers.count < 4 ? 1 : 4; case .stack: min(3, e.covers.count); default: 1 }
-        while covers.count < n { let c = CoverView(); covers.append(c) }
+        let n = switch e.look { case .mosaic: e.covers.count < 4 ? 1 : 4; case .stack: min(3, e.covers.count); case .blank: 0; default: 1 }
+        while covers.count < max(1, n) { let c = CoverView(); covers.append(c) }
         for (i, c) in covers.enumerated() {
             guard i < n else { c.removeFromSuperview(); continue }
             box.insertSubview(c, at: 0)
@@ -119,9 +128,12 @@ final class TileCell: UICollectionViewCell {
             c.layer.cornerRadius = e.look == .mosaic && n == 4 ? 0 : coverCorner
             c.shade = e.look == .stack ? [0, 0.3, 0.5][i] : 0
         }
-        box.layer.cornerRadius = e.look == .mosaic ? coverCorner : 0
-        box.clipsToBounds = e.look == .mosaic
-        let hero = e.look == .hero, c = model.colours(e.covers[0])
+        let whole = e.look == .mosaic || e.look == .blank
+        if e.look == .blank { box.addSubview(blank) } else if blankMade { blank.removeFromSuperview() }
+        blankMade = e.look == .blank
+        box.layer.cornerRadius = whole ? coverCorner : 0
+        box.clipsToBounds = whole
+        let hero = e.look == .hero, c = hero ? model.colours(e.covers[0]) : .plain
         wash.isHidden = !hero
         if hero { wash.image = UIImage(cgImage: WashPicture.of(e.covers[0], c)) }
         title.text = e.title
@@ -165,6 +177,10 @@ final class TileCell: UICollectionViewCell {
         lower()
         switch e.look {
         case .mosaic where e.covers.count >= 4: for i in 0..<4 { covers[i].frame = CGRect(x: CGFloat(i % 2) * w / 2, y: CGFloat(i / 2) * w / 2, width: w / 2, height: w / 2) }
+        case .blank:
+            blank.frame = box.bounds
+            let k = (w - 2) / 2
+            for (i, q) in blank.subviews.enumerated() { q.frame = i == 4 ? blank.bounds : CGRect(x: CGFloat(i % 2) * (k + 2), y: CGFloat(i / 2) * (k + 2), width: k, height: k) }
         case .stack:
             for (i, c) in covers.prefix(e.covers.count).enumerated() {
                 let k = 1 - 0.1 * CGFloat(i), s = w * 0.8 * k

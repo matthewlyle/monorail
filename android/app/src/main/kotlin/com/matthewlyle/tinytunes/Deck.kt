@@ -1,5 +1,6 @@
 package com.matthewlyle.tinytunes
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -7,7 +8,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -15,7 +15,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class Shape { Hero, Row, Grid, Songs, Faces }
@@ -38,6 +40,8 @@ sealed interface Kind {
     data object Songs : Kind
     data class By(val name: String) : Kind
     data object Find : Kind
+    /** Picking songs for a new playlist. */
+    data object New : Kind
 }
 
 /** A tab, or something opened over one. It keeps its place while it's out of sight. */
@@ -62,6 +66,9 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
     private var again = emptyList<Entry>()
     private var new = emptyList<Entry>()
     private var made: List<Any?>? = null
+    /** Here you pick the songs for a new playlist. */
+    var start by mutableStateOf<Start?>(null); private set
+    private fun begin(title: String) { if (start?.era != music.era) start = Start(title) }
     val isHome get() = kind == Kind.Of(Tab.Home) && !deep
 
     val open = Animatable(1f)
@@ -77,7 +84,11 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
         val sifted = made != null && made!![4] != now[4]
         made = now
         when (kind) {
-            is Kind.Of -> if (isHome) { if (home) Lists.home().let { (a, n) -> again = a; new = n }; shelves = home() } else grid(sift!!.entries(), sifted)
+            is Kind.Of -> if (isHome) { if (home) Lists.home().let { (a, n) -> again = a; new = n }; shelves = home() } else {
+                val e = sift!!.entries(); val makes = kind.tab == Tab.Playlists && !music.offline && music.library.albums.isNotEmpty()
+                grid(if (makes && e.isNotEmpty()) e + Lists.new else e, sifted)
+                if (makes && e.isEmpty()) { count = null; begin("Make your first playlist") } else start = null
+            }
             is Kind.Inside -> grid(kind.it.albums.mapNotNull(music.byID::get).filter { !music.offline || it.id in music.downloads.some }.map { Lists.tile(it) })
             Kind.Songs -> shelves = listOf(Shelf("", Shape.Songs, tracks = music.downloads.picked)).filter { !it.isEmpty }
             is Kind.By -> {
@@ -89,15 +100,16 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
                     Shelf("Similar artists you have", Shape.Faces, near = f?.similar.orEmpty().filter { n -> music.library.albums.any { it.artist == n.name && (!music.offline || it.id in music.downloads.some) } }),
                 ).filter { !it.isEmpty }
             }
+            Kind.New -> begin("No songs yet")
             Kind.Find -> {}
         }
     }
 
-    private fun grid(e: List<Entry>, sifted: Boolean = false) { sit(e, sifted); shelves = listOf(Shelf("", Shape.Grid, e, stays = sift?.isNarrow == true)).filter { !it.isEmpty }; count = e.size }
+    private fun grid(e: List<Entry>, sifted: Boolean = false) { sit(e, sifted); shelves = listOf(Shelf("", Shape.Grid, e, stays = sift?.isNarrow == true)).filter { !it.isEmpty }; count = e.count { it.go != Go.New } }
 
     private fun home(): List<Shelf> = (listOf(
         Shelf("", Shape.Hero, again.take(1)), Shelf("Pick up again", Shape.Row, again.drop(1)), Shelf("Downloaded", Shape.Row, music.downloads.saved, keeps = true), Shelf("Newly added", Shape.Row, new),
-    ) + music.filledTabs.filter { it !in music.bar }.map { t -> Shelf(t.title, Shape.Row, Lists.ask(t.title.lowercase(), Sort.Played).first.filter { e -> !music.offline || e.go !is Go.By || music.library.albums.any { it.artist == e.go.name && it.id in music.downloads.some } }.take(20), list = t) }).filter { !it.isEmpty }
+    ) + music.filledTabs.filter { it !in music.bar }.map { t -> Shelf(t.title, Shape.Row, Lists.ask(t.title.lowercase(), Sort.Played).first.filter { e -> !music.offline || e.go !is Go.By || music.library.albums.any { it.artist == e.go.name && it.id in music.downloads.some } }.take(20) + listOfNotNull(Lists.new.takeIf { t == Tab.Playlists && !music.offline }), list = t) }).filter { !it.isEmpty }
 
     val bare get() = when ((kind as? Kind.Of)?.tab) {
         Tab.Artists -> "Artists with a downloaded album show here when you're offline."
@@ -174,9 +186,17 @@ class Deck(val motion: CoroutineScope) {
         filming = true
         try { kotlinx.coroutines.withTimeoutOrNull(400) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; runCatching { layer?.toImageBitmap() }.getOrNull() } } finally { filming = false }
     }
+    /** Songs waiting for you to choose a playlist for them. */
+    var adding by mutableStateOf<List<Track>?>(null)
+    var question by mutableStateOf<Question?>(null)
+    /** A new playlist is being saved, or is still coming together on screen. */
+    var making = false; private set
+    var gather by mutableStateOf<Gathering?>(null); private set
     /** Goes up when something lands in the small player. */
     var landed by mutableIntStateOf(0)
-    var saying by mutableStateOf<String?>(null); private set
+    var saying by mutableStateOf<Said?>(null); private set
+    /** Where the pill goes instead of the top, while there's something up there to tap. */
+    var low by mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
     var pointed by mutableIntStateOf(0)
     var slim by mutableStateOf(false)
     var was by mutableStateOf<Page?>(null)
@@ -223,7 +243,62 @@ class Deck(val motion: CoroutineScope) {
     fun toHome() { stacks.clear(); Flying.on = false; tab = Tab.Home; for (p in roots.values) p.list.requestScrollToItem(0); page.rows.clear(); page.read(fresh = true) }
 
     private var quiet: Job? = null
-    fun say(t: String) { quiet?.cancel(); saying = t; announce(t); quiet = motion.launch { delay(2400); saying = null } }
+    fun say(t: String) = say(Said(t))
+    fun say(s: Said) {
+        quiet?.cancel()
+        saying = s
+        announce(s.text)
+        val m = music.app.getSystemService(android.view.accessibility.AccessibilityManager::class.java); val most = if (s.button == null) 3000 else 5000
+        val time = if (s.button != null && m.isTouchExplorationEnabled) 20_000 else m.getRecommendedTimeoutMillis(most, android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or if (s.button != null) android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)
+        quiet = motion.launch { delay(time.toLong()); saying = null }
+    }
+    fun hush() { quiet?.cancel(); saying = null }
+
+    /** `from` is where its picture is now. */
+    fun make(title: String, l: List<Track>, from: Rect?) {
+        if (making) return
+        making = true
+        val start = page.start
+        motion.launch {
+            val art = async { music.pieces(l) }
+            val p = music.make(title, l); val (top, rest) = art.await()
+            if (p == null) {
+                question = null; making = false; start?.making = false
+                Touch.no()
+                return@launch music.relist(null, true)
+            }
+            announce("Made ${p.title}")
+            if (calm) { question = null; unveil(); Touch.done(); return@launch made(p) }
+            gather = Gathering(p.title, p.count, top, rest, from, {
+                unveil()
+                // The page it goes to has to be laid out before it says where.
+                val k = if (room == null) page.reveal(p.record()) else null
+                if (k == null) made(p) else away = k
+                repeat(3) { androidx.compose.runtime.withFrameNanos { } }
+                if (k != null) Spots.of(k)?.let { it to coverCorner.value } ?: null.also { away = null; made(p) } else saidCover()?.let { it to 5f }
+            }) { away = null; gather = null }
+            question = null
+            // By then it's dark enough not to see the page change.
+            delay((250 * Checks.slow).toLong())
+            unveil()
+        }
+    }
+    private fun made(p: Playlist) = say(Said("Made ${p.title}", p.covers.mapNotNull(music.byID::get), "Open") { show(p.record()) })
+    /** The page you picked songs on gives way to the one with the new playlist on it. */
+    private fun unveil() {
+        if (!making) return
+        making = false
+        page.let { p -> if (p.kind == Kind.New) stacks[tab] = stacks[tab].orEmpty() - p }
+        music.relist(null, true)
+        page.read()
+    }
+    /** Opens it from anywhere, in place of what's open. */
+    private fun show(r: Record) {
+        motion.launch {
+            room?.let { if (it.record == r) return@launch it.queue.shut(); it.leave(plain = true); androidx.compose.runtime.snapshotFlow { room }.first { x -> x == null } }
+            open(r, null, null)
+        }
+    }
 
     fun open(r: Record, page: Page?, spot: String?) {
         if (room != null) return
@@ -244,6 +319,7 @@ class Deck(val motion: CoroutineScope) {
             is Go.Play -> open(g.it, page, spot)
             is Go.Group -> if (g.it === picked) push(Page(Kind.Songs, picked.title), Spots.of(spot)) else push(Page(Kind.Inside(g.it), g.it.title), Spots.of(spot))
             is Go.By -> if (shelf.keeps) { Touch.tap(); music.playKept(g.name) } else push(Page.by(g.name), if (e.look == Look.Face) null else Spots.of(spot))
+            Go.New -> push(Page(Kind.New, "New Playlist"), Spots.of(spot))
         }
     }
 
@@ -259,9 +335,14 @@ class Deck(val motion: CoroutineScope) {
     fun picks(record: Record? = null, song: Track? = null, artist: String? = null, play: () -> Unit, add: (Boolean) -> Unit): List<Pick> {
         val radio = song?.let { t -> { Touch.tap(); music.startRadio(t); announce("${t.title} radio") } } ?: artist?.let { a -> { radio(a) } }
         val last = record?.let(::keeping) ?: song?.let(::keeping) ?: artist?.let { keeping(it) } ?: emptyList()
+        val put = song?.let { t -> adding { listOf(t) } } ?: record?.takeIf { it.isAlbum }?.let { r -> adding { music.songs(r) } } ?: emptyList()
         return listOf(Pick("Play", R.drawable.ic_play_arrow) { Touch.tap(); play() }, Pick("Play Next", R.drawable.ic_playlist_play) { add(true) }, Pick("Add to Queue", R.drawable.ic_playlist_add) { add(false) }) +
-            listOfNotNull(song?.let { t -> if (music.isLiked(t)) Pick("Unlike", R.drawable.ic_favorite_fill) { Touch.tap(); music.like(t) } else Pick("Like", R.drawable.ic_favorite) { Touch.tap(); music.like(t) } }, radio?.let { Pick("Start Radio", R.drawable.ic_graphic_eq, act = it) }) + last.mapIndexed { i, p -> if (i == 0) Pick(p.name, p.icon, true, act = p.act) else p }
+            listOfNotNull(song?.let { t -> if (music.isLiked(t)) Pick("Unlike", R.drawable.ic_favorite_fill) { Touch.tap(); music.like(t) } else Pick("Like", R.drawable.ic_favorite) { Touch.tap(); music.like(t) } }, radio?.let { Pick("Start Radio", R.drawable.ic_graphic_eq, act = it) }) + apart(put) + apart(last) + apart(record?.let(::editing) ?: emptyList())
     }
+    fun apart(l: List<Pick>) = l.mapIndexed { i, p -> if (i == 0) Pick(p.name, p.icon, true, p.on, p.act) else p }
+    /** Both of these need the server. */
+    fun adding(l: () -> List<Track>) = if (music.offline) emptyList() else listOf(Pick("Add to Playlist…", R.drawable.ic_add) { Touch.tap(); adding = l() })
+    fun editing(r: Record): List<Pick> = if (!music.mayEdit(r)) emptyList() else listOf(Pick("Rename…", R.drawable.ic_edit) { question = Question.Rename(music.playlist(r)!!) }, Pick("Delete Playlist…", R.drawable.ic_delete) { question = Question.Delete(music.playlist(r)!!) })
 
     private fun states(s: Keep, get: Pick?, done: List<Pick>, stop: Pick) = when (s) {
         Keep.None -> listOfNotNull(get)

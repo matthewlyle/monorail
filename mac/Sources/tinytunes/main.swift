@@ -35,7 +35,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [model, window] e in
             if e.window === window { model.flight?.end() }
-            return e.window === window && SettingsWindow.open == nil && !model.searching && model.view?.queue.takes(e) == true ? nil : e
+            return e.window === window && SettingsWindow.open == nil && !model.searching && model.question == nil && model.view?.moment.gather == nil && model.view?.queue.takes(e) == true ? nil : e
         }
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model, window] e in if e.window === window, SettingsWindow.open == nil { model.scrolled(e) }; return e }
         if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil { Bench.run(model, window) }

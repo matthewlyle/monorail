@@ -69,6 +69,9 @@ fun Modifier.spot(k: String): Modifier = onPlaced { Spots.put(k, it) }.graphicsL
         e.look == Look.Mosaic && e.covers.size >= 4 -> Column(modifier.clip(RoundedCornerShape(coverCorner))) {
             for (y in 0..1) Row(Modifier.weight(1f)) { for (x in 0..1) CoverArt(e.covers[y * 2 + x], Modifier.weight(1f).fillMaxHeight(), shape = RectangleShape) }
         }
+        e.look == Look.Blank -> Column(modifier.clip(RoundedCornerShape(coverCorner)), Arrangement.spacedBy(2.dp)) {
+            for (y in 0..1) Row(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { for (x in 0..1) Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1F1F1F)), Alignment.Center) { if (x + y == 0) Icon(R.drawable.ic_add, 24.dp, Color(0xFFE3E3E3)) } }
+        }
         e.look == Look.Stack -> androidx.compose.ui.layout.Layout({ e.covers.take(3).asReversed().forEachIndexed { j, a -> CoverArt(a, shade = listOf(0f, 0.3f, 0.5f)[minOf(3, e.covers.size) - 1 - j]) } }, modifier) { m, c ->
             val w = c.maxWidth; val n = m.size
             val p = m.mapIndexed { j, x -> val i = n - 1 - j; val s = (w * 0.8f * (1 - 0.1f * i)).toInt(); Triple(i, s, x.measure(androidx.compose.ui.unit.Constraints.fixed(s, s))) }
@@ -93,6 +96,7 @@ fun arriving(g: Go): Pair<Float, String?> {
     return when (g) {
         is Go.By -> left(d.state(g.name), d.progress(g.name))
         is Go.Play -> left(d.state(g.it), d.progress(g.it))
+        Go.New -> 0f to null
         is Go.Group -> { val l = d.picked; val n = l.count { d.mark(it) == Keep.Done }; 0f to if (n == l.size) null else "$n of ${count(l.size, "song")}" }
     }
 }
@@ -150,6 +154,7 @@ private const val BLEND = 0.36f
 }
 
 private fun hold(e: Entry, shelf: Shelf, k: String) {
+    if (e.go == Go.New) return
     val at = Spots.of(k) ?: return
     Touch.lift()
     val go = e.go

@@ -9,7 +9,7 @@ The rule is in `../CLAUDE.md`: a change is for every platform, and this table ch
 - **No:** it doesn't belong there, and why.
 - **Ask:** missing, and Matt hasn't decided.
 
-Android has only been checked in a simulator with a pretend server, by the session that built it, on 23 December 2026. None of it has run on a real phone.
+Android has only been checked in a simulator with a pretend server, by the session that built it, on 24 December 2026. None of it has run on a real phone.
 
 | Feature | Mac | iPhone | Android |
 |---|---|---|---|
@@ -28,6 +28,9 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Singles and EPs always show, with no switch to hide them | Yes | Yes | Yes |
 | Filtering albums | Yes | Yes | Yes |
 | Liking songs, and Liked Songs first in Playlists | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
+| Adding songs, albums and queued songs to a playlist, with Undo | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
+| Making a playlist: the first one, the New Playlist tile, Save as Playlist, and the moment it's made | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
+| Renaming, deleting, reordering and removing songs in your own playlists | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |
 | Artist pages | Yes | Yes | Yes |
 | Artist pages in the middle, not from the left | Yes | Yes | Yes |
 | Popular songs on an artist's page, with a switch in Settings | Untested: against a real Plex server | Untested: against a real Plex server | Untested: against a real Plex server |

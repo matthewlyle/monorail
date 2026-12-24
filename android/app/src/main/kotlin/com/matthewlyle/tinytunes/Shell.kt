@@ -132,11 +132,11 @@ var wantsRoom by mutableStateOf(false)
         if (d.room == null) d.openPlaying()
     }
     PredictiveBackHandler(d.room != null || d.stack.size > 1 || d.tab != Tab.Home) { l ->
-        val r = d.room; val q = r != null && r.queue.isOpen
+        val r = d.room; val q = r != null && r.queue.isOpen; val sorts = r != null && !q && r.sorting
         try {
             l.collect { e -> val p = e.progress; val left = e.swipeEdge == androidx.activity.BackEventCompat.EDGE_LEFT
-                if (q) r!!.queue.back = p else if (r != null) r.lean(p, left, e.touchY) else if (d.stack.size > 1) { d.backLeft = left; d.back = p } }
-            when { q -> r!!.queue.shut(); r != null -> r.leave(); d.stack.size > 1 -> d.pop(); d.tab == null -> d.select(d.last); else -> d.select(Tab.Home) }
+                if (q) r!!.queue.back = p else if (sorts) Unit else if (r != null) r.lean(p, left, e.touchY) else if (d.stack.size > 1) { d.backLeft = left; d.back = p } }
+            when { q -> r!!.queue.shut(); sorts -> r!!.sort(false); r != null -> r.leave(); d.stack.size > 1 -> d.pop(); d.tab == null -> d.select(d.last); else -> d.select(Tab.Home) }
         } catch (e: CancellationException) { if (q) r!!.queue.unback() else if (r != null) r.unlean() else d.motion.launch { androidx.compose.animation.core.animate(d.back, 0f, animationSpec = spring(0.3f)) { v, _ -> d.back = v } } }
     }
     val scroll = remember { object : NestedScrollConnection { var run = 0f
@@ -147,7 +147,7 @@ var wantsRoom by mutableStateOf(false)
     } }
     val r = d.room
     val view = LocalView.current
-    val dark = r != null && r.tone.isLight && r.open.targetValue == 1f && !r.queue.over && r.pullY.value < 60 && d.menu == null
+    val dark = r != null && r.tone.isLight && r.open.targetValue == 1f && !r.queue.over && r.pullY.value < 60 && d.menu == null && d.question == null && d.adding == null && d.gather == null
     SideEffect { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).run { isAppearanceLightStatusBars = dark; isAppearanceLightNavigationBars = dark && !r!!.queue.isOpen } } }
 
     val film = androidx.compose.ui.graphics.rememberGraphicsLayer(); SideEffect { d.layer = film }
@@ -184,7 +184,7 @@ var wantsRoom by mutableStateOf(false)
         FilterSheet(d)
         SettingsSheet(d)
         DealView(d)
-        Saying(d, top)
+        Above(d, top)
     }
 }
 
@@ -197,7 +197,7 @@ var wantsRoom by mutableStateOf(false)
 }
 
 /** Puts something in a place that moves, without composing it again. */
-private fun Modifier.put(r: () -> Rect) = layout { m, c -> val x = r(); val p = m.measure(Constraints.fixed(x.width.roundToInt().coerceAtLeast(0), x.height.roundToInt().coerceAtLeast(0))); layout(c.maxWidth, c.maxHeight) { p.place(x.left.roundToInt(), x.top.roundToInt()) } }
+fun Modifier.put(r: () -> Rect) = layout { m, c -> val x = r(); val p = m.measure(Constraints.fixed(x.width.roundToInt().coerceAtLeast(0), x.height.roundToInt().coerceAtLeast(0))); layout(c.maxWidth, c.maxHeight) { p.place(x.left.roundToInt(), x.top.roundToInt()) } }
 private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), alpha = 0.5f)
 
 @Composable private fun Bar(d: Deck, has: Boolean, foot: Dp, modifier: Modifier) {
@@ -266,14 +266,6 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
     if (p > 0) Box(Modifier.fillMaxWidth().offset(y = top - 13.dp).height(18.dp).graphicsLayer { alpha = p.coerceIn(0f, 1f); if (!calm) { val s = mix(0.7f, 1f, p) * pop.value; scaleX = s; scaleY = s; translationY = (1 - p) * -14.dp.toPx() } }.semantics { liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
         val c = androidx.compose.ui.graphics.lerp(grey, Color.White, glow.value)
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) { if (off) Icon(R.drawable.ic_wifi_off, 14.dp, c); Words(said, round(13, 600), c) }
-    }
-}
-
-@Composable private fun Saying(d: Deck, top: Dp) {
-    var said by remember { mutableStateOf("") }; d.saying?.let { said = it }
-    val p by animateFloatAsState(if (d.saying != null) 1f else 0f, if (d.saying != null) spring(0.45f, 0.25f) else tween(250), label = "say")
-    if (p > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 60.dp).offset(y = top + 6.dp).graphicsLayer { alpha = p.coerceIn(0f, 1f); if (!calm) { val s = mix(0.8f, 1f, p); scaleX = s; scaleY = s; translationY = (1 - p) * -30.dp.toPx() } }, Alignment.Center) {
-        Words(said, round(15, 600, align = TextAlign.Center), modifier = Modifier.dropShadow(RoundedCornerShape(22.dp), shadow).background(raised, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 11.dp), lines = 3)
     }
 }
 

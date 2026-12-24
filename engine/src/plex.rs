@@ -117,11 +117,17 @@ pub struct Item {
     pub rating_count: Value,
     pub user_rating: Value,
     pub last_rated_at: Value,
+    pub smart: Value,
+    /// Which of a playlist's songs this is, as the same one can be there twice.
+    #[serde(rename = "playlistItemID")]
+    pub playlist_item: Value,
     #[serde(rename = "Media")]
     pub media: Vec<Media>,
     #[serde(rename = "Genre")]
     pub genres: Vec<Tag>,
 }
+
+impl Item { pub fn place(&self) -> String { self.playlist_item.as_u64().map_or_else(String::new, |n| n.to_string()) } }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -172,6 +178,14 @@ fn play_query(p: &Play) -> String {
 fn item(v: Value) -> Option<Item> {
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     serde_json::from_value(v).ok().filter(|i: &Item| !i.rating_key.is_empty() && digits(&i.rating_key) && digits(&i.parent_rating_key))
+}
+
+fn escape(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+fn songs(s: &Server, tracks: &[String]) -> String {
+    escape(&format!("server://{}/com.plexapp.plugins.library/library/metadata/{}", s.id, tracks.join(",")))
 }
 
 fn tiers(l: &[Connection]) -> Vec<(u8, String)> {
@@ -417,6 +431,40 @@ impl Client {
     pub fn items(&self, s: &Server, path: &str) -> Result<Vec<Item>> {
         let r: Reply<Value> = self.get(&format!("{}{path}", s.url), Some(&s.token))?;
         Ok(r.container.metadata.into_iter().filter_map(item).collect())
+    }
+
+    pub fn playlist_items(&self, s: &Server, id: &str) -> Result<Vec<Item>> { self.items(s, &format!("/playlists/{id}/items")) }
+
+    pub fn make_playlist(&self, s: &Server, title: &str, tracks: &[String]) -> Result<String> {
+        let mut r = self.agent.post(format!("{}/playlists?type=audio&smart=0&title={}&uri={}", s.url, escape(title), songs(s, tracks)))
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Token", &s.token).send_empty().map_err(fail)?;
+        let r: Reply<Value> = r.body_mut().read_json().map_err(fail)?;
+        r.container.metadata.into_iter().find_map(item).map(|p| p.rating_key).ok_or_else(|| "bad reply".into())
+    }
+    pub fn add_to_playlist(&self, s: &Server, id: &str, tracks: &[String]) -> Result<()> { self.put(s, &format!("/playlists/{id}/items?uri={}", songs(s, tracks))) }
+    pub fn rename_playlist(&self, s: &Server, id: &str, title: &str) -> Result<()> { self.put(s, &format!("/playlists/{id}?title={}", escape(title))) }
+    /// Without `after` it goes first.
+    pub fn move_in_playlist(&self, s: &Server, id: &str, place: &str, after: Option<&str>) -> Result<()> {
+        if place.is_empty() { return Err("bad reply".into()) }
+        self.put(s, &format!("/playlists/{id}/items/{place}/move{}", after.map_or(String::new(), |a| format!("?after={a}"))))
+    }
+    pub fn remove_from_playlist(&self, s: &Server, id: &str, place: &str) -> Result<()> {
+        // Without a place, this would be the address of every song in it.
+        if place.is_empty() { return Err("bad reply".into()) }
+        self.delete(s, &format!("/playlists/{id}/items/{place}"))
+    }
+    pub fn delete_playlist(&self, s: &Server, id: &str) -> Result<()> { self.delete(s, &format!("/playlists/{id}")) }
+
+    fn put(&self, s: &Server, path: &str) -> Result<()> {
+        self.agent.put(format!("{}{path}", s.url))
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Token", &s.token).send_empty().map(drop).map_err(fail)
+    }
+    fn delete(&self, s: &Server, path: &str) -> Result<()> {
+        self.agent.delete(format!("{}{path}", s.url))
+            .header("Accept", "application/json").header("X-Plex-Client-Identifier", &self.id).header("X-Plex-Product", "tinytunes")
+            .header("X-Plex-Token", &s.token).call().map(drop).map_err(fail)
     }
 
     pub fn nearest(&self, s: &Server, id: &str) -> Result<Vec<String>> {

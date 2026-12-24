@@ -4,6 +4,8 @@ enum Go: Hashable {
     case record(Record)
     case collection(Collection)
     case artist(String)
+    /// Making a playlist.
+    case new
 }
 
 struct Record: Hashable {
@@ -20,7 +22,7 @@ struct Record: Hashable {
 }
 
 struct Entry {
-    enum Look { case cover, mosaic, stack, hero, face }
+    enum Look { case cover, mosaic, stack, hero, face, blank }
     let go: Go, title: String, sub: String, covers: [Album], look: Look
     /// Shown large while scrolling quickly.
     var mark = ""
@@ -28,6 +30,8 @@ struct Entry {
     var note: String { paused.map { "Paused at \($0)" } ?? "" }
     var from: Double { if case .record(let r) = go { r.from } else { 0 } }
     var photo: String? = nil
+
+    static let new = Entry(go: .new, title: "New Playlist", sub: "Pick some songs", covers: [], look: .blank)
 }
 
 /// One song on its way to playing, playing, or played. `record` is what it was started from: a record or a playlist.
@@ -65,7 +69,10 @@ nonisolated struct Radio: Codable, Equatable, Sendable {
 }
 
 nonisolated struct Hit: Decodable, Sendable, Identifiable {
-    enum Kind: String, Decodable, Sendable { case artist, record, song, playlist, collection }
+    enum Kind: String, Decodable, Sendable {
+        case artist, record, song, playlist, collection
+        var name: String { self == .record ? "Album" : rawValue.capitalized }
+    }
     let kind: Kind, title: String, album: String, n: Int
     private let key: String
     var id: String { kind.rawValue + key + album }

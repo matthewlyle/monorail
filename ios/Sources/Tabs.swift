@@ -169,13 +169,26 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
 
     private var rows: [Page.Shelf] {
         model.filledTabs.filter { !model.bar.contains($0) }.map { t in
-            Page.Shelf(name: t.name, shape: .row, entries: Array(model.here(model.entries(t.listing!, .played)).prefix(20)), list: t)
+            Page.Shelf(name: t.name, shape: .row, entries: Array(model.here(model.entries(t.listing!, .played)).prefix(20)) + (t == .playlists && !model.offline ? [.new] : []), list: t)
         }
     }
 
     func liked() {
         retab()
         pages[Tab.playlists.rawValue].regather()
+    }
+
+    /// A playlist was made, changed or deleted.
+    func relist() {
+        retab()
+        fillHome()
+        for case let n as UINavigationController in tabs.compactMap(\.viewController) { for case let p as Page in n.viewControllers where p.name == Tab.playlists.name { p.regather() } }
+    }
+    func pushNew() { push(StarterPage(), from: nil) }
+    func dropNew() {
+        guard let p = page as? StarterPage else { return }
+        p.navigationController?.popViewController(animated: false)
+        view.layoutIfNeeded()
     }
 
     /// Home changes when you go to it, never under your finger.

@@ -46,7 +46,7 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
     val id: String, val album: String, val title: String, val artist: String? = null, val number: Int = 0, val ms: Long = 0, val part: String = "",
     val kbps: Int? = null, val bytes: Long? = null,
 )
-@Serializable data class Playlist(val id: String, val title: String, val count: Int, val covers: List<String>, val added: Long = 0, val played: Long? = null)
+@Serializable data class Playlist(val id: String, val title: String, val count: Int, val covers: List<String>, val added: Long = 0, val played: Long? = null, /** You may change it. */ val yours: Boolean = false)
 @Serializable data class Collection(val id: String, val title: String, val albums: List<String>, val added: Long = 0)
 @Serializable data class Person(val name: String, val photo: String? = null)
 @Serializable data class Library(

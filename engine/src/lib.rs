@@ -11,6 +11,7 @@ mod likes;
 mod libraries;
 mod lists;
 mod live;
+mod playlists;
 pub mod plex;
 mod radio;
 mod search;
@@ -24,7 +25,7 @@ pub use libraries::App;
 use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 /// The size a grid cover is stored at. Colours are always worked out from this copy.
 const SMALL: u32 = 320;
@@ -86,8 +87,15 @@ pub struct Playlist {
     pub played: Option<u64>,
     #[serde(default)]
     pub added: u64,
+    /// Its songs are chosen by rules in Plex, so it can't be changed here.
+    #[serde(default)]
+    pub smart: bool,
+    /// When you last changed it in this app.
+    #[serde(default)]
+    pub touched: Option<u64>,
     pub tracks: Vec<Track>,
 }
+impl Playlist { fn yours(&self) -> bool { !self.smart && self.id != likes::ID } }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Collection {
@@ -144,6 +152,9 @@ pub struct Engine {
     /// Locked before the library, by whatever changes both.
     likes: Mutex<Vec<likes::Like>>,
     rating: Mutex<()>,
+    /// Locked before everything else, by whatever changes a playlist on the server.
+    editing: Mutex<()>,
+    edits: AtomicU64,
     live: Arc<live::Live>,
     learning: Mutex<()>,
     /// Set when the library has just been fetched, so opening it doesn't fetch it again.
@@ -190,6 +201,13 @@ enum Request {
     /// The reply is when you did, and Liked Songs as it is now, which is nothing without any.
     Like { track: String, on: bool },
     SendLikes,
+    /// Changes a playlist, on the server and then here. The reply is how it is now, and how many songs were added.
+    Playlist { #[serde(flatten)] act: playlists::Act },
+    InPlaylists { tracks: Vec<String> },
+    /// Songs to start a playlist with. Each page has others.
+    Picks { page: usize },
+    /// Songs to add, by their name, artist or album.
+    FindSongs { text: String },
     Sync,
     Search { text: String, limit: usize },
     RadioStart { artist: String, #[serde(default)] only: Option<HashSet<String>> },
@@ -261,7 +279,7 @@ fn save<T: Serialize>(p: &Path, v: &T) -> Result<()> {
 fn shown(p: &Playlist) -> Value {
     let mut covers: Vec<&str> = Vec::new();
     for t in &p.tracks { if covers.len() < 4 && !covers.contains(&t.album.as_str()) { covers.push(&t.album) } }
-    json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers, "added": p.added, "played": p.played })
+    json!({ "id": p.id, "title": p.title, "count": p.tracks.len(), "covers": covers, "added": p.added, "played": p.played, "yours": p.yours() })
 }
 
 fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Album>, HashMap<String, Vec<Track>>) {
@@ -315,6 +333,8 @@ impl Engine {
             reporting: Mutex::new(()),
             likes: Mutex::new(likes),
             rating: Mutex::new(()),
+            editing: Mutex::new(()),
+            edits: AtomicU64::new(0),
             learning: Mutex::new(()),
             fresh: AtomicBool::new(false),
             reached: AtomicU32::new(0),
@@ -413,7 +433,16 @@ impl Engine {
                 .map(|t| (t.rating_key.clone(), t.last_rated_at.as_u64().or_else(|| old.liked.get(&t.rating_key).copied()).unwrap_or(0))).collect()
         };
         let (albums, tracks) = arrange(artists, albums?, tracks);
-        let (playlists, collections) = self.lists(&s, &albums)?;
+        let mut edits = self.edits.load(Ordering::SeqCst);
+        let (mut playlists, mut collections) = self.lists(&s, &albums)?;
+        // A playlist changed while they were being read, so what was read may be from before.
+        let _still = loop {
+            let g = self.editing.lock().unwrap();
+            if edits == self.edits.load(Ordering::SeqCst) { break g }
+            edits = self.edits.load(Ordering::SeqCst);
+            drop(g);
+            (playlists, collections) = self.lists(&s, &albums)?;
+        };
         let mut l = Library { server: s.id, albums, tracks, playlists, collections, artists: people, liked };
         // Signed out, or moved to another library, in the meantime.
         self.server()?;
@@ -440,10 +469,8 @@ impl Engine {
         let old = self.library.read().unwrap();
         let mut p: Vec<Playlist> = playlists.into_iter().zip(&mut inside).filter_map(|(p, items)| {
             let Some(items) = items else { return old.playlists.iter().find(|o| o.id == p.rating_key).cloned() };
-            Some(Playlist { id: p.rating_key, title: p.title, played: p.last_viewed_at, added: p.added_at, tracks: items.into_iter().filter(|t| known.contains(t.parent_rating_key.as_str())).filter_map(|t| file(t.media).map(|(part, kbps, bytes)| Track {
-                part, kbps, bytes, id: t.rating_key, album: t.parent_rating_key, title: t.title, artist: Some(t.original_title.unwrap_or(t.grandparent_title)),
-                disc: t.parent_index, number: t.index, ms: t.duration.unwrap_or(0), played: t.last_viewed_at, plays: t.view_count, fans: t.rating_count.as_u64().unwrap_or(0),
-            })).collect() })
+            let touched = old.playlists.iter().find(|o| o.id == p.rating_key).and_then(|o| o.touched);
+            Some(playlists::fill(p, items, &known, touched))
         }).filter(|p| !p.tracks.is_empty()).collect();
         p.sort_by_key(|p| (std::cmp::Reverse(p.played), p.title.to_lowercase()));
         let mut c: Vec<Collection> = collections.into_iter().zip(inside).filter_map(|(c, items)| {
@@ -760,6 +787,15 @@ impl Engine {
             }
             Request::Like { track, on } => self.like(track, on),
             Request::SendLikes => { self.send_likes(); Ok(Value::Null) }
+            Request::Playlist { act } => self.edit(act),
+            Request::InPlaylists { tracks } => Ok(json!(playlists::having(&self.library.read().unwrap(), &tracks))),
+            Request::Picks { page } => v(serde_json::to_value(playlists::picks(&self.library.read().unwrap(), page))),
+            Request::FindSongs { text } => {
+                // In the order everything else locks them.
+                let l = self.library.read().unwrap();
+                let i = self.index.read().unwrap();
+                v(serde_json::to_value(playlists::matching(&l, i.find(&text, 100))))
+            }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
             Request::Artist { name, ask } => self.artist(&name, ask),
             Request::PrepareArtists => { self.prepare_artists(); Ok(Value::Null) }

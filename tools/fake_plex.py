@@ -11,7 +11,11 @@ if os.environ.get('AS'):
     R=dict(R,albums=[dict(a,id=new[a['id']]) for a in R['albums'][300:512]],tracks=[dict(t,id=next(tids),a=new[t['a']]) for t in R['tracks'] if t['a'] in new],pls=[],cols=[],views=[])
 AL={a['id']:a for a in R['albums']};AR={a['artist']:a['sort'] for a in R['albums']}
 PL={}
-for p in R['pls']:PL.setdefault(p['pid'],(p['title'],[]))[1].append(p['t'])
+for p in R['pls']:PL.setdefault(p['pid'],[p['title'],[]])[1].append([len(PL)*100000+p['t'],p['t']])
+# NOPLS=1 is someone who hasn't made one. Changes are listed at /edits.
+if os.environ.get('NOPLS'):PL={}
+EDITS=[];ROWS=[10**9];SMART={k for k,(n,l) in PL.items() if n=='Recently Played'}
+def listed(k):n,l=PL[k];return dict(ratingKey=str(k),title=n,smart=k in SMART,leafCount=len(l),addedAt=1600000000+int(k)*7919%90000000)
 CO={}
 for c in R['cols']:CO.setdefault(c['cid'],(c['title'],[]))[1].append(c['a'])
 VW={};VN={(v['artist'],v['album'],v['title']):v['n'] for v in R['views']}
@@ -85,7 +89,7 @@ class H(BaseHTTPRequestHandler):
         # Somewhere else a song's address can send the app, with moved=1. It should never hear the key.
         if u.path=='/else':HOW['told']=HOW.get('told',0)+(s.headers.get('X-Plex-Token') is not None);return s.out(open(SONG,'rb').read(),'audio/flac')
         if u.path=='/outs':return s.out(json.dumps({'outs':HOW.get('outs',0),'told':HOW.get('told',0)}).encode(),'application/json')
-        if u.path not in ('/identity','/rates','/plays','/shows','/parts','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
+        if u.path not in ('/identity','/rates','/plays','/shows','/parts','/edits','/do') and s.headers.get('X-Plex-Token')!='test' and not (loose and q.get('X-Plex-Token')==['transient-test']):return s.out(b'','text/plain',401)
         if u.path=='/plextv/api/v2/users/signout' and s.command=='DELETE':HOW['outs']=HOW.get('outs',0)+1;return s.out(b'','text/plain',204)
         # A stand-in for plex.tv, with this server and the second one.
         # nopass=1 takes the Plex Pass away, and nosync=1 is a server that doesn't allow downloads.
@@ -103,7 +107,7 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/plays':return j({'plays':PLAYS})
         if u.path=='/shows':return j({'shows':SHOWS,'on':list(ON.values())})
         if u.path=='/do':
-            for k in('allow','empty','alone','mine','theirs','plexoff','late','broken','busy','nodb','dark','slow','noparts','nosmall','nopass','nosync','end','moved'):
+            for k in('allow','empty','alone','mine','theirs','plexoff','late','broken','busy','nodb','dark','slow','noparts','nosmall','nopass','nosync','end','moved','nolists'):
                 if k in q:HOW[k]=q[k][0]=='1'
             if 'played' in q:heard(int(q['played'][0]),int(q['at'][0]))
             return j({})
@@ -150,8 +154,29 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/library/sections' and HOW.get('empty'):return j({'Directory':[{'key':'1','type':'movie'}]})
         if u.path=='/library/sections':return j({'Directory':[{'key':'1','type':'movie'}]+([] if 'AS' in os.environ or HOW.get('alone') else [{'key':'3','type':'artist','title':'Live recordings'}])+[{'key':'5','type':'artist','title':'Music'}]+[{'key':str(20+i),'type':'artist','title':f'More {i+1}'} for i in range(int(os.environ.get('MORE','0')))]})
         if re.match(r'/(playlists|library/collections)/',u.path) and random.random()<float(os.environ.get('FLAKY','0')):return self.send_error(503)
-        if u.path=='/playlists':return j({'Metadata':[dict(ratingKey=str(k),title=n,leafCount=len(l),addedAt=1600000000+int(k)*7919%90000000) for k,(n,l) in PL.items()]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
-        if m:=re.match(r'/playlists/(\d+)/items',u.path):return j({'Metadata':[track(TR[i]) for i in PL.get(int(m[1]),('',[]))[1] if i in TR]})
+        if u.path=='/edits':return j({'edits':EDITS,'lists':{n:[i for _,i in l] for n,l in PL.values()}})
+        if u.path.startswith('/playlists') and s.command!='GET':
+            if HOW.get('busy'):return s.out(b'','text/plain',503)
+            if HOW.get('nolists'):return s.out(b'','text/plain',403)
+            w=u.path.split('/')[2:];k=int(w[0]) if w else max(PL,default=700000)+1;EDITS.append([s.command,u.path,q.get('title',[None])[0]])
+            if 'uri' in q:
+                m=re.match(r'server://([^/]+)/com\.plexapp\.plugins\.library/library/metadata/([\d,]+)$',q['uri'][0])
+                if not m or m[1]!=os.environ.get('AS','fake'):return s.out(b'','text/plain',400)
+                new=[int(i) for i in m[2].split(',')]
+            if not w and s.command=='POST' and q['type']==['audio'] and q['smart']==['0']:PL[k]=[q['title'][0],[]]
+            if k not in PL:return s.out(b'','text/plain',404)
+            if k in SMART:return s.out(b'','text/plain',400)
+            l=PL[k][1];at=lambda n:next(i for i,x in enumerate(l) if x[0]==int(n))
+            if 'uri' in q:
+                for i in new:ROWS[0]+=1;l.append([ROWS[0],i])
+            elif w[-1]=='move':x=l.pop(at(w[2]));l.insert(at(q['after'][0])+1 if 'after' in q else 0,x)
+            elif s.command=='DELETE' and len(w)==3:l.pop(at(w[2]))
+            elif s.command=='DELETE' and len(w)==1:PL.pop(k);return s.out(b'','text/plain',204)
+            elif 'title' in q:PL[k][0]=q['title'][0]
+            return j({'Metadata':[listed(k)]})
+        if u.path=='/playlists':return j({'Metadata':[listed(k) for k in PL]+[dict(ratingKey='0',title='Empty',leafCount=0)]})
+        if m:=re.match(r'/playlists/(\d+)$',u.path):return j({'Metadata':[listed(int(m[1]))]}) if int(m[1]) in PL else s.out(b'','text/plain',404)
+        if m:=re.match(r'/playlists/(\d+)/items',u.path):return j({'Metadata':[dict(track(TR[i]),playlistItemID=n) for n,i in PL.get(int(m[1]),('',[]))[1] if i in TR]})
         if u.path=='/library/sections/5/collections':return j({'Metadata':[dict(ratingKey=str(k),title=n,addedAt=1600000000+int(k)*7919%90000000) for k,(n,l) in CO.items()]})
         if m:=re.match(r'/library/collections/(\d+)/children',u.path):return j({'Metadata':[dict(ratingKey=str(i),title='') for i in CO[int(m[1])][1]]})
         if u.path.endswith('/all') and q.get('X-Plex-Container-Size')==['0']:return j({'totalSize':13 if '/3/' in u.path else len(R['albums'])})

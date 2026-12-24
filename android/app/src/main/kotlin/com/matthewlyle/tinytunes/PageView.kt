@@ -171,6 +171,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
                 }
             }
         }
+        p.start?.let { s -> androidx.compose.runtime.key(s) { Box(Modifier.padding(top = top + 22.dp + Type.tall(44, 34))) { StarterView(s, bottom) } } }
         if (pinch.ghostInFront) Ghost(pinch)
         pinch.title?.let { g -> Box(Modifier.fillMaxSize().graphicsLayer { with(pinch) { placeTitle() } }.drawBehind { clipRect(bottom = pinch.titleEnd) { drawImage(g) } }) }
         if (lead == null) {

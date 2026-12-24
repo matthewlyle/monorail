@@ -541,6 +541,7 @@ private struct SongRow: View {
             Button("Play") { model.play(track) }
             Button("Play Next") { model.enqueue(track, next: true) }
             Button("Add to Queue") { model.enqueue(track) }
+            AddMenu(model: model, songs: [track])
             Divider()
             Button(model.isLiked(track) ? "Unlike" : "Like") { model.like(track) }
             Button("Start Radio") { model.startRadio(track) }
