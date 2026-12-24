@@ -37,15 +37,15 @@ class Queued(val item: Item, val album: Album, val record: Record) {
 }
 
 enum class Tab(val title: String, val icon: Int) {
-    Home("Home", R.drawable.ic_home), Albums("Albums", R.drawable.ic_album), Artists("Artists", R.drawable.ic_artist),
-    Playlists("Playlists", R.drawable.ic_queue_music), Collections("Collections", R.drawable.ic_stacks);
+    Home(Say.home, R.drawable.ic_home), Albums(Say.albumsTab, R.drawable.ic_album), Artists(Say.artistsTab, R.drawable.ic_artist),
+    Playlists(Say.playlistsTab, R.drawable.ic_queue_music), Collections(Say.collectionsTab, R.drawable.ic_stacks);
     companion object { val usual = listOf(Home, Albums, Playlists, Collections); const val MOST = 4 }
 }
 
-enum class Sort(val title: String, val code: String) { Artist("Artist", "artist"), Title("Title", "title"), Year("Year", "year"), Added("Newly added", "added"), Played("Last played", "played") }
+enum class Sort(val title: String, val code: String) { Artist(Say.artist, "artist"), Title(Say.title, "title"), Year(Say.year, "year"), Added(Say.newlyAdded, "added"), Played(Say.lastPlayed, "played") }
 
 /** Stands for the songs you picked one at a time. */
-val picked = Collection("picked", "Songs", emptyList())
+val picked = Collection("picked", Say.songsTitle, emptyList())
 
 fun Album.record(start: Int = 0, from: Double = 0.0) = Record(Record.ALBUM, id, title, artist, artist, listOf(id), start, from)
-fun Playlist.record() = Record(Record.PLAYLIST, id, title, count(count, "song"), null, covers)
+fun Playlist.record() = Record(Record.PLAYLIST, id, title, Say.songs(count), null, covers)

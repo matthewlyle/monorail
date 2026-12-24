@@ -1,0 +1,341 @@
+Every word in Monorail, for the Mac, iPhone and Android apps.
+
+Change the text after the =, then run `python3 tools/words.py`. The name before the = is only for the code.
+{title} is filled in by the app. Where there's a |, the first is for one and the second for any other number.
+A few words can't live here. `python3 tools/words.py` says which, at the top of the file.
+
+[The app]
+app = Monorail
+plex = Plex
+home = Home
+albumsTab = Albums
+artistsTab = Artists
+playlistsTab = Playlists
+collectionsTab = Collections
+search = Search
+settings = Settings
+library = Library
+
+[Counting]
+songs = {n} song | {n} songs
+albums = {n} album | {n} albums
+songsUntil = {n} song, until {time} | {n} songs, until {time}
+of = {n} of {all}
+ofSongs = {n} of {all} songs
+percent = {n} percent
+
+[Buttons]
+play = Play
+pause = Pause
+playOrPause = Play or pause
+playNext = Play Next
+addToQueue = Add to Queue
+addSongToQueue = Add {title} to Queue
+startRadio = Start Radio
+like = Like
+unlike = Unlike
+likeSong = Like {title}
+unlikeSong = Unlike {title}
+next = Next
+previous = Previous
+nextAlbum = Next album
+previousAlbum = Previous album
+open = Open
+back = Back
+backTo = Back to {title}
+close = Close
+cancel = Cancel
+done = Done
+undo = Undo
+more = More
+moreFor = More for {title}
+menu = Menu
+clear = Clear
+remove = Remove
+removeThing = Remove {title}
+removeSongs = Remove {n} Songs
+moveUp = Move Up
+moveDown = Move Down
+tryAgain = Try again
+tryAgainMenu = Try Again
+stop = Stop
+
+[Welcome]
+signIn = Sign in with Plex
+finishInBrowser = Finish in your browser, then come back.
+finishOnPlex = Finish on Plex's page.
+openPlexAgain = Open Plex again
+findingLibraries = Finding your libraries
+chooseLibrary = Choose a library
+chooseLater = You can change it later in Settings.
+chooseAnother = Choose another
+signedInAs = Signed in as {name}
+signedIn = Signed in
+signOut = Sign out
+gettingYourAlbums = Getting your albums
+getting = Getting {what}
+gettingOf = Getting {n} of {what}
+gettingNow = getting {what}
+readingLibrary = Reading your library
+noLibraries = No music libraries
+noLibrariesWhy = Your Plex account can't open any. Add music to your server, or ask someone to share theirs with you.
+checkAgain = Check again
+
+[When something can't be reached]
+cantReach = Can't reach {name}
+cantReachPlex = Can't reach Plex
+cantReachPlexNow = Can't reach Plex.
+couldntReachPlex = Couldn't reach Plex.
+cantReachServer = Can't reach your Plex server
+cantReachServerNow = Can't reach your Plex server.
+couldntGetLibrary = Couldn't get that library.
+checkInternet = Check your internet connection.
+checkServer = Make sure it's turned on and connected to the internet.
+checkSharedServer = Ask whoever shares it to check that it's on.
+
+[Home and lists]
+pickUpAgain = Pick up again
+newlyAdded = Newly added
+downloaded = Downloaded
+liked = Liked
+likedSongs = Liked Songs
+songsTitle = Songs
+popular = Popular
+similarArtists = Similar artists you have
+nothingMatches = Nothing matches.
+nothingInLibraryMatches = Nothing in your library matches.
+nothingDownloadedMatches = Nothing you've downloaded matches.
+showAllOfIt = Show all of it
+showAllOfThem = Show all of them
+showLess = Show less
+showsAllOfIt = Shows all of it
+showsAllOfThem = Shows all of them
+showsLess = Shows less
+playsIt = Plays it
+playsRadio = Plays them and artists who sound alike
+openAlbum = Open the album
+opensAlbum = Opens the album
+openArtist = Open the artist
+offlineAlbums = Albums you download show here when you're offline.
+offlineArtists = Artists with a downloaded album show here when you're offline.
+offlinePlaylists = Playlists you download show here when you're offline.
+offlineCollections = Collections with a downloaded album show here when you're offline.
+
+[Search]
+album = Album
+song = Song
+playlist = Playlist
+collection = Collection
+returnOpens = Return opens.
+returnPlays = Return plays. Shift-Return adds to the queue.
+returnDoesAll = Return opens. Command-Return plays. Shift-Return adds to the queue.
+
+[Sorting and filters]
+sort = Sort
+changesOrder = Changes the order
+artist = Artist
+title = Title
+name = Name
+year = Year
+lastPlayed = Last played
+filter = Filter
+filters = Filters
+clearFilters = Clear filters
+genre = Genre
+decade = Decade
+onlyShow = Only show
+notPlayed = Not played
+lossless = Lossless
+pickAsMany = Pick as many as you like.
+noYear = No year
+noDate = No date
+today = Today
+yesterday = Yesterday
+
+[What's playing]
+nowPlaying = Now playing
+openPlaying = Open what's playing
+playingSong = Playing: {title}, {artist}
+time = Time
+pausedAt = Paused at {time}
+pausedAtIn = Paused at {time} in {title}
+pausedIn = Paused in {title}
+notDownloaded = Not downloaded
+showTabs = Show the tabs
+
+[Queue]
+queue = Queue
+queueEmpty = Queue, empty
+queueNext = Queue, next is {title}
+closeQueue = Close the queue
+upNext = Up next
+now = Now
+played = Played
+spokenPlayed = played
+spokenPlaying = playing
+on = on
+off = off
+similar = Similar
+similarNext = Then something similar
+fromRadio = From the radio
+nothingQueued = Nothing queued
+queueHint = Hold an album or a song and choose Add to Queue.
+queueHintMac = Right-click an album or a song and choose Add to Queue.
+keepsGoing = Keeps going
+lastSong = This is the last song
+findSimilar = Find something else similar
+pickOthers = Pick other songs
+saveAsPlaylist = Save as Playlist
+addedToQueue = Added to queue
+playingNext = Playing next
+
+[Radio]
+radio = Radio
+radioOf = {name} radio
+getNewSongs = Get New Songs
+downloadRadio = Download Radio
+downloadRadioButton = Download radio
+downloadRadioOf = Download {name} radio
+removeRadio = Remove Downloaded Radio
+stopRadio = Stop Downloading Radio
+radioOnWiFi = {name} radio will download on Wi-Fi
+downloadingRadio = Downloading radio
+downloadingRadioOf = Downloading {name} radio
+couldntDownloadRadio = Couldn't download {name} radio
+downloadedRadioOf = Downloaded {name} radio
+radioDownloaded = Radio downloaded
+radioWaiting = Radio, waiting
+radioWaitingWiFi = Radio, waiting for Wi-Fi
+radioFull = Radio, no space left
+radioStuck = Some of the radio's songs couldn't be downloaded
+
+[Playlists]
+newPlaylist = New Playlist
+newPlaylistMenu = New Playlist…
+pickSongs = Pick some songs
+firstPlaylist = Make your first playlist
+noSongsYet = No songs yet
+pickToStart = Pick a few songs to start
+addMoreOrName = Add more, or name it
+giveName = Give it a name
+playlistName = Playlist name
+makePlaylist = Make Playlist
+findSong = Find a song
+showOthers = Show other songs
+addIt = Add it to the playlist
+addsIt = Adds it to the playlist
+takeOut = Take it out
+takesOut = Takes it out of the playlist
+songAdded = {title} added
+made = Made {title}
+addToPlaylist = Add to Playlist
+addToPlaylistMenu = Add to Playlist…
+addedTo = Added to {title}
+songsAddedTo = {songs} added to {title}
+alreadyIn = Already in {title}
+removeFromPlaylist = Remove from Playlist
+removedFrom = Removed from {title}
+editSongs = Edit Songs
+rename = Rename
+renameMenu = Rename…
+renamePlaylist = Rename Playlist
+delete = Delete
+deletePlaylist = Delete Playlist
+deletePlaylistMenu = Delete Playlist…
+deleteQuestion = Delete {title}?
+deleteWhy = It's deleted from Plex too. The songs stay in your library.
+deleted = {title} deleted
+cantMakePlaylists = This server doesn't let you make playlists
+cantChangePlaylist = Plex doesn't let you change this playlist
+playlistGone = That playlist isn't in Plex any more
+playlistChanged = It was changed on another device, so try again
+couldntSave = That couldn't be saved
+
+[Downloads]
+download = Download
+downloading = Downloading
+downloadedThing = Downloaded {title}
+downloads = Downloads
+isDownloaded = {what} downloaded
+ofDownloaded = {n} of {all} downloaded
+removeDownload = Remove Download
+stopDownloading = Stop Downloading
+waiting = Waiting
+waitingWiFi = Waiting for Wi-Fi
+noSpace = No space left
+couldntFinish = Couldn't finish
+couldntDownload = Couldn't be downloaded
+someCouldntDownload = Some songs couldn't be downloaded
+
+[Speakers]
+speakers = Speakers
+playOn = Play on
+playHereToo = Play here too
+stopHere = Stop here
+chooseSpeaker = Choose where it plays
+playingOn = Playing on {names}
+playingInAnotherRoom = Playing in another room
+thisDevice = This {device}
+volume = Volume {n}
+airPlay = AirPlay
+cantReachRoom = Can't reach {name}.
+cantReachRoomPaused = Can't reach {name}. Paused on this {device}.
+cantPlaySong = {name} couldn't play this song.
+wontLetIn = Your Plex server wouldn't let {name} in. Paused on this {device}.
+playingElse = {name} is playing something else. Paused on this {device}.
+
+[Settings]
+downloadsAndData = Downloads and data
+offline = Offline
+offlineWhy = Only what you've downloaded
+smallerSongs = Smaller songs on mobile data
+downloadOnMobile = Download on mobile data
+removeAll = Remove all
+removeAllQuestion = Remove every download?
+removeAllWhy = This covers all your libraries. Nothing on your server changes.
+show = Show
+popularSongs = Popular songs
+onArtistPage = On an artist's page
+tabs = Tabs
+tabsMost = Tabs (3 max)
+tabsFull = Three fit beside Home. Switch one off first.
+libraryIs = Library, {name}, {more}
+showLibraries = Show every library
+showsLibraries = Shows every library
+showsAllLibraries = Shows all your libraries.
+sharedWithYou = Shared with you
+cantBeReached = Can't be reached
+hasToBeOn = It has to be on for its libraries to show.
+changingLibrary = Changing library stops the music and empties the queue.
+signOutQuestion = Sign out of Plex?
+signOutWhy = The music stops. Nothing on your server changes.
+signOutWhyDownloads = The music stops and your downloads are removed. Nothing on your server changes.
+
+[Updates]
+updateReady = Update ready
+updateWaiting = An update is ready
+updateWhenQuit = It installs when you quit.
+updateCloses = Monorail closes to install it.
+updateNow = Update
+restart = Restart
+updateFailed = The update couldn't be installed
+
+[The Mac's menus]
+aboutApp = About Monorail
+checkForUpdates = Check for Updates…
+settingsMenu = Settings…
+hideApp = Hide Monorail
+quitApp = Quit Monorail
+viewMenu = View
+largerCovers = Larger Covers
+smallerCovers = Smaller Covers
+songMenu = Song
+windowMenu = Window
+minimize = Minimize
+zoom = Zoom
+
+[iPhone's Spotlight search]
+spotlightArtist = Artist, {albums}
+spotlightAlbum = Album, {artist}
+spotlightPlaylist = Playlist, {songs}
+spotlightCollection = Collection, {albums}

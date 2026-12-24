@@ -6,6 +6,7 @@ A music player for your own Plex library, on Mac, iPhone and Android. It's a per
 - `mac/`: the Mac app. `mac/build.sh run` builds and opens it.
 - `ios/`: the iPhone app.
 - `android/`: the Android app. Build it with `./gradlew assembleRelease` and copy the result to `android/Monorail.apk`, which `android/try.sh` opens in a pretend Pixel.
+- `words.txt`: every word in the apps. `tools/words.py` turns it into the code each app reads.
 - `docs/platforms.md`: which app has which feature. `CLAUDE.md` has the rule that keeps them in step.
 - `docs/`: what the app does (`app.md`), how its colours work (`colour.md`), and the plans for iPhone (`iphone.md`) and Android (`android.md`).
 - `mockups/`, which the docs mention, isn't here, because the mockups are full of real album covers.

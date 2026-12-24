@@ -131,13 +131,13 @@ class Downloads(private val m: Music) {
 
     val saved: List<Entry> get() = seen {
         val l = picked; val albums = l.mapNotNull { m.byID[it.album] }.distinct()
-        val one = if (albums.isEmpty()) emptyList() else listOf(Entry(Go.Group(com.matthewlyle.tinytunes.picked), "Songs", count(l.size, "song"), if (albums.size == 1) albums else List(4) { albums[if (albums.size == 2 && it > 1) 3 - it else it % albums.size] }, Look.Mosaic))
+        val one = if (albums.isEmpty()) emptyList() else listOf(Entry(Go.Group(com.matthewlyle.tinytunes.picked), Say.songsTitle, Say.songs(l.size), if (albums.size == 1) albums else List(4) { albums[if (albums.size == 2 && it > 1) 3 - it else it % albums.size] }, Look.Mosaic))
         one + wants.reversed().filter { it.song == null }.mapNotNull { w ->
             when {
                 w.radio -> {
                     val n = (if (m.offline) ready(w.id) else songs(w.id)).size
                     val newest = m.library.albums.filter { it.artist == w.id }.maxByOrNull { it.year ?: 0 }
-                    if (n == 0 || newest == null) null else Entry(Go.By(w.id), w.id, "Radio" + DOT + count(n, "song"), listOf(newest), Look.Face, photo = m.library.artists.find { it.name == w.id }?.photo)
+                    if (n == 0 || newest == null) null else Entry(Go.By(w.id), w.id, Say.radio + DOT + Say.songs(n), listOf(newest), Look.Face, photo = m.library.artists.find { it.name == w.id }?.photo)
                 }
                 w.playlist -> m.library.playlists.find { it.id == w.id }?.let(Lists::tile)
                 else -> m.byID[w.id]?.let { Lists.tile(it) }
@@ -311,7 +311,7 @@ class Downloads(private val m: Music) {
         c.instanceFollowRedirects = false
         c.readTimeout = 30_000
         c.setRequestProperty("X-Plex-Token", s.token)
-        c.setRequestProperty("X-Plex-Product", "Monorail")
+        c.setRequestProperty("X-Plex-Product", Say.app)
         try {
             if (c.responseCode !in 200..299) throw IOException("status ${c.responseCode}")
             val all = c.contentLengthLong.takeIf { it > 0 } ?: t.bytes ?: 0
@@ -362,7 +362,7 @@ class DownloadJob : JobService() {
         fun begin(c: Context, roams: Boolean) {
             if (current != null || asked) return
             asked = true
-            c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("downloads", "Downloads", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            c.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("downloads", Say.downloads, NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
             val net = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).apply { if (!roams && Checks.server == null) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }.build()
             val j = JobInfo.Builder(1, ComponentName(c, DownloadJob::class.java)).setUserInitiated(true).setRequiredNetwork(net).setEstimatedNetworkBytes(JobInfo.NETWORK_BYTES_UNKNOWN.toLong(), JobInfo.NETWORK_BYTES_UNKNOWN.toLong())
             // Refused when the app is out of sight. The songs still arrive while it's open.
@@ -379,9 +379,9 @@ class DownloadJob : JobService() {
             if (d.began == 0) return null
             val open = PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val stop = PendingIntent.getBroadcast(c, 2, Intent("com.matthewlyle.tinytunes.STOP").setPackage(c.packageName), PendingIntent.FLAG_IMMUTABLE)
-            return Notification.Builder(c, "downloads").setSmallIcon(R.drawable.ic_arrow_downward).setContentTitle("Downloading").setContentText("${(d.done + 1).coerceAtMost(d.began)} of ${d.began}")
+            return Notification.Builder(c, "downloads").setSmallIcon(R.drawable.ic_arrow_downward).setContentTitle(Say.downloading).setContentText(Say.of((d.done + 1).coerceAtMost(d.began), d.began))
                 .setProgress(d.began, d.done, false).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).setCategory(Notification.CATEGORY_PROGRESS)
-                .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build()
+                .addAction(Notification.Action.Builder(null, Say.stop, stop).build()).build()
         }
         fun listen(c: Context) {
             c.registerReceiver(object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { music.downloads.stop() } }, IntentFilter("com.matthewlyle.tinytunes.STOP"), Context.RECEIVER_NOT_EXPORTED)

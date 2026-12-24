@@ -243,7 +243,7 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
             base = System.currentTimeMillis() + (music.player.left * 1000).toLong()
             val n = music.queue.size; val end = base + music.queue.sumOf { it.track.ms.toLong() }
-            until = if (n > 0) "${count(n, "song")}, until ${time(end)}" else if (music.song == null) "Nothing queued" else if (music.radio != null && music.goesOn) "Keeps going" else "This is the last song"
+            until = if (n > 0) Say.songsUntil(n, time(end)) else if (music.song == null) Say.nothingQueued else if (music.radio != null && music.goesOn) Say.keepsGoing else Say.lastSong
         }
     }
 
@@ -340,7 +340,7 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     @Composable fun View(top: Dp, low: Dp, cover: () -> Rect) {
         val density = LocalDensity.current; val window = LocalWindowInfo.current.containerSize; val large = Type.isLarge; val measure = rememberTextMeasurer(); val g = density.density; val context = LocalContext.current
         val one = Type.tall(22, 17); val other = Type.tall(19, 15); val head = Type.tall(40, 34); val until0 = Type.tall(23, 17); val foot = 148.dp + Controls.time(); val tail = if (large) 14.dp + Type.tall(22, 17) * 2 else 36.dp + Type.tall(22, 17); val none = Type.tall(30, 20)
-        val hint = "Hold an album or a song and choose Add to Queue."
+        val hint = Say.queueHint
         val s = remember(density, window, top, low) { with(density) { Size0(window.width.toFloat(), window.height - low.toPx(), max(28.dp.toPx(), top.toPx() + 4.dp.toPx()), g, one.toPx(), other.toPx(), head.toPx(), until0.toPx(), foot.toPx(), tail.toPx(), none.toPx(), measure.measure(hint, round(16), constraints = Constraints(maxWidth = window.width - 72.dp.roundToPx()), density = density).size.height.toFloat()) } }
         if (m !== s) { m = s; if (isOpen && !small) { plan(); place(false) } }
         val format = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }; time = { format.format(java.util.Date(it)) }
@@ -357,13 +357,13 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
                 transformOrigin = TransformOrigin(s.button.center.x / size.width, s.button.center.y / size.height); scaleX = bump.value; scaleY = bump.value
                 clip = true; shape = Cut(r, if (calm && v > 0) 40 * g else mix(22 * g, 40 * g, v.coerceIn(0f, 1f))); alpha = if (calm && v > 0) v else 1f
             }.drawBehind { drawRect(Color.Black) }) {
-                if (small && (isOpen || p.value > 0)) Card(s, hint) else if (isOpen || cells.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { paneTitle = "Up next" }.graphicsLayer { translationY = pull.value + back * 90 * g; alpha = fade.value }.gestures(s)) {
+                if (small && (isOpen || p.value > 0)) Card(s, hint) else if (isOpen || cells.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { paneTitle = Say.upNext }.graphicsLayer { translationY = pull.value + back * 90 * g; alpha = fade.value }.gestures(s)) {
                     Box(Modifier.graphicsLayer { translationX = 20 * g; translationY = s.top - 4 * g; alpha = ((p.value - 0.25f) / 0.5f).coerceIn(0f, 1f) }) {
                         Row(Modifier.width(with(density) { (s.w - 40 * g).toDp() }), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                            Words("Up next", round(34, 700), modifier = Modifier.weight(1f).semantics { heading() })
+                            Words(Say.upNext, round(34, 700), modifier = Modifier.weight(1f).semantics { heading() })
                             val any = music.queued.isNotEmpty()
                             if (!music.offline) androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides Density(g, density.fontScale.coerceAtMost(1.2f))) {
-                                Box(Modifier.graphicsLayer { alpha = if (any) 1f else 0.4f }.press(small = 0.94f, enabled = any) { Touch.tap(); deck.question = Question.Name(music.queued) }.background(Color.White.copy(alpha = 0.14f), CircleShape).height(36.dp).padding(horizontal = 14.dp), Alignment.Center) { Words("Save as Playlist", round(15, 600)) }
+                                Box(Modifier.graphicsLayer { alpha = if (any) 1f else 0.4f }.press(small = 0.94f, enabled = any) { Touch.tap(); deck.question = Question.Name(music.queued) }.background(Color.White.copy(alpha = 0.14f), CircleShape).height(36.dp).padding(horizontal = 14.dp), Alignment.Center) { Words(Say.saveAsPlaylist, round(15, 600)) }
                             }
                         }
                     }
@@ -399,10 +399,10 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
             }
         }) {
             Box(Modifier.graphicsLayer { val k = ease((p.value - 0.35f) / 0.6f); translationX = s.card.left + 28 * g + 14 * g * (1 - k); translationY = s.card.top + 28 * g + 22 * g * (1 - k); alpha = if (isOpen) k else fade.value * k }.width(with(d) { (s.card.width - 56 * g).toDp() })) {
-                Words("Nothing queued", round(20, 700), modifier = Modifier.semantics { heading() })
+                Words(Say.nothingQueued, round(20, 700), modifier = Modifier.semantics { heading() })
                 Words(hint, round(16), grey, Modifier.offset(y = with(d) { s.nothing.toDp() } + 6.dp), 6)
             }
-            Box(Modifier.graphicsLayer { translationX = b.left - 2 * g; translationY = b.top - 2 * g }.size(48.dp).press("Close the queue", 0.86f) { shut() }, Alignment.Center) { Swap(if (isOpen) R.drawable.ic_close else R.drawable.ic_queue_music, 24.dp, Color.White) }
+            Box(Modifier.graphicsLayer { translationX = b.left - 2 * g; translationY = b.top - 2 * g }.size(48.dp).press(Say.closeQueue, 0.86f) { shut() }, Alignment.Center) { Swap(if (isOpen) R.drawable.ic_close else R.drawable.ic_queue_music, 24.dp, Color.White) }
         }
     }
 
@@ -420,12 +420,12 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
             val y = top(c); look(c, g, y - offset, if (now || c.held != null) 1f else under(y + c.high)); translationX += 4 * g - c.x.value
         }.clearAndSetSemantics {
             role = Role.Button; contentDescription = "${q.track.title}, ${q.artist}"
-            stateDescription = listOf(when (c.part) { Part.Now -> "Now playing"; Part.Played -> "Played"; Part.Next -> "Up next"; Part.After -> if (music.radio == null) "Similar" else "From the radio" }, `when`).filter { it.isNotEmpty() }.joinToString(", ")
-            onClick(if (now) "Play or pause" else "Play") { tapped(setOf(q.id)); true }
+            stateDescription = listOf(when (c.part) { Part.Now -> Say.nowPlaying; Part.Played -> Say.played; Part.Next -> Say.upNext; Part.After -> if (music.radio == null) Say.similar else Say.fromRadio }, `when`).filter { it.isNotEmpty() }.joinToString(", ")
+            onClick(if (now) Say.playOrPause else Say.play) { tapped(setOf(q.id)); true }
             fun act(n: String, f: () -> Unit) = CustomAccessibilityAction(n) { f(); true }
             fun step(by: Int) { val i = music.queue.indexOfFirst { it.id == q.id }; if (i >= 0 && i + by >= 0) music.move(setOf(q.id), i + by) }
-            val put = if (music.offline) emptyList() else listOf(act("Add to Playlist") { deck.adding = listOf(q.track) })
-            customActions = if (now) put else listOf(act("Play Next") { music.playNext(setOf(q.id)) }) + put + (if (c.part == Part.Next) listOf(act("Move Up") { step(-1) }, act("Move Down") { step(1) }) else emptyList()) + act("Remove") { music.remove(setOf(q.id)) }
+            val put = if (music.offline) emptyList() else listOf(act(Say.addToPlaylist) { deck.adding = listOf(q.track) })
+            customActions = if (now) put else listOf(act(Say.playNext) { music.playNext(setOf(q.id)) }) + put + (if (c.part == Part.Next) listOf(act(Say.moveUp) { step(-1) }, act(Say.moveDown) { step(1) }) else emptyList()) + act(Say.remove) { music.remove(setOf(q.id)) }
         }) {
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 22.dp).graphicsLayer { alpha = if (now) 0f else ((-c.x.value - 16 * g) / (44 * g)).coerceIn(0f, 1f) }) { Icon(R.drawable.ic_delete, 22.dp, grey) }
             Box(Modifier.fillMaxSize().graphicsLayer { translationX = c.x.value; alpha = down }.drawBehind {
@@ -455,11 +455,11 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     }
 
     @Composable private fun Tail(s: Size0, high: Dp, large: Boolean) {
-        val radio = music.radio; val g = s.dp; val spin = remember { Animatable(0f) }; val on by animateFloatAsState(if (music.goesOn) 1f else 0f, tween(180), label = "again"); val name = radio?.let { "${it.name} radio" } ?: "Then something similar"
+        val radio = music.radio; val g = s.dp; val spin = remember { Animatable(0f) }; val on by animateFloatAsState(if (music.goesOn) 1f else 0f, tween(180), label = "again"); val name = radio?.let { Say.radioOf(it.name) } ?: Say.similarNext
         Row(Modifier.width(with(LocalDensity.current) { s.wide.toDp() }).height(high).graphicsLayer { val e = tailRise.value; translationX = 4 * g + (1 - e) * 20 * g; translationY = tailY.value - offset + (1 - e) * 70 * g; alpha = e.coerceIn(0f, 1f) * under(tailY.value + s.tail - 10 * g) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (radio != null) Icon(R.drawable.ic_graphic_eq, 24.dp, grey, Modifier.padding(end = 0.dp))
             Words(name, round(17), grey, Modifier.weight(1f).padding(start = if (radio != null) 9.dp else 0.dp, end = 8.dp), if (large) 2 else 1)
-            Box(Modifier.size(48.dp).graphicsLayer { alpha = on; rotationZ = spin.value }.press(if (radio == null) "Find something else similar" else "Pick other songs", 0.86f, enabled = music.goesOn) { if (!calm) motion.launch { spin.snapTo(-360f); spin.animateTo(0f, spring(0.6f, 0.1f)) }; Touch.tap(); music.refresh() }, Alignment.Center) { Icon(R.drawable.ic_refresh, 24.dp, grey) }
+            Box(Modifier.size(48.dp).graphicsLayer { alpha = on; rotationZ = spin.value }.press(if (radio == null) Say.findSimilar else Say.pickOthers, 0.86f, enabled = music.goesOn) { if (!calm) motion.launch { spin.snapTo(-360f); spin.animateTo(0f, spring(0.6f, 0.1f)) }; Touch.tap(); music.refresh() }, Alignment.Center) { Icon(R.drawable.ic_refresh, 24.dp, grey) }
             Toggle(music.goesOn, name) { music.toggleFollowing() }
         }
     }
@@ -469,8 +469,8 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     /** `at` is the row's place in the list. */
     private fun offer(ids: Set<Long>, part: Part) {
         val l = lines.filter { it.song.id in ids }; val first = l.firstOrNull() ?: return; val s = m; val y = s.portTop + (if (part == Part.Now) pinned(first.y) else first.y) - offset
-        val go = if (part == Part.Now) emptyList() else listOf(Pick("Play Next", R.drawable.ic_playlist_play) { Touch.tap(); music.playNext(ids) })
-        val put = deck.adding { l.map { it.song.track } }; val away = if (part == Part.Now) emptyList() else listOf(Pick("Remove", R.drawable.ic_delete) { Touch.tap(); music.remove(ids) })
+        val go = if (part == Part.Now) emptyList() else listOf(Pick(Say.playNext, R.drawable.ic_playlist_play) { Touch.tap(); music.playNext(ids) })
+        val put = deck.adding { l.map { it.song.track } }; val away = if (part == Part.Now) emptyList() else listOf(Pick(Say.remove, R.drawable.ic_delete) { Touch.tap(); music.remove(ids) })
         val all = go + (if (go.isEmpty()) put else deck.apart(put)) + deck.apart(away)
         if (all.isNotEmpty()) deck.menu = Menu(Rect(Offset(12 * s.dp, y), Size(s.wide, first.high)), { all })
     }

@@ -20,9 +20,10 @@ What Matt asks for is meant for the Mac, iPhone and Android apps, unless they na
 ## Working here
 
 - `docs/app.md` is what the apps do, and the Mac's details. `docs/iphone.md` and `docs/android.md` hold only what differs. **Decided** marks Matt's choices, so don't change those without asking.
-- Commit only when Matt asks. Nothing is pushed.
+- Commit only when Matt asks. Push only when they ask for that too: the repo is public.
 - Check against `tools/fake_plex.py` and `tools/fake_sonos.py`, never Matt's account, server or speakers.
 - Never print or commit `fanart-key.txt`, tokens or server addresses.
 - Never quit a copy of Monorail that Matt has open.
+- Every word someone reads or hears is in `words.txt`. Add or change it there, run `python3 tools/words.py`, and use it as `Say.name`. The top of that script lists the few that can't be.
 - Users read "album", never "record".
 - Comments say only what someone would break something without knowing: a limit, a quirk, a trap. Not what the code does, and no history.

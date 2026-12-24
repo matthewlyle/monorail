@@ -22,7 +22,7 @@ struct Chosen: View {
                     }
                     .font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.leading, 15).padding(.trailing, 12).frame(height: 36).background(.white, in: .capsule)
                 }
-                .buttonStyle(Dip(.black)).fixedSize().accessibilityLabel("Remove \(c.name)")
+                .buttonStyle(Dip(.black)).fixedSize().accessibilityLabel(Say.removeThing(c.name))
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
@@ -41,7 +41,7 @@ struct FilterButton: View {
                 menu.transition(.opacity.animation(.easeOut(duration: 0.16).delay(0.08)))
             } else {
                 Button { model.menu = .filter(filter.id) } label: { icon.contentShape(.circle) }
-                    .buttonStyle(Dip(on ? .black : .white)).foregroundStyle(on ? .black : .white).accessibilityLabel("Filter").accessibilityValue(filter.chosen.map(\.name).joined(separator: ", "))
+                    .buttonStyle(Dip(on ? .black : .white)).foregroundStyle(on ? .black : .white).accessibilityLabel(Say.filter).accessibilityValue(filter.chosen.map(\.name).joined(separator: ", "))
                     .transition(.opacity.animation(.easeOut(duration: 0.1)))
             }
         }
@@ -64,19 +64,19 @@ struct FilterButton: View {
     private var choices: some View {
         VStack(alignment: .leading, spacing: 20) {
             if !filter.genreList.isEmpty {
-                part("Genre") { ForEach(filter.genreList) { g in Pick(name: g.id, count: g.count, total: g.total, on: filter.genres.contains(g.id)) { filter.toggle(genre: g.id) } } }
+                part(Say.genre) { ForEach(filter.genreList) { g in Pick(name: g.id, count: g.count, total: g.total, on: filter.genres.contains(g.id)) { filter.toggle(genre: g.id) } } }
             }
             if !filter.decadeList.isEmpty {
-                part("Decade") { ForEach(filter.decadeList) { d in Pick(name: d.id, count: d.count, total: d.total, on: filter.decades.contains(d.decade)) { filter.toggle(decade: d.decade) } } }
+                part(Say.decade) { ForEach(filter.decadeList) { d in Pick(name: d.id, count: d.count, total: d.total, on: filter.decades.contains(d.decade)) { filter.toggle(decade: d.decade) } } }
             }
-            part("Only show") {
-                Pick(name: "Not played", count: filter.unplayedCount, total: filter.total, on: filter.unplayed) { filter.toggleUnplayed() }
-                Pick(name: "Lossless", count: filter.losslessCount, total: filter.total, on: filter.lossless) { filter.toggleLossless() }
+            part(Say.onlyShow) {
+                Pick(name: Say.notPlayed, count: filter.unplayedCount, total: filter.total, on: filter.unplayed) { filter.toggleUnplayed() }
+                Pick(name: Say.lossless, count: filter.losslessCount, total: filter.total, on: filter.lossless) { filter.toggleLossless() }
             }
             HStack {
-                Text("Pick as many as you like.").font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.67))
+                Text(Say.pickAsMany).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.67))
                 Spacer()
-                Button { filter.clear() } label: { Text("Clear").font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(.white.opacity(0.08), in: .capsule) }
+                Button { filter.clear() } label: { Text(Say.clear).font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(.white.opacity(0.08), in: .capsule) }
                     .buttonStyle(Dip()).opacity(filter.isOn ? 1 : 0).disabled(!filter.isOn).accessibilityHidden(!filter.isOn)
             }
         }
@@ -107,7 +107,7 @@ private struct Pick: View {
             .background(.white.opacity(on ? 1 : over ? 0.15 : 0.08), in: .capsule).contentShape(.capsule)
         }
         .buttonStyle(Dip(lights: false)).opacity(none ? 0.32 : 1).disabled(none).onHover { over = $0 }
-        .accessibilityLabel("\(name), \(Lists.count(count, "album"))").accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel("\(name), \(Say.albums(count))").accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

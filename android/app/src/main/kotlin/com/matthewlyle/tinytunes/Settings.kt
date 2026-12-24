@@ -144,7 +144,7 @@ private val block = RoundedCornerShape(18.dp)
         }
     }
     LaunchedEffect(d.settings) { if (d.settings) inside = false else { delay(1200); if (!d.settings) Piles.clear() } }
-    Sheet(d.settings, "Settings", 0.5f, 0.92f, close, gone = { d.dealt != null }) {
+    Sheet(d.settings, Say.settings, 0.5f, 0.92f, close, gone = { d.dealt != null }) {
         val l = music.listing; val all = l.servers.flatMap { s -> s.libraries.map { Shelfmark(s.id, it.section) } }
         LaunchedEffect(all, music.listed) { Piles.show(all, music.listed) }
         LaunchedEffect(music.heading) { music.heading?.let { m -> Piles.grow(m, l.servers.find { it.id == m.server }?.libraries?.find { it.section == m.section }?.albums ?: 0) } }
@@ -153,40 +153,40 @@ private val block = RoundedCornerShape(18.dp)
         val first = rememberScrollState()
         Leaf(inside, { inside = false }, {
             Row(Modifier.fillMaxWidth().padding(start = 34.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("Settings", round(22, 700), modifier = Modifier.weight(1f).semantics { heading() })
-                RoundButton(R.drawable.ic_close, "Close") { close() }
+                Words(Say.settings, round(22, 700), modifier = Modifier.weight(1f).semantics { heading() })
+                RoundButton(R.drawable.ic_close, Say.close) { close() }
             }
             Column(Modifier.verticalScroll(first).navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 24.dp)) {
                 InUse { Touch.tap(); inside = true }
-                Named("Downloads and data")
+                Named(Say.downloadsAndData)
                 Column(Modifier.background(box, block)) {
-                    Choice("Offline", "Only what you've downloaded", music.staysOffline) { music.stayOffline(!music.staysOffline) }
+                    Choice(Say.offline, Say.offlineWhy, music.staysOffline) { music.stayOffline(!music.staysOffline) }
                     Rule()
-                    Choice("Smaller songs on mobile data", null, music.savesData) { music.savesData(!music.savesData) }
+                    Choice(Say.smallerSongs, null, music.savesData) { music.savesData(!music.savesData) }
                     Rule()
-                    Choice("Download on mobile data", null, music.downloads.roams) { music.downloads.roam(!music.downloads.roams) }
+                    Choice(Say.downloadOnMobile, null, music.downloads.roams) { music.downloads.roam(!music.downloads.roams) }
                     if (used > 0) {
                         Rule()
-                        Ask("${android.text.format.Formatter.formatFileSize(context, used)} downloaded", "Remove all", "Remove every download?", "This covers all your libraries. Nothing on your server changes.") { music.downloads.clear(); used = 0 }
+                        Ask(Say.isDownloaded(android.text.format.Formatter.formatFileSize(context, used)), Say.removeAll, Say.removeAllQuestion, Say.removeAllWhy) { music.downloads.clear(); used = 0 }
                     }
                 }
                 TabPicker()
-                Named("Show")
+                Named(Say.show)
                 Column(Modifier.background(box, block)) {
-                    Choice("Popular songs", "On an artist's page", music.showsPopular) { music.showPopular(!music.showsPopular) }
+                    Choice(Say.popularSongs, Say.onArtistPage, music.showsPopular) { music.showPopular(!music.showsPopular) }
                 }
                 if (Updates.ready) Row(Modifier.padding(top = 20.dp).fillMaxWidth().background(box, block).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Words("Update ready", strong, lines = 2); Words("Monorail closes to install it.", small, grey, lines = 6) }
-                    Pill("Update", true) { Touch.tap(); Updates.update() }
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Words(Say.updateReady, strong, lines = 2); Words(Say.updateCloses, small, grey, lines = 6) }
+                    Pill(Say.updateNow, true) { Touch.tap(); Updates.update() }
                 }
                 Box(Modifier.padding(top = 20.dp).background(box, block)) {
-                    Ask(l.who.ifEmpty { "Plex" }, "Sign out", "Sign out of Plex?", if (used > 0) "The music stops and your downloads are removed. Nothing on your server changes." else "The music stops. Nothing on your server changes.") { d.settings = false; music.signOut() }
+                    Ask(l.who.ifEmpty { Say.plex }, Say.signOut, Say.signOutQuestion, if (used > 0) Say.signOutWhyDownloads else Say.signOutWhy) { d.settings = false; music.signOut() }
                 }
             }
         }) {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 34.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                RoundButton(R.drawable.ic_arrow_back, "Back") { inside = false }
-                Words("Library", round(22, 700), modifier = Modifier.weight(1f).semantics { heading() })
+                RoundButton(R.drawable.ic_arrow_back, Say.back) { inside = false }
+                Words(Say.library, round(22, 700), modifier = Modifier.weight(1f).semantics { heading() })
             }
             val list = rememberScrollState()
             LaunchedEffect(Unit) {
@@ -195,15 +195,15 @@ private val block = RoundedCornerShape(18.dp)
                 list.scrollTo((at.center.y - top.top - list.viewportSize / 2).toInt())
             }
             Column(Modifier.verticalScroll(list).onPlaced { Spots.put("libraries", it) }.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-                if (l.servers.isEmpty()) Row(Modifier.fillMaxWidth().height(110.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (!music.listed) Spinner(grey); Words(if (music.listed) "Can't reach Plex." else "Finding your libraries", small, grey) }
+                if (l.servers.isEmpty()) Row(Modifier.fillMaxWidth().height(110.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (!music.listed) Spinner(grey); Words(if (music.listed) Say.cantReachPlexNow else Say.findingLibraries, small, grey) }
                 l.servers.forEachIndexed { n, s -> key(s.id) {
-                    Named(s.name, if (!s.reached) "Can't be reached" else if (s.owned) null else "Shared with you", if (n == 0) 14.dp else 28.dp)
+                    Named(s.name, if (!s.reached) Say.cantBeReached else if (s.owned) null else Say.sharedWithYou, if (n == 0) 14.dp else 28.dp)
                     Column(Modifier.fillMaxWidth().background(box, block)) {
                         s.libraries.forEachIndexed { i, x -> if (i > 0) Rule(); Shelfrow(s, x) }
-                        if (s.libraries.isEmpty()) Words("It has to be on for its libraries to show.", small, grey, Modifier.padding(horizontal = 14.dp, vertical = 22.dp), 3)
+                        if (s.libraries.isEmpty()) Words(Say.hasToBeOn, small, grey, Modifier.padding(horizontal = 14.dp, vertical = 22.dp), 3)
                     }
                 } }
-                if (l.servers.isNotEmpty()) Words(music.refusal ?: "Changing library stops the music and empties the queue.", small, grey, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), 4)
+                if (l.servers.isNotEmpty()) Words(music.refusal ?: Say.changingLibrary, small, grey, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp), 4)
             }
         }
     }
@@ -229,8 +229,8 @@ private val block = RoundedCornerShape(18.dp)
 
 @Composable private fun InUse(open: () -> Unit) {
     val m = music.shelfmark; val s = music.listing.servers.find { it.id == m?.server }; val x = s?.libraries?.find { it.section == m?.section }
-    val n = count(x?.albums ?: music.library.albums.size, "album"); val under = listOfNotNull(s?.name ?: music.account?.library?.name, n).joinToString(DOT); val name = x?.title ?: music.libraryName.takeIf { it != "Home" } ?: "Library"
-    Row(Modifier.fillMaxWidth().press(small = 0.98f, hint = "Show every library", tap = open).semantics(mergeDescendants = true) { contentDescription = "Library, $name, $under".replace(DOT, ", ") }.background(box, block).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    val n = Say.albums(x?.albums ?: music.library.albums.size); val under = listOfNotNull(s?.name ?: music.account?.library?.name, n).joinToString(DOT); val name = x?.title ?: music.libraryName.takeIf { it != Say.home } ?: Say.library
+    Row(Modifier.fillMaxWidth().press(small = 0.98f, hint = Say.showLibraries, tap = open).semantics(mergeDescendants = true) { contentDescription = Say.libraryIs(name, under).replace(DOT, ", ") }.background(box, block).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Pile(m?.let { Piles.cards[it] }.orEmpty(), 46.dp)
         Column(Modifier.weight(1f).clearAndSetSemantics { }, Arrangement.spacedBy(2.dp)) { Words(name, strong, lines = if (Type.isLarge) 2 else 1); Words(under, round(15, digits = true), grey, lines = if (Type.isLarge) 3 else 1) }
         Icon(R.drawable.ic_chevron_right, 22.dp, grey)
@@ -256,7 +256,7 @@ private val block = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().animateContentSize(spring(0.25f)).padding(horizontal = 14.dp, vertical = if (asking) 14.dp else 10.dp), Arrangement.spacedBy(14.dp)) {
         val words = @Composable { m: Modifier -> Column(m, Arrangement.spacedBy(2.dp)) { Words(if (asking) sure else t, round(17, 600, digits = true), lines = 2); if (asking) Words(why, small, grey, lines = 6) } }
         if (Type.isLarge) { words(Modifier); if (!asking) Pill(button, false) { asking = true } } else Row(Modifier.heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); if (!asking) Pill(button, false) { asking = true } }
-        if (asking) Row(Modifier.bringIntoViewRequester(answers), Arrangement.spacedBy(10.dp)) { Pill("Cancel", false, Modifier.weight(1f)) { asking = false }; Pill(button, true, Modifier.weight(1f)) { Touch.done(); asking = false; act() } }
+        if (asking) Row(Modifier.bringIntoViewRequester(answers), Arrangement.spacedBy(10.dp)) { Pill(Say.cancel, false, Modifier.weight(1f)) { asking = false }; Pill(button, true, Modifier.weight(1f)) { Touch.done(); asking = false; act() } }
     }
 }
 
@@ -265,12 +265,12 @@ private val block = RoundedCornerShape(18.dp)
     var full by remember { mutableIntStateOf(0) }; val lit = remember { Animatable(0f) }; val bump = remember { Animatable(1f) }
     LaunchedEffect(full) { if (full > 0) { launch { lit.to(1f, tween(120)); delay(1400); lit.to(0f, tween(600)) }; if (!calm) { bump.to(0.94f, tween(100)); bump.to(1f, spring(0.4f, 0.4f)) } } }
     val scale = LocalConfiguration.current.fontScale; val slim = scale <= 1.15f; val across = if (slim) 4 else if (Type.isLarge) 1 else 2; val gap = if (slim) 6.dp else 10.dp
-    Named("Tabs (3 max)", lit = lit.value)
+    Named(Say.tabsMost, lit = lit.value)
     Column(if (slim) Modifier.background(box, RoundedCornerShape(22.dp)).padding(8.dp) else Modifier, Arrangement.spacedBy(gap)) {
         for (l in music.filledTabs.drop(1).chunked(across)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
             for (t in l) key(t) {
                 val on = t in music.bar; val back by animateColorAsState(if (on) Color.White else box, tween(160), label = "tab"); val ink by animateColorAsState(if (on) Color.Black else grey, tween(160), label = "ink")
-                val tile = Modifier.weight(1f).graphicsLayer { if (on) { scaleX = bump.value; scaleY = bump.value } }.press(role = Role.Checkbox) { if (!on && music.bar.size == Tab.MOST) { Touch.no(); full++; announce("Three fit beside Home. Switch one off first.") } else { Touch.step(); music.choose(t) } }.semantics { selected = on }
+                val tile = Modifier.weight(1f).graphicsLayer { if (on) { scaleX = bump.value; scaleY = bump.value } }.press(role = Role.Checkbox) { if (!on && music.bar.size == Tab.MOST) { Touch.no(); full++; announce(Say.tabsFull) } else { Touch.step(); music.choose(t) } }.semantics { selected = on }
                 if (slim) Column(tile.background(back, RoundedCornerShape(15.dp)).height(66.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(t.icon, 24.dp, ink); Words(t.title, round(12, 600), ink) }
                 else Column(tile.background(back, block).heightIn(min = 88.dp).padding(14.dp), Arrangement.spacedBy(10.dp)) { Icon(t.icon, 28.dp, ink); Words(t.title, strong, ink) }
             }
@@ -294,16 +294,16 @@ private val block = RoundedCornerShape(18.dp)
 
 /** One library. While it's fetched, its row grows and covers fall onto its pile. With `after`, its first covers drop in that many milliseconds later. */
 @Composable fun Shelfrow(s: Listing.Place, l: Listing.Shelf, after: Int? = null) {
-    val m = Shelfmark(s.id, l.section); val big = Piles.growing == m; val on = music.heading == null && music.shelfmark == m; val n = count(l.albums, "album"); val v by animateFloatAsState(if (big) 1f else 0f, spring(0.45f, if (big) 0.22f else 0f), label = "big")
+    val m = Shelfmark(s.id, l.section); val big = Piles.growing == m; val on = music.heading == null && music.shelfmark == m; val n = Say.albums(l.albums); val v by animateFloatAsState(if (big) 1f else 0f, spring(0.45f, if (big) 0.22f else 0f), label = "big")
     val side = androidx.compose.ui.unit.lerp(46.dp, 116.dp, v.coerceAtLeast(0f))
     val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(big) { if (big) { delay(450); seen.bringIntoView() } }
-    Row(Modifier.fillMaxWidth().bringIntoViewRequester(seen).graphicsLayer { alpha = if (s.reached) 1f else 0.45f }.press(small = 0.98f, enabled = s.reached) { Touch.step(); music.change(m) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "${l.title}, ${if (music.heading == m) "getting " else ""}$n" }
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(seen).graphicsLayer { alpha = if (s.reached) 1f else 0.45f }.press(small = 0.98f, enabled = s.reached) { Touch.step(); music.change(m) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "${l.title}, ${if (music.heading == m) Say.gettingNow(n) else n}" }
         .heightIn(min = androidx.compose.ui.unit.lerp(68.dp, 176.dp, v)).padding(start = androidx.compose.ui.unit.lerp(14.dp, 30.dp, v), end = 14.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(androidx.compose.ui.unit.lerp(14.dp, 28.dp, v)), Alignment.CenterVertically) {
         Pile(if (on) emptyList() else Piles.cards[m].orEmpty(), side, Modifier.spot("pile $m"), m.takeIf { big }, on, after)
         Column(Modifier.weight(1f).clearAndSetSemantics { }, Arrangement.spacedBy(2.dp)) {
             Words(l.title, strong, lines = if (Type.isLarge || big) 2 else 1)
-            Words(if (!big) n else getting(l.albums, Piles.arrived).let { if (" of " in it) it.removePrefix("Getting ") else it }, round(15, digits = true), grey, lines = 2)
+            Words(if (!big) n else getting(l.albums, Piles.arrived, short = true), round(15, digits = true), grey, lines = 2)
         }
     }
 }

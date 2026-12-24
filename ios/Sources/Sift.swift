@@ -6,7 +6,7 @@ final class Sift {
     private let of: PageList, sorts: [Sort], kept: String?, least: Int
     private(set) var sort: Sort
     private var whole = 0
-    private let filterButton = MenuButton.round("line.3.horizontal.decrease", "Filter"), sortButton = MenuButton.round("arrow.up.arrow.down", "Sort")
+    private let filterButton = MenuButton.round("line.3.horizontal.decrease", Say.filter), sortButton = MenuButton.round("arrow.up.arrow.down", Say.sort)
 
     /// `kept` is the name the order is remembered under for next time. Filters always start off.
     init(_ sorts: [Sort] = [], first: Sort = .artist, kept: String? = nil, least: Int = 12, of: PageList) {
@@ -56,7 +56,7 @@ final class Sift {
         sortButton.put(sortMenu())
     }
 
-    private func name(_ s: Sort) -> String { s == .artist && !sorts.contains(.title) ? "Name" : s.rawValue }
+    private func name(_ s: Sort) -> String { s == .artist && !sorts.contains(.title) ? Say.name : s.name }
 
     private func sortMenu() -> UIMenu {
         UIMenu(identifier: .init("sort"), children: sorts.map { s in UIAction(title: name(s), state: s == sort ? .on : .off) { [weak self] _ in self?.pick(s) } })
@@ -65,17 +65,17 @@ final class Sift {
     private func filterMenu() -> UIMenu {
         let f = filter
         func item(_ t: String, _ n: Int, _ on: Bool, _ act: @escaping () -> Void) -> UIAction {
-            UIAction(title: t, subtitle: Lists.count(n, "album"), attributes: n == 0 && !on ? [.keepsMenuPresented, .disabled] : .keepsMenuPresented, state: on ? .on : .off) { _ in act() }
+            UIAction(title: t, subtitle: Say.albums(n), attributes: n == 0 && !on ? [.keepsMenuPresented, .disabled] : .keepsMenuPresented, state: on ? .on : .off) { _ in act() }
         }
         func part(_ t: String, _ chosen: [String], _ l: [UIAction]) -> [UIMenu] {
             l.isEmpty ? [] : [UIMenu(title: t, subtitle: chosen.isEmpty ? nil : chosen.joined(separator: ", "), identifier: .init(t), children: l)]
         }
-        let genres = part("Genre", f.genreList.map(\.id).filter(f.genres.contains), f.genreList.map { g in item(g.id, g.count, f.genres.contains(g.id)) { f.toggle(genre: g.id) } })
-        let decades = part("Decade", f.decadeList.filter { f.decades.contains($0.decade) }.map(\.id), f.decadeList.map { d in item(d.id, d.count, f.decades.contains(d.decade)) { f.toggle(decade: d.decade) } })
-        let only = UIMenu(title: "Only show", identifier: .init("only"), options: .displayInline, children: [
-            item("Downloaded", f.downloadedCount, f.downloaded) { f.toggleDownloaded() },
-            item("Not played", f.unplayedCount, f.unplayed) { f.toggleUnplayed() }, item("Lossless", f.losslessCount, f.lossless) { f.toggleLossless() }])
-        let clear = UIAction(title: "Clear filters", image: UIImage(systemName: "xmark"), attributes: f.isOn ? [] : .disabled) { _ in f.clear() }
+        let genres = part(Say.genre, f.genreList.map(\.id).filter(f.genres.contains), f.genreList.map { g in item(g.id, g.count, f.genres.contains(g.id)) { f.toggle(genre: g.id) } })
+        let decades = part(Say.decade, f.decadeList.filter { f.decades.contains($0.decade) }.map(\.id), f.decadeList.map { d in item(d.id, d.count, f.decades.contains(d.decade)) { f.toggle(decade: d.decade) } })
+        let only = UIMenu(title: Say.onlyShow, identifier: .init("only"), options: .displayInline, children: [
+            item(Say.downloaded, f.downloadedCount, f.downloaded) { f.toggleDownloaded() },
+            item(Say.notPlayed, f.unplayedCount, f.unplayed) { f.toggleUnplayed() }, item(Say.lossless, f.losslessCount, f.lossless) { f.toggleLossless() }])
+        let clear = UIAction(title: Say.clearFilters, image: UIImage(systemName: "xmark"), attributes: f.isOn ? [] : .disabled) { _ in f.clear() }
         return UIMenu(identifier: .init("filter"), children: genres + decades + [only, clear])
     }
 }
@@ -136,11 +136,11 @@ final class NoneCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        words.text = "Nothing matches."
+        words.text = Say.nothingMatches
         words.textAlignment = .center
         clear.configuration = .glass()
         clear.configuration?.cornerStyle = .capsule
-        clear.configuration?.attributedTitle = AttributedString("Clear filters", attributes: AttributeContainer([.font: UIFont.round(16, .semibold)]))
+        clear.configuration?.attributedTitle = AttributedString(Say.clearFilters, attributes: AttributeContainer([.font: UIFont.round(16, .semibold)]))
         clear.addAction(UIAction { [weak self] _ in self?.onClear() }, for: .touchUpInside)
         for v in [words, clear] { contentView.addSubview(v) }
     }

@@ -86,19 +86,19 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
     val fit = remember(t, n, buttons, density, width) { headFit(t, n, buttons, p.deep, width, measure, density) }
     Column {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).height(Type.tall(44, 34)), verticalAlignment = Alignment.CenterVertically) {
-            if (p.deep) { RoundButton(R.drawable.ic_arrow_back, "Back", Modifier.offset(x = (-2).dp)) { deck.pop() }; Spacer(Modifier.width(6.dp)) }
+            if (p.deep) { RoundButton(R.drawable.ic_arrow_back, Say.back, Modifier.offset(x = (-2).dp)) { deck.pop() }; Spacer(Modifier.width(6.dp)) }
             Row(Modifier.weight(1f).graphicsLayer { alpha = if (Flying.on && !p.deep) 0f else 1f }.semantics(mergeDescendants = true) { heading(); if (n != null) stateDescription = "%,d".format(n) }, verticalAlignment = Alignment.CenterVertically) {
                 Words(t, fit.style, lines = fit.lines, modifier = Modifier.weight(1f, fill = false))
                 if (n != null) Count(n, round(20, digits = true), Modifier.padding(start = 10.dp, top = 5.dp))
             }
-            if (p.isHome) RoundButton(R.drawable.ic_settings, "Settings", Modifier.offset(x = 2.dp)) { music.list(); deck.settings = true }
+            if (p.isHome) RoundButton(R.drawable.ic_settings, Say.settings, Modifier.offset(x = 2.dp)) { music.list(); deck.settings = true }
             if (s != null) SiftButtons(s)
         }
         if (p.kind == Kind.Songs) {
             val l = music.downloads.picked; val here = l.count { music.downloads.mark(it) == Keep.Done }
             Row(Modifier.padding(start = 54.dp).height(6.dp + Type.tall(21, 15)), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 SongMark(Keep.Done, grey)
-                Words(if (here == l.size) "$here downloaded" else "$here of ${l.size} downloaded", round(15, digits = true), grey)
+                Words(if (here == l.size) Say.isDownloaded(here) else Say.ofDownloaded(here, l.size), round(15, digits = true), grey)
             }
         }
     }
@@ -106,8 +106,8 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
 
 @Composable fun SiftButtons(s: Sift) {
     val k = "sift ${System.identityHashCode(s)}"
-    if (s.canFilter) RoundButton(R.drawable.ic_filter_list, "Filter", Modifier.offset(x = 2.dp).semantics { if (s.filter.isOn) stateDescription = s.filter.names.joinToString(", ") }, lit = s.filter.isOn) { deck.sheet = s }
-    if (s.canSort) RoundButton(R.drawable.ic_swap_vert, "Sort", Modifier.offset(x = 2.dp).semantics { stateDescription = s.name(s.sort) }.spot(k)) {
+    if (s.canFilter) RoundButton(R.drawable.ic_filter_list, Say.filter, Modifier.offset(x = 2.dp).semantics { if (s.filter.isOn) stateDescription = s.filter.names.joinToString(", ") }, lit = s.filter.isOn) { deck.sheet = s }
+    if (s.canSort) RoundButton(R.drawable.ic_swap_vert, Say.sort, Modifier.offset(x = 2.dp).semantics { stateDescription = s.name(s.sort) }.spot(k)) {
         Spots.of(k)?.let { deck.menu = Menu(it, { s.sorts.map { o -> Pick(s.name(o), 0, on = o == s.sort) { s.pick(o) } } }) }
     }
 }
@@ -115,7 +115,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
 @Composable private fun Name(p: Page, s: Shelf) {
     val open = s.list?.let { t -> { deck.push(Page.of(t, deep = true)) } }
     Row(Modifier.fillMaxWidth().height(27.dp + Type.tall(27, 22) + 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row((if (open != null) Modifier.press(hint = "Show all of them", tap = open) else Modifier).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+        Row((if (open != null) Modifier.press(hint = Say.showAllOfThem, tap = open) else Modifier).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
             Words(s.name, round(22, 700))
             if (s.count != null) Count(s.count, round(22, 700, digits = true), Modifier.padding(start = 7.dp))
             if (s.keeps) SongMark(Keep.Done, grey, Modifier.padding(start = 8.dp)) else if (open != null) Icon(R.drawable.ic_chevron_right, 22.dp, grey, Modifier.padding(start = 2.dp))
@@ -178,7 +178,7 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
             Box(Modifier.fillMaxWidth().height(top + 10.dp).background(Brush.verticalGradient(0.55f to Color.Black, 1f to Color.Transparent)))
             if (p.shelves.lastOrNull()?.shape == Shape.Grid) ScrollBar(p.list, k, top, bottom)
             val none = music.library.albums.isEmpty()
-            if (none || p.shelves.isEmpty() && music.offline) Words(if (none) music.trouble ?: "Reading your library" else p.bare, round(16, align = TextAlign.Center), grey, Modifier.align(Alignment.Center).padding(horizontal = 40.dp), 6)
+            if (none || p.shelves.isEmpty() && music.offline) Words(if (none) music.trouble ?: Say.readingLibrary else p.bare, round(16, align = TextAlign.Center), grey, Modifier.align(Alignment.Center).padding(horizontal = 40.dp), 6)
         }
     }
 }
@@ -187,8 +187,8 @@ fun headFit(t: String, count: Int?, buttons: Int, deep: Boolean, width: Float, m
 
 @Composable private fun Nothing(clear: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 70.dp, bottom = 40.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-        Words("Nothing matches.", round(20, 600))
-        Pill("Clear filters", false, tap = clear)
+        Words(Say.nothingMatches, round(20, 600))
+        Pill(Say.clearFilters, false, tap = clear)
     }
 }
 

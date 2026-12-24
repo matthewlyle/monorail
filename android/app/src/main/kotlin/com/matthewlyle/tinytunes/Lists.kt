@@ -17,7 +17,7 @@ import java.time.format.DateTimeFormatter
 
 data class Filter(val genres: Set<String> = emptySet(), val decades: Set<Int> = emptySet(), val downloaded: Boolean = false, val unplayed: Boolean = false, val lossless: Boolean = false) {
     val isOn get() = genres.isNotEmpty() || decades.isNotEmpty() || downloaded || unplayed || lossless
-    val names get() = genres.toList() + decades.map(::decade) + listOfNotNull("Downloaded".takeIf { downloaded }, "Not played".takeIf { unplayed }, "Lossless".takeIf { lossless })
+    val names get() = genres.toList() + decades.map(::decade) + listOfNotNull(Say.downloaded.takeIf { downloaded }, Say.notPlayed.takeIf { unplayed }, Say.lossless.takeIf { lossless })
 }
 fun decade(d: Int) = if (d >= 2000) "${d}s" else "${d % 100}s"
 
@@ -25,11 +25,11 @@ object Lists {
     private val month = DateTimeFormatter.ofPattern("MMMM yyyy")
 
     fun tile(a: Album, sub: String = a.artist, mark: String = "") = Entry(Go.Play(a.record()), a.title, sub, listOf(a), Look.Cover, mark)
-    fun tile(p: Playlist, mark: String = ""): Entry? = if (p.id == Liked.ID) Entry(Go.Play(p.record()), p.title, count(p.count, "song"), listOf(Liked.cover), Look.Cover, mark) else p.covers.mapNotNull(music.byID::get).takeIf { it.isNotEmpty() }?.let { Entry(Go.Play(p.record()), p.title, count(p.count, "song"), it, Look.Mosaic, mark) }
-    val new = Entry(Go.New, "New Playlist", "Pick some songs", emptyList(), Look.Blank)
+    fun tile(p: Playlist, mark: String = ""): Entry? = if (p.id == Liked.ID) Entry(Go.Play(p.record()), p.title, Say.songs(p.count), listOf(Liked.cover), Look.Cover, mark) else p.covers.mapNotNull(music.byID::get).takeIf { it.isNotEmpty() }?.let { Entry(Go.Play(p.record()), p.title, Say.songs(p.count), it, Look.Mosaic, mark) }
+    val new = Entry(Go.New, Say.newPlaylist, Say.pickSongs, emptyList(), Look.Blank)
     fun tile(c: Collection, mark: String = ""): Entry? {
         val l = c.albums.filter { !music.offline || it in music.downloads.some }.mapNotNull(music.byID::get)
-        return if (l.isEmpty()) null else Entry(Go.Group(c), c.title, count(l.size, "album"), l.take(3), Look.Stack, mark)
+        return if (l.isEmpty()) null else Entry(Go.Group(c), c.title, Say.albums(l.size), l.take(3), Look.Stack, mark)
     }
 
     /** `of` is albums, artists, playlists, collections, or one collection or artist with `id`. */
@@ -48,14 +48,14 @@ object Lists {
             val x = (c.marks.getOrNull(i) as? JsonPrimitive)?.takeIf { it.contentOrNull != null }
             return when (sort) {
                 Sort.Artist, Sort.Title -> x?.contentOrNull ?: "#"
-                Sort.Year -> x?.contentOrNull ?: "No year"
-                else -> x?.longOrNull?.let { month.format(Instant.ofEpochSecond(it).atZone(ZoneId.systemDefault())) } ?: if (sort == Sort.Played) "Not played" else "No date"
+                Sort.Year -> x?.contentOrNull ?: Say.noYear
+                else -> x?.longOrNull?.let { month.format(Instant.ofEpochSecond(it).atZone(ZoneId.systemDefault())) } ?: if (sort == Sort.Played) Say.notPlayed else Say.noDate
             }
         }
         val entries = when (of) {
             "artists" -> {
                 val by = m.library.albums.groupBy { it.artist }; val photos = m.library.artists.associate { it.name to it.photo }
-                c.ids.mapIndexedNotNull { i, n -> by[n]?.let { l -> Entry(Go.By(n), n, count(l.size, "album"), listOf(l.maxBy { it.year ?: 0 }), Look.Face, mark(i), photo = photos[n]) } }
+                c.ids.mapIndexedNotNull { i, n -> by[n]?.let { l -> Entry(Go.By(n), n, Say.albums(l.size), listOf(l.maxBy { it.year ?: 0 }), Look.Face, mark(i), photo = photos[n]) } }
             }
             "playlists" -> { val by = m.library.playlists.associateBy { it.id }; c.ids.mapIndexedNotNull { i, id -> by[id]?.let { tile(it, mark(i)) } }.filter { !m.offline || m.can((it.go as Go.Play).it) } }
             "collections" -> { val by = m.library.collections.associateBy { it.id }; c.ids.mapIndexedNotNull { i, id -> by[id]?.let { tile(it, mark(i)) } } }
@@ -70,7 +70,7 @@ object Lists {
         val again = h.again.mapNotNull { x -> m.byID[x.album]?.let { a -> Entry(Go.Play(a.record(x.track ?: 0, x.from)), a.title, a.artist, listOf(a), Look.Cover, paused = x.title) } }.filter { m.can((it.go as Go.Play).it) }
         val new = if (m.offline) emptyList() else h.new.mapNotNull { x ->
             val l = x.albums.mapNotNull(m.byID::get)
-            if (l.isEmpty()) null else if (x.artist == null) tile(l[0]) else Entry(Go.By(x.artist), x.artist, count(l.size, "album"), l.take(3), Look.Stack)
+            if (l.isEmpty()) null else if (x.artist == null) tile(l[0]) else Entry(Go.By(x.artist), x.artist, Say.albums(l.size), l.take(3), Look.Stack)
         }
         return again.mapIndexed { i, e -> if (i == 0) e.copy(look = Look.Hero) else e } to new
     }
@@ -84,7 +84,7 @@ class Sift(private val of: String, private val id: String = "", val sorts: List<
     /** Goes up each time you change something, so the page is read again. */
     var turn by mutableStateOf(0); private set
 
-    fun name(s: Sort) = if (s == Sort.Artist && Sort.Title !in sorts) "Name" else s.title
+    fun name(s: Sort) = if (s == Sort.Artist && Sort.Title !in sorts) Say.name else s.title
     fun entries(): List<Entry> { val (l, c) = Lists.ask(of, sort, id, filter); choices = c; return l }
     val canFilter get() = filters && (filter.isOn || choices.whole >= least)
     val canSort get() = sorts.isNotEmpty() && choices.whole >= minOf(least, 4)

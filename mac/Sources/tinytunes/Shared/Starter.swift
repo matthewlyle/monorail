@@ -143,16 +143,16 @@ struct Starter: View {
     private func words(_ p: StarterPlace) -> some View {
         let n = start.chosen.count
         return VStack(alignment: .leading, spacing: 0) {
-            Text(n == 0 ? title : Lists.count(n, "song")).font(font(phone ? 20 : 24, .bold)).contentTransition(.numericText(value: Double(n))).lineLimit(2).minimumScaleFactor(0.8)
-            Text(n == 0 ? "Pick a few songs to start" : n < 4 ? "Add more, or name it" : "Give it a name").font(font(16)).foregroundStyle(grey).padding(.top, 2).contentTransition(.opacity).lineLimit(2)
+            Text(n == 0 ? title : Say.songs(n)).font(font(phone ? 20 : 24, .bold)).contentTransition(.numericText(value: Double(n))).lineLimit(2).minimumScaleFactor(0.8)
+            Text(n == 0 ? Say.pickToStart : n < 4 ? Say.addMoreOrName : Say.giveName).font(font(16)).foregroundStyle(grey).padding(.top, 2).contentTransition(.opacity).lineLimit(2)
             if n > 0 {
                 VStack(spacing: phone ? 8 : 12) {
-                    TextField("", text: Bindable(start).name, prompt: Text("Name").foregroundStyle(Color(white: 0.6)))
+                    TextField("", text: Bindable(start).name, prompt: Text(Say.name).foregroundStyle(Color(white: 0.6)))
                         .textFieldStyle(.plain).font(font(phone ? 17 : 19, .semibold)).focused($writing).onSubmit { go(p) }.submitLabel(.done)
                         .padding(.horizontal, 14).frame(height: phone ? 42 : 46).background(.white.opacity(0.1), in: .rect(cornerRadius: 12))
                         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2).opacity(writing ? 1 : 0) }
-                        .accessibilityLabel("Playlist name")
-                    Button { go(p) } label: { Text("Make Playlist").font(font(16, .semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: phone ? 42 : 46).background(.white, in: .capsule) }
+                        .accessibilityLabel(Say.playlistName)
+                    Button { go(p) } label: { Text(Say.makePlaylist).font(font(16, .semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: phone ? 42 : 46).background(.white, in: .capsule) }
                         .buttonStyle(Pressed()).disabled(!start.ready).opacity(start.ready || start.making ? 1 : 0.35)
                 }
                 .padding(.top, phone ? 8 : 18)
@@ -168,18 +168,18 @@ struct Starter: View {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").accessibilityHidden(true).font(.system(size: 15, weight: .semibold)).foregroundStyle(grey)
-                    TextField("", text: Bindable(start).text, prompt: Text("Find a song").foregroundStyle(grey)).textFieldStyle(.plain).font(font(16)).autocorrectionDisabled().submitLabel(.search).focused($finding).onSubmit { if !phone, start.searching, let t = start.left.first { add(t, p) } }.accessibilityLabel("Find a song").onChange(of: start.finding) { finding = true }
+                    TextField("", text: Bindable(start).text, prompt: Text(Say.findSong).foregroundStyle(grey)).textFieldStyle(.plain).font(font(16)).autocorrectionDisabled().submitLabel(.search).focused($finding).onSubmit { if !phone, start.searching, let t = start.left.first { add(t, p) } }.accessibilityLabel(Say.findSong).onChange(of: start.finding) { finding = true }
                     if !start.text.isEmpty {
-                        Button { start.text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(grey).frame(width: 28, height: 36).contentShape(.rect) }.buttonStyle(Pressed()).accessibilityLabel("Clear")
+                        Button { start.text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(grey).frame(width: 28, height: 36).contentShape(.rect) }.buttonStyle(Pressed()).accessibilityLabel(Say.clear)
                     }
                 }
                 .padding(.leading, 12).padding(.trailing, 8).frame(height: 36).background(.white.opacity(0.1), in: .capsule)
                 if !start.searching {
                     Button(action: others) { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(grey).rotationEffect(.degrees(turns * 360)).frame(width: 36, height: 36).contentShape(.circle) }
-                        .buttonStyle(Pressed(round: true)).help("Show other songs").accessibilityLabel("Show other songs")
+                        .buttonStyle(Pressed(round: true)).help(Say.showOthers).accessibilityLabel(Say.showOthers)
                 }
             }
-            if start.searching, start.offered.isEmpty { Text("Nothing in your library matches.").font(font(16)).foregroundStyle(grey).frame(maxWidth: .infinity).padding(.top, 40) }
+            if start.searching, start.offered.isEmpty { Text(Say.nothingInLibraryMatches).font(font(16)).foregroundStyle(grey).frame(maxWidth: .infinity).padding(.top, 40) }
             ScrollView {
                 LazyVGrid(columns: phone ? Array(repeating: GridItem(.flexible(), spacing: 12), count: points(1) > 1.6 ? 2 : 3) : [GridItem(.adaptive(minimum: 118), spacing: 18)], alignment: .leading, spacing: 16) {
                     ForEach(Array(start.left.enumerated()), id: \.element.id) { i, t in
@@ -296,7 +296,7 @@ private struct Offer: View {
         .buttonStyle(Pressed())
         .opacity(here ? 1 : 0).offset(y: here ? 0 : 14).scaleEffect(here ? 1 : 0.96)
         .onAppear { if let wait { withAnimation(.timingCurve(0.2, 0.9, 0.2, 1, duration: 0.42 * slow).delay(wait * slow)) { came = true } } else { came = true } }
-        .accessibilityLabel("\(track.title), \(track.artist ?? a?.artist ?? "")").accessibilityHint("Adds it to the playlist")
+        .accessibilityLabel("\(track.title), \(track.artist ?? a?.artist ?? "")").accessibilityHint(Say.addsIt)
     }
 }
 
@@ -311,7 +311,7 @@ private struct Seat: View {
                 .clipShape(shape).contentShape(.rect)
         }
         .buttonStyle(Pressed()).onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over)
-        .help("Remove \(track.title)").accessibilityLabel(track.title).accessibilityHint("Takes it out of the playlist")
+        .help(Say.removeThing(track.title)).accessibilityLabel(track.title).accessibilityHint(Say.takesOut)
     }
 }
 

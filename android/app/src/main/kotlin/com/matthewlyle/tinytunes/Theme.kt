@@ -129,7 +129,7 @@ fun Modifier.press(label: String? = null, small: Float = 0.96f, enabled: Boolean
     val on by s.collectIsPressedAsState()
     val k by animateFloatAsState(if (on && !calm) small else 1f, spring(if (on) 0.12f else 0.34f, if (on) 0f else 0.2f), label = "press")
     graphicsLayer { scaleX = k; scaleY = k; alpha = if (on && calm) 0.6f else 1f }
-        .combinedClickable(s, null, enabled, role = role, onClickLabel = hint, onLongClick = held, onLongClickLabel = held?.let { "More" }, hapticFeedbackEnabled = false, onClick = tap)
+        .combinedClickable(s, null, enabled, role = role, onClickLabel = hint, onLongClick = held, onLongClickLabel = held?.let { Say.more }, hapticFeedbackEnabled = false, onClick = tap)
         .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
 }
 

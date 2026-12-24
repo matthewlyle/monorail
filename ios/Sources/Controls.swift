@@ -33,7 +33,7 @@ struct Controls: View {
                 Spacer(minLength: 0)
                 if let track {
                     Button { Touch.tap(); model.like(track) } label: { Heart(music: model, track: track, size: 22, calm: model.calm).frame(width: 44, height: 44).contentShape(.rect) }
-                        .buttonStyle(Press()).padding(.trailing, -10).accessibilityLabel(model.isLiked(track) ? "Unlike \(track.title)" : "Like \(track.title)")
+                        .buttonStyle(Press()).padding(.trailing, -10).accessibilityLabel(model.isLiked(track) ? Say.unlikeSong(track.title) : Say.likeSong(track.title))
                 }
             }
             .frame(height: Self.words)
@@ -74,7 +74,7 @@ struct Controls: View {
             })
         }
         .frame(height: 26)
-        .accessibilityElement().accessibilityLabel("Time").accessibilityValue("\(clock(at)) of \(clock(long))")
+        .accessibilityElement().accessibilityLabel(Say.time).accessibilityValue(Say.of(clock(at), clock(long)))
         .accessibilityAdjustableAction { d in if on { model.player.seek(min(max(at + (d == .increment ? 15 : -15), 0), long)) } }
     }
 
@@ -87,7 +87,7 @@ struct Controls: View {
         return Label(ListFormatter.localizedString(byJoining: l), systemImage: l.count > 1 ? "hifispeaker.2.fill" : "hifispeaker.fill")
             .labelIconToTitleSpacing(5).font(.system(size: Type.points(14), weight: .semibold, design: .rounded)).lineLimit(1).padding(.horizontal, 60)
             .contentTransition(.opacity).animation(.easeOut(duration: 0.2), value: l).opacity(drag == nil ? 1 : 0)
-            .accessibilityLabel("Playing on \(ListFormatter.localizedString(byJoining: l))")
+            .accessibilityLabel(Say.playingOn(ListFormatter.localizedString(byJoining: l)))
     }
 
     private func keys(_ here: Bool, _ c: Colours) -> some View {
@@ -96,10 +96,10 @@ struct Controls: View {
             HStack {
                 ZStack {
                     if here, !model.speakers.rooms.isEmpty { SpeakerKey(c: c).transition(.opacity) }
-                    else if here { Output(ink: c.ink).frame(width: 44, height: 44).accessibilityLabel("AirPlay").transition(.opacity) }
+                    else if here { Output(ink: c.ink).frame(width: 44, height: 44).accessibilityLabel(Say.airPlay).transition(.opacity) }
                     else if let a = model.player.song?.album {
                         Button(action: leave) { Small(album: a).frame(width: 36, height: 36).frame(width: 44, height: 60).contentShape(.rect) }
-                            .accessibilityLabel("Open what's playing").transition(.opacity)
+                            .accessibilityLabel(Say.openPlaying).transition(.opacity)
                     }
                 }.offset(x: -5)
                 Spacer()
@@ -111,14 +111,14 @@ struct Controls: View {
                     .foregroundStyle(.white).frame(width: 44, height: 44).contentShape(.circle)
                     .animation(model.calm ? .easeOut(duration: 0.16) : .snappy46, value: state.added).animation(.easeOut(duration: 0.2), value: state.queue)
                 }
-                .buttonStyle(Press(told: press)).accessibilityLabel(state.queue ? "Close the queue" : "Queue")
+                .buttonStyle(Press(told: press)).accessibilityLabel(state.queue ? Say.closeQueue : Say.queue)
             }
             Group {
-                key("backward.fill", "Previous", 30, back) { back += 1; Touch.tap(); model.skip(-1) }.offset(x: here ? -82 : 0)
-                key("forward.fill", "Next", 30, ahead) { ahead += 1; Touch.tap(); model.skip(1) }.offset(x: here ? 82 : 0)
+                key("backward.fill", Say.previous, 30, back) { back += 1; Touch.tap(); model.skip(-1) }.offset(x: here ? -82 : 0)
+                key("forward.fill", Say.next, 30, ahead) { ahead += 1; Touch.tap(); model.skip(1) }.offset(x: here ? 82 : 0)
             }
             .scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
-            key(playing ? "pause.fill" : "play.fill", playing ? "Pause" : "Play", 44) { Touch.tap(); here ? model.toggle() : play() }
+            key(playing ? "pause.fill" : "play.fill", playing ? Say.pause : Say.play, 44) { Touch.tap(); here ? model.toggle() : play() }
                 .opacity(here || model.can(state.record) ? 1 : 0.4).disabled(!here && !model.can(state.record))
         }
         .frame(height: 60).buttonStyle(Press())

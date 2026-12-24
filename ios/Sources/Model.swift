@@ -170,18 +170,18 @@ import SwiftUI
             guard can(e.go) else { return nil }
             guard case .collection(let c) = e.go else { return e }
             let a = c.albums.filter(downloads.some.contains)
-            return Entry(go: e.go, title: e.title, sub: Lists.count(a.count, "album"), covers: a.prefix(3).compactMap { lists.byID[$0] }, look: e.look)
+            return Entry(go: e.go, title: e.title, sub: Say.albums(a.count), covers: a.prefix(3).compactMap { lists.byID[$0] }, look: e.look)
         }
     }
 
     /// Everything you chose to download, newest first. The songs you picked one at a time share a tile, before the rest.
     var saved: [Entry] {
         let l = picked, albums = l.compactMap { lists.byID[$0.album] }.reduce(into: [Album]()) { a, b in if !a.contains(where: { $0.id == b.id }) { a.append(b) } }
-        let songs = albums.isEmpty ? [] : [Entry(go: .collection(.picked), title: Collection.picked.title, sub: Lists.count(l.count, "song"), covers: albums.count == 1 ? albums : [0, 1, 2, 3].map { albums[albums.count == 2 && $0 > 1 ? 3 - $0 : $0 % albums.count] }, look: .mosaic)]
+        let songs = albums.isEmpty ? [] : [Entry(go: .collection(.picked), title: Collection.picked.title, sub: Say.songs(l.count), covers: albums.count == 1 ? albums : [0, 1, 2, 3].map { albums[albums.count == 2 && $0 > 1 ? 3 - $0 : $0 % albums.count] }, look: .mosaic)]
         return songs + downloads.wants.reversed().filter { $0.song == nil }.compactMap { w in
             if w.radio == true {
                 let n = (offline ? downloads.ready(radio: w.id) : downloads.songs(radio: w.id)).count
-                return n == 0 ? nil : lists.face(w.id).map { Entry(go: $0.go, title: $0.title, sub: "Radio" + dot + Lists.count(n, "song"), covers: $0.covers, look: .face, photo: $0.photo) }
+                return n == 0 ? nil : lists.face(w.id).map { Entry(go: $0.go, title: $0.title, sub: Say.radio + dot + Say.songs(n), covers: $0.covers, look: .face, photo: $0.photo) }
             }
             let e = w.playlist ? lists.library.playlists.first { $0.id == w.id }.flatMap { lists.tile($0) }
                 : lists.byID[w.id].map { Entry(go: .record(Lists.record($0)), title: $0.title, sub: $0.artist, covers: [$0], look: .cover) }
@@ -194,7 +194,7 @@ import SwiftUI
     func refuse(_ v: UIView?) {
         screens?.point()
         Touch.no()
-        announce("Not downloaded")
+        announce(Say.notDownloaded)
         guard let v, !calm else { return }
         let a = CAKeyframeAnimation(keyPath: "transform.translation.x")
         a.values = [0, -5, 4, 0]
@@ -398,16 +398,16 @@ import SwiftUI
         let last = r.map(keeping) ?? t.map(keeping) ?? artist.map { keeping(radio: $0) } ?? []
         let put = t.map { t in model.adding { [t] } } ?? r.map { r in r.kind == .album ? model.adding { model.songs(r) } : [] } ?? [], mine = r.map(model.editing) ?? []
         let radio = t.map { t in { model.startRadio(t) } } ?? artist.map { a in { model.startRadio(a) } }
-        return UIMenu(children: [item("Play", "play.fill", play), item("Play Next", "text.insert") { add(true) }, item("Add to Queue", "text.append") { add(false) }] + (t.map { t in [model.isLiked(t) ? item("Unlike", "heart.slash") { Touch.tap(); model.like(t) } : item("Like", "heart") { Touch.tap(); model.like(t) }] } ?? []) + (radio.map { [item("Start Radio", Self.waves, $0)] } ?? []) + (put.isEmpty ? [] : [UIMenu(options: .displayInline, children: put)]) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]) + (mine.isEmpty ? [] : [UIMenu(options: .displayInline, children: mine)]))
+        return UIMenu(children: [item(Say.play, "play.fill", play), item(Say.playNext, "text.insert") { add(true) }, item(Say.addToQueue, "text.append") { add(false) }] + (t.map { t in [model.isLiked(t) ? item(Say.unlike, "heart.slash") { Touch.tap(); model.like(t) } : item(Say.like, "heart") { Touch.tap(); model.like(t) }] } ?? []) + (radio.map { [item(Say.startRadio, Self.waves, $0)] } ?? []) + (put.isEmpty ? [] : [UIMenu(options: .displayInline, children: put)]) + (last.isEmpty ? [] : [UIMenu(options: .displayInline, children: last)]) + (mine.isEmpty ? [] : [UIMenu(options: .displayInline, children: mine)]))
     }
 
     static func keeping(_ r: Record) -> [UIAction] {
         func item(_ t: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i)) { _ in f() } }
-        let d = model.downloads, stop = item("Stop Downloading", "xmark") { d.remove(r) }
+        let d = model.downloads, stop = item(Say.stopDownloading, "xmark") { d.remove(r) }
         return switch d.state(r) {
-        case .none: model.mayDownload ? [item("Download", "arrow.down") { Touch.tap(); d.keep(r) }] : []
-        case .done: [item("Remove Download", "trash") { d.remove(r) }]
-        case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
+        case .none: model.mayDownload ? [item(Say.download, "arrow.down") { Touch.tap(); d.keep(r) }] : []
+        case .done: [item(Say.removeDownload, "trash") { d.remove(r) }]
+        case .stuck, .full: [item(Say.tryAgainMenu, "arrow.clockwise") { d.retry() }, stop]
         case .going, .waiting: [stop]
         }
     }
@@ -415,23 +415,23 @@ import SwiftUI
     /// The same for one song. One that comes with its album or a playlist is kept and removed with that.
     static func keeping(_ t: Track) -> [UIAction] {
         func item(_ n: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: n, image: UIImage(systemName: i)) { _ in f() } }
-        let d = model.downloads, stop = item("Stop Downloading", "xmark") { d.remove(t) }
+        let d = model.downloads, stop = item(Say.stopDownloading, "xmark") { d.remove(t) }
         if d.isCovered(t) { return [] }
         return switch d.mark(t) {
-        case .none: model.mayDownload ? [item("Download", "arrow.down") { Touch.tap(); d.keep(t) }] : []
-        case .here: [item("Remove Download", "trash") { d.remove(t) }]
-        case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
+        case .none: model.mayDownload ? [item(Say.download, "arrow.down") { Touch.tap(); d.keep(t) }] : []
+        case .here: [item(Say.removeDownload, "trash") { d.remove(t) }]
+        case .stuck, .full: [item(Say.tryAgainMenu, "arrow.clockwise") { d.retry() }, stop]
         case .coming, .waiting: [stop]
         }
     }
 
     static func keeping(radio a: String, tile: Bool = false) -> [UIAction] {
         func item(_ n: String, _ i: String, _ f: @escaping () -> Void) -> UIAction { UIAction(title: n, image: UIImage(systemName: i)) { _ in f() } }
-        let d = model.downloads, stop = item(tile ? "Stop Downloading" : "Stop Downloading Radio", "xmark") { d.remove(radio: a) }
+        let d = model.downloads, stop = item(tile ? Say.stopDownloading : Say.stopRadio, "xmark") { d.remove(radio: a) }
         return switch d.state(radio: a) {
-        case .none: !model.canGetSongs ? [] : [item("Download Radio", "arrow.down") { model.download(radio: a) }]
-        case .done: (tile && model.canGetSongs ? [item("Get New Songs", "arrow.clockwise") { model.download(radio: a, shown: true) }] : []) + [item(tile ? "Remove Download" : "Remove Downloaded Radio", "trash") { d.remove(radio: a) }]
-        case .stuck, .full: [item("Try Again", "arrow.clockwise") { d.retry() }, stop]
+        case .none: !model.canGetSongs ? [] : [item(Say.downloadRadio, "arrow.down") { model.download(radio: a) }]
+        case .done: (tile && model.canGetSongs ? [item(Say.getNewSongs, "arrow.clockwise") { model.download(radio: a, shown: true) }] : []) + [item(tile ? Say.removeDownload : Say.removeRadio, "trash") { d.remove(radio: a) }]
+        case .stuck, .full: [item(Say.tryAgainMenu, "arrow.clockwise") { d.retry() }, stop]
         case .going, .waiting: [stop]
         }
     }
@@ -440,8 +440,8 @@ import SwiftUI
     func download(radio a: String, shown: Bool = false) {
         Touch.tap()
         let waits = net == .mobile && !downloads.roams
-        if !shown || waits { screens?.say(waits ? "\(a) radio will download on Wi-Fi" : "Downloading \(a) radio") }
-        Task { if await !downloads.keep(radio: a) { screens?.say("Couldn't download \(a) radio") } }
+        if !shown || waits { screens?.say(waits ? Say.radioOnWiFi(a) : Say.downloadingRadioOf(a)) }
+        Task { if await !downloads.keep(radio: a) { screens?.say(Say.couldntDownloadRadio(a)) } }
     }
 
     func add(_ l: [Portion], next: Bool, from: UIView?) {
@@ -450,7 +450,7 @@ import SwiftUI
         Touch.tap()
         queueChanged()
         player.prepare()
-        announce(next ? "Playing next" : "Added to the queue")
+        announce(next ? Say.playingNext : Say.addedToQueue)
         let to = room?.landing ?? screens?.bar.cover, landed = { [weak self] in
             if let r = self?.room { r.added(l.count) } else if let c = self?.screens?.bar.cover, self?.calm == false { c.layer.spring("transform.scale", 1.28, 1, time: 0.5, bounce: 0.35) }
         }
@@ -492,20 +492,20 @@ import SwiftUI
         let i = l.indices.filter { lists.byID[l[$0].album]?.artist == a }.randomElement() ?? 0
         Touch.tap()
         startRadio(a, with: Array(l[i...] + l[..<i]))
-        announce("\(a) radio")
+        announce(Say.radioOf(a))
     }
 
     override func startRadio(_ artist: String) {
         if offline, !downloads.ready(radio: artist).isEmpty { return play(radio: artist) }
         Touch.tap()
         super.startRadio(artist)
-        announce("\(artist) radio")
+        announce(Say.radioOf(artist))
     }
 
     override func startRadio(_ t: Track) {
         Touch.tap()
         super.startRadio(t)
-        announce("\(t.title) radio")
+        announce(Say.radioOf(t.title))
     }
 
     override func follow() {
@@ -576,5 +576,5 @@ import SwiftUI
 
 extension Collection {
     /// Stands for the songs you picked one at a time.
-    static let picked = Collection(id: "picked", title: "Songs", albums: [], added: 0)
+    static let picked = Collection(id: "picked", title: Say.songsTitle, albums: [], added: 0)
 }

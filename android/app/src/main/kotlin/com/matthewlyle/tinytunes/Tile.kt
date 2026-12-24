@@ -87,17 +87,17 @@ fun arriving(g: Go): Pair<Float, String?> {
         val left = (1 - p).coerceAtLeast(0.001f)
         return when (k.state) {
             Keep.None, Keep.Done -> 0f to null
-            Keep.Going -> left to "${k.done} of ${k.of}"
-            Keep.Waiting -> left to if (d.needsWiFi) "Waiting for Wi-Fi" else "Waiting"
-            Keep.Stuck -> left to "Couldn't finish"
-            Keep.Full -> left to "No space left"
+            Keep.Going -> left to Say.of(k.done, k.of)
+            Keep.Waiting -> left to if (d.needsWiFi) Say.waitingWiFi else Say.waiting
+            Keep.Stuck -> left to Say.couldntFinish
+            Keep.Full -> left to Say.noSpace
         }
     }
     return when (g) {
         is Go.By -> left(d.state(g.name), d.progress(g.name))
         is Go.Play -> left(d.state(g.it), d.progress(g.it))
         Go.New -> 0f to null
-        is Go.Group -> { val l = d.picked; val n = l.count { d.mark(it) == Keep.Done }; 0f to if (n == l.size) null else "$n of ${count(l.size, "song")}" }
+        is Go.Group -> { val l = d.picked; val n = l.count { d.mark(it) == Keep.Done }; 0f to if (n == l.size) null else Say.of(n, Say.songs(l.size)) }
     }
 }
 
@@ -136,12 +136,12 @@ private const val BLEND = 0.36f
 @Composable fun Tile(e: Entry, page: Page, shelf: Shelf, modifier: Modifier = Modifier, named: Boolean = true, cover: Modifier = Modifier, under: Modifier = Modifier) {
     val k = Spots.key(page, shelf.name, e.key)
     DisposableEffect(k) { onDispose { Spots.drop(k) } }
-    if (e.look == Look.Hero) return Hero(e, k, modifier.press(hint = "Open", small = 0.98f, held = { hold(e, shelf, k) }) { deck.open(e, page, shelf, k) })
+    if (e.look == Look.Hero) return Hero(e, k, modifier.press(hint = Say.open, small = 0.98f, held = { hold(e, shelf, k) }) { deck.open(e, page, shelf, k) })
     val (left, words) = if (shelf.keeps) arriving(e.go) else 0f to null
     val pop = remember(k) { Animatable(1f) }
     if (shelf.keeps) { val was = remember(k) { floatArrayOf(left) }; LaunchedEffect(left == 0f) { if (left == 0f && was[0] > 0 && !calm) { pop.snapTo(1.06f); pop.to(1f, spring(0.5f, 0.4f)) }; was[0] = left } }
     val face = e.look == Look.Face
-    Column(modifier.press(small = 0.96f, hint = if (shelf.keeps && face) "Play" else "Open", held = { hold(e, shelf, k) }) { deck.open(e, page, shelf, k) }
+    Column(modifier.press(small = 0.96f, hint = if (shelf.keeps && face) Say.play else Say.open, held = { hold(e, shelf, k) }) { deck.open(e, page, shelf, k) }
         .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(e.title, e.sub, words).joinToString(", ").replace(DOT, ", ") }) {
         val low by animateFloatAsState(left, tween(300), label = "left")
         val shape = if (face) CircleShape else RoundedCornerShape(coverCorner)
@@ -161,7 +161,7 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
     deck.menu = Menu(at, {
         when {
             go is Go.Group && go.it === picked -> { val l = music.downloads.picked; deck.picks(play = { l.firstOrNull()?.let { music.play(it, l) } }, add = { n -> deck.add(l.mapNotNull { t -> music.byID[t.album]?.record()?.let { it to t } }, n, at) }) }
-            shelf.keeps && go is Go.By -> listOf(Pick("Play", R.drawable.ic_play_arrow) { Touch.tap(); music.playKept(go.name) }) + deck.keeping(go.name, tile = true)
+            shelf.keeps && go is Go.By -> listOf(Pick(Say.play, R.drawable.ic_play_arrow) { Touch.tap(); music.playKept(go.name) }) + deck.keeping(go.name, tile = true)
             else -> deck.picks((go as? Go.Play)?.it, null, (go as? Go.By)?.name, { music.start(go) }) { deck.add(go, it, at) }
         }
     }, e)
@@ -177,7 +177,7 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
     Box(modifier) {
     Box(Modifier.fillMaxWidth().height(Sizes.hero()).graphicsLayer { val o = Landing.opens(k); alpha = (o * 4).coerceAtMost(1f); clip = true; shape = if (o < 1) Cut(androidx.compose.ui.geometry.Rect(0f, 0f, mix(144.dp.toPx(), size.width, o), size.height), 16.dp.toPx()) else RoundedCornerShape(16.dp) }.drawBehind { if (bloom.value < 1f) wash(was[0]); wash(w, bloom.value) })
     Row(Modifier.fillMaxWidth().height(Sizes.hero()).padding(horizontal = 16.dp)
-        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(e.title, e.sub, e.paused?.let { if (left != null) "Paused at $left in $it" else "Paused in $it" }).joinToString(", ") }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(e.title, e.sub, e.paused?.let { if (left != null) Say.pausedAtIn(left, it) else Say.pausedIn(it) }).joinToString(", ") }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         CoverArt(a, Modifier.size(112.dp).spot(k))
         Column(Modifier.weight(1f).graphicsLayer { alpha = ease((Landing.opens(k) - 0.8f) / 0.2f) }.clearAndSetSemantics { }) {
             Words(e.title, round(22, 700), ink, lines = 3)
@@ -197,9 +197,9 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
     val a = music.byID[t.album]; val k = "song ${t.id} $alone"
     val sub = if (alone) t.artist ?: a?.artist else a?.title; val m = music.downloads.mark(t)
     DisposableEffect(k) { onDispose { Spots.drop(k) } }
-    Row(modifier.fillMaxWidth().height(18.dp + Type.tall(21, 16) + Type.tall(19, 14)).press(small = 0.98f, hint = "Play", held = {
+    Row(modifier.fillMaxWidth().height(18.dp + Type.tall(21, 16) + Type.tall(19, 14)).press(small = 0.98f, hint = Say.play, held = {
         Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = play) { n -> a?.let { deck.add(listOf(it.record() to t), n, at) } } }, a?.let { Lists.tile(it) }) }
-    }) { Touch.tap(); play() }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(t.title, sub, m.words(!alone), if (music.isLiked(t)) "Liked" else null).joinToString(", ") }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    }) { Touch.tap(); play() }.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(t.title, sub, m.words(!alone), if (music.isLiked(t)) Say.liked else null).joinToString(", ") }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (a != null) CoverArt(a, Modifier.size(44.dp).spot(k)) else Spacer(Modifier.size(44.dp))
         Column(Modifier.weight(1f).clearAndSetSemantics { }) { Words(t.title, round(16, 500)); Words(sub ?: "", round(14), grey) }
         SongMark(m, grey, saysHere = !alone)
@@ -210,7 +210,7 @@ private fun hold(e: Entry, shelf: Shelf, k: String) {
 
 @Composable fun Face(p: Person, tap: () -> Unit) {
     val side = if (Type.isLarge) 140.dp else 104.dp
-    Column(Modifier.width(side).press(p.name, hint = "Open", tap = tap), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(side).press(p.name, hint = Say.open, tap = tap), horizontalAlignment = Alignment.CenterHorizontally) {
         if (p.photo != null) PhotoArt(p.photo, null, Modifier.size(side)) else Box(Modifier.size(side).background(raised, CircleShape), Alignment.Center) { Words(p.name.take(1), round(38, 700), grey) }
         Spacer(Modifier.height(8.dp))
         Words(p.name, round(14, 500, align = TextAlign.Center), modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }, lines = if (Type.isLarge) 2 else 1)

@@ -143,11 +143,11 @@ private struct SheetPage<Content: View>: View {
         let list = part == .library
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                if list { round("chevron.left", "Back") }
-                Text(list ? "Library" : "Settings").font(.system(size: Type.points(22), weight: .bold, design: .rounded))
+                if list { round("chevron.left", Say.back) }
+                Text(list ? Say.library : Say.settings).font(.system(size: Type.points(22), weight: .bold, design: .rounded))
                     .accessibilityAddTraits(.isHeader).accessibilityFocused($heard)
                 Spacer(minLength: 0)
-                if !list { round("xmark", "Close") }
+                if !list { round("xmark", Say.close) }
             }
             .padding(.leading, list ? 20 : 34).padding(.trailing, 20).padding(.top, 22).padding(.bottom, 4)
             ScrollView {
@@ -183,13 +183,13 @@ private struct SettingsPage: View {
     var body: some View {
         SheetPage(state: state, part: .first, grew: grew, leave: close) {
             InUse(open: open).background(panel).clipShape(.rect(cornerRadius: 18)).padding(.top, 14)
-            GroupName(name: "Downloads and data").padding(.top, 4)
+            GroupName(name: Say.downloadsAndData).padding(.top, 4)
             VStack(spacing: 0) {
-                choice("Offline", "Only what you've downloaded", Bindable(model).staysOffline)
+                choice(Say.offline, Say.offlineWhy, Bindable(model).staysOffline)
                 line
-                choice("Smaller songs on mobile data", nil, Bindable(model).savesData)
+                choice(Say.smallerSongs, nil, Bindable(model).savesData)
                 line
-                choice("Download on mobile data", nil, Bindable(model.downloads).roams)
+                choice(Say.downloadOnMobile, nil, Bindable(model.downloads).roams)
                 if used > 0 {
                     line
                     kept
@@ -197,9 +197,9 @@ private struct SettingsPage: View {
             }
             .background(panel).clipShape(.rect(cornerRadius: 18))
             TabPicker()
-            GroupName(name: "Show").padding(.top, 4)
+            GroupName(name: Say.show).padding(.top, 4)
             VStack(spacing: 0) {
-                choice("Popular songs", "On an artist's page", Bindable(model).showsPopular)
+                choice(Say.popularSongs, Say.onArtistPage, Bindable(model).showsPopular)
             }
             .background(panel).clipShape(.rect(cornerRadius: 18))
             account(model.listing.who).padding(.top, 18)
@@ -228,16 +228,16 @@ private struct SettingsPage: View {
         VStack(alignment: .leading, spacing: 14) {
             beside {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(clearing ? "Remove every download?" : "\(Int64(used).formatted(.byteCount(style: .file))) downloaded").font(strong).monospacedDigit()
-                    if clearing { Text("This covers all your libraries. Nothing on your server changes.").font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
+                    Text(clearing ? Say.removeAllQuestion : Say.isDownloaded(Int64(used).formatted(.byteCount(style: .file)))).font(strong).monospacedDigit()
+                    if clearing { Text(Say.removeAllWhy).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !clearing { pill("Remove all", on: false) { clearing = true }.fixedSize() }
+                if !clearing { pill(Say.removeAll, on: false) { clearing = true }.fixedSize() }
             }
             if clearing {
                 HStack(spacing: 10) {
-                    pill("Cancel", on: false) { clearing = false }
-                    pill("Remove all", on: true) { model.downloads.clear(); used = 0; clearing = false }
+                    pill(Say.cancel, on: false) { clearing = false }
+                    pill(Say.removeAll, on: true) { model.downloads.clear(); used = 0; clearing = false }
                 }
             }
         }
@@ -248,16 +248,16 @@ private struct SettingsPage: View {
         VStack(alignment: .leading, spacing: 14) {
             beside {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(asking ? "Sign out of Plex?" : who.isEmpty ? "Plex" : who).font(strong).lineLimit(Type.isLarge ? 3 : 1).truncationMode(.middle)
-                    if asking { Text(used > 0 ? "The music stops and your downloads are removed. Nothing on your server changes." : "The music stops. Nothing on your server changes.").font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
+                    Text(asking ? Say.signOutQuestion : who.isEmpty ? Say.plex : who).font(strong).lineLimit(Type.isLarge ? 3 : 1).truncationMode(.middle)
+                    if asking { Text(used > 0 ? Say.signOutWhyDownloads : Say.signOutWhy).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !asking { pill("Sign out", on: false) { asking = true }.fixedSize() }
+                if !asking { pill(Say.signOut, on: false) { asking = true }.fixedSize() }
             }
             if asking {
                 HStack(spacing: 10) {
-                    pill("Cancel", on: false) { asking = false }
-                    pill("Sign out", on: true) { model.signOut() }
+                    pill(Say.cancel, on: false) { asking = false }
+                    pill(Say.signOut, on: true) { model.signOut() }
                 }
             }
         }
@@ -306,9 +306,9 @@ private struct InUse: View {
 
     var body: some View {
         let m = model.shelfmark, s = model.listing.servers.first { $0.id == m?.server }, l = s?.libraries.first { $0.section == m?.section }
-        let count = Lists.count(l?.albums ?? model.lists.library.albums.count, "album")
+        let count = Say.albums(l?.albums ?? model.lists.library.albums.count)
         let next = model.listing.servers.first { $0.id == model.heading?.server }?.libraries.first { $0.section == model.heading?.section }
-        let name = l?.title ?? model.libraryName, more = next.map { "Getting \($0.title)" } ?? [s?.name, count].compactMap(\.self).joined(separator: dot)
+        let name = l?.title ?? model.libraryName, more = next.map { Say.getting($0.title) } ?? [s?.name, count].compactMap(\.self).joined(separator: dot)
         Button { Touch.step(); open() } label: {
             HStack(spacing: 14) {
                 Pile(cards: m.flatMap { model.piles.cards[$0] } ?? [], on: false, side: 46)
@@ -322,7 +322,7 @@ private struct InUse: View {
             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 68).contentShape(.rect)
         }
         .buttonStyle(Row(top: 18, bottom: 18))
-        .accessibilityElement(children: .ignore).accessibilityLabel("Library, \(name), \(more)".replacingOccurrences(of: dot, with: ", ")).accessibilityHint("Shows all your libraries.").accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel(Say.libraryIs(name, more).replacingOccurrences(of: dot, with: ", ")).accessibilityHint(Say.showsAllLibraries).accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
     }
 }
@@ -334,7 +334,7 @@ private struct TabPicker: View {
     @State private var dimming: Task<Void, Never>?
 
     var body: some View {
-        GroupName(name: "Tabs (3 max)", lit: lit).padding(.top, 4)
+        GroupName(name: Say.tabsMost, lit: lit).padding(.top, 4)
         if Type.isLarge {
             VStack(spacing: 10) { tiles }
         } else {
@@ -379,7 +379,7 @@ private struct TabPicker: View {
         guard !on, model.bar.count == Model.most else { Touch.step(); return model.choose(t) }
         Touch.no()
         full += 1
-        announce("Three fit beside Home. Switch one off first.")
+        announce(Say.tabsFull)
         withAnimation(.easeOut(duration: 0.12)) { lit = true }
         dimming?.cancel()
         dimming = Task {
@@ -413,13 +413,13 @@ private struct LibraryPage: View {
                 if l.servers.isEmpty {
                     HStack(spacing: 10) {
                         if !model.listed { ProgressView() }
-                        Text(model.listed ? "Can't reach Plex." : "Finding your libraries").font(small).foregroundStyle(muted)
+                        Text(model.listed ? Say.cantReachPlexNow : Say.findingLibraries).font(small).foregroundStyle(muted)
                     }
                     .frame(maxWidth: .infinity, minHeight: 110)
                 }
                 ForEach(l.servers) { ServerGroup(server: $0) }
                 if !l.servers.isEmpty {
-                    Text(model.refusal ?? "Changing library stops the music and empties the queue.").font(small).foregroundStyle(muted)
+                    Text(model.refusal ?? Say.changingLibrary).font(small).foregroundStyle(muted)
                         .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
                 }
             }
@@ -441,8 +441,8 @@ struct ChooseLibrary: View {
         let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Choose a library").font(.system(size: Type.points(32), weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader).modifier(Rise(here, 0))
-                Text("You can change it later in Settings.").font(.system(size: Type.points(17), design: .rounded)).foregroundStyle(muted).padding(.top, 6).padding(.bottom, 8).modifier(Rise(here, 0))
+                Text(Say.chooseLibrary).font(.system(size: Type.points(32), weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader).modifier(Rise(here, 0))
+                Text(Say.chooseLater).font(.system(size: Type.points(17), design: .rounded)).foregroundStyle(muted).padding(.top, 6).padding(.bottom, 8).modifier(Rise(here, 0))
                 ForEach(Array(l.servers.enumerated()), id: \.element.id) { i, s in VStack(spacing: 0) { ServerGroup(server: s, first: true) }.modifier(Rise(here, i + 1)) }
                 if let r = model.refusal { Text(r).font(strong).padding(.horizontal, 14).padding(.top, 18).modifier(Rise(here, l.servers.count + 1)) }
             }
@@ -469,7 +469,7 @@ private struct ServerGroup: View {
     var first = false
 
     var body: some View {
-        GroupName(name: server.name, note: !server.reached ? "Can't be reached" : server.owned ? nil : "Shared with you")
+        GroupName(name: server.name, note: !server.reached ? Say.cantBeReached : server.owned ? nil : Say.sharedWithYou)
         if !first || !server.libraries.isEmpty { rows }
     }
 
@@ -480,7 +480,7 @@ private struct ServerGroup: View {
                 row(l, first: i == 0, last: i == server.libraries.count - 1)
             }
             if server.libraries.isEmpty {
-                Text("It has to be on for its libraries to show.").font(small).foregroundStyle(muted).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).padding(.horizontal, 14)
+                Text(Say.hasToBeOn).font(small).foregroundStyle(muted).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).padding(.horizontal, 14)
             }
         }
         .background(panel, in: .rect(cornerRadius: 18))
@@ -490,7 +490,7 @@ private struct ServerGroup: View {
 
     private func row(_ l: Listing.Library, first: Bool, last: Bool) -> some View {
         let mark = Shelfmark(server: server.id, section: l.section), piles = model.piles, big = !first && piles.growing == mark, coming = model.heading == mark, gone = piles.flying.contains(mark)
-        let on = model.heading == nil && model.shelfmark == mark && !gone, count = Lists.count(l.albums, "album")
+        let on = model.heading == nil && model.shelfmark == mark && !gone, count = Say.albums(l.albums)
         return Button { Touch.step(); model.change(to: mark) } label: {
             HStack(spacing: big ? 28 : 14) {
                 Pile(cards: gone || on ? [] : first ? Array((piles.cards[mark] ?? []).suffix(Piles.resting)) : piles.cards[mark] ?? [], on: on, side: big ? 116 : 46, drops: first)
@@ -506,7 +506,7 @@ private struct ServerGroup: View {
         .buttonStyle(Row(top: first ? 18 : 0, bottom: last ? 18 : 0)).disabled(!server.reached).opacity(server.reached ? 1 : 0.45)
         .zIndex(big ? 1 : 0).id(mark)
         .animation(model.calm ? nil : .spring(duration: 0.45 * slow, bounce: 0.22), value: big)
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(l.title), \(coming ? "getting " : "")\(count)")
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(l.title), \(coming ? Say.gettingNow(count) : count)")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -516,7 +516,7 @@ private struct Arriving: View {
     let albums: Int, count: String
     var body: some View {
         let n = Int(Double(albums) * model.piles.arrived)
-        Text(model.heading == nil ? count : n == 0 ? "Getting \(count)" : n >= albums ? count : "\(n.formatted()) of \(count)").font(small).foregroundStyle(muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        Text(model.heading == nil ? count : n == 0 ? Say.getting(count) : n >= albums ? count : Say.of(n.formatted(), count)).font(small).foregroundStyle(muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
     }
 }
 

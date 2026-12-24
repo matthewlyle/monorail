@@ -106,12 +106,11 @@ data class Shelfmark(val server: String, val section: String)
     val logo: String? = null, val back: String? = null, val photo: String? = null, val art: String? = null, val known: Boolean = false,
 ) {
     val hasPicture get() = art != null || back != null || photo != null
-    fun facts(albums: Int) = listOf(from, kind, count(albums, "album")).filter { it.isNotEmpty() }.joinToString(DOT)
+    fun facts(albums: Int) = listOf(from, kind, Say.albums(albums)).filter { it.isNotEmpty() }.joinToString(DOT)
 }
 /** Between two things on one line, like an artist and a year. */
 const val DOT = "  ·  "
 
-fun count(n: Int, one: String) = "%,d %s%s".format(n, one, if (n == 1) "" else "s")
 fun clock(s: Double): String {
     val n = s.toInt()
     return if (n >= 3600) "%d:%02d:%02d".format(n / 3600, n / 60 % 60, n % 60) else "%d:%02d".format(n / 60, n % 60)

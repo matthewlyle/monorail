@@ -97,12 +97,12 @@ fun saidCover(): Rect? = Spots.of("said")?.let { val g = music.app.resources.dis
 @Composable private fun AddSheet(d: Deck) {
     val had = remember { arrayOf<Pair<List<Track>, List<Target>>?>(null) }
     d.adding?.let { if (had[0]?.first !== it) had[0] = it to music.targets(it) }
-    Sheet(d.adding != null, "Add to Playlist", 0.5f, 0.7f, { d.adding = null }) {
+    Sheet(d.adding != null, Say.addToPlaylist, 0.5f, 0.7f, { d.adding = null }) {
         val (tracks, all) = had[0] ?: return@Sheet
-        Words("Add to Playlist", round(22, 700), modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp).semantics { heading() })
+        Words(Say.addToPlaylist, round(22, 700), modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp).semantics { heading() })
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
-            Choice("New Playlist", null, false, { Box(Modifier.size(48.dp).background(Color(0xFF333335), RoundedCornerShape(coverCorner)), Alignment.Center) { Icon(R.drawable.ic_add, 26.dp) } }) { d.adding = null; d.question = Question.Name(tracks) }
-            for (t in all) Choice(t.playlist.title, count(t.playlist.count, "song"), t.has, { Four(t.covers, Modifier.size(48.dp)) }) { d.adding = null; music.add(tracks, t.playlist) }
+            Choice(Say.newPlaylist, null, false, { Box(Modifier.size(48.dp).background(Color(0xFF333335), RoundedCornerShape(coverCorner)), Alignment.Center) { Icon(R.drawable.ic_add, 26.dp) } }) { d.adding = null; d.question = Question.Name(tracks) }
+            for (t in all) Choice(t.playlist.title, Say.songs(t.playlist.count), t.has, { Four(t.covers, Modifier.size(48.dp)) }) { d.adding = null; music.add(tracks, t.playlist) }
         }
     }
 }
@@ -119,8 +119,8 @@ fun saidCover(): Rect? = Spots.of("said")?.let { val g = music.app.resources.dis
 @Composable fun NameField(v: TextFieldValue, focus: FocusRequester, modifier: Modifier = Modifier, points: Int = 19, done: () -> Unit, change: (TextFieldValue) -> Unit) {
     var writing by remember { mutableStateOf(false) }; val shape = RoundedCornerShape(12.dp)
     Box(modifier.background(Color.White.copy(alpha = 0.1f), shape).then(if (writing) Modifier.border(2.dp, Color.White, shape) else Modifier).padding(horizontal = 14.dp), Alignment.CenterStart) {
-        if (v.text.isEmpty()) Words("Name", round(points, 600), Color(0xFF999999), Modifier.clearAndSetSemantics { })
-        BasicTextField(v, change, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { writing = it.isFocused }.semantics { contentDescription = "Playlist name" }, textStyle = round(points, 600).copy(color = Color.White), singleLine = true, cursorBrush = SolidColor(Color.White),
+        if (v.text.isEmpty()) Words(Say.name, round(points, 600), Color(0xFF999999), Modifier.clearAndSetSemantics { })
+        BasicTextField(v, change, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { writing = it.isFocused }.semantics { contentDescription = Say.playlistName }, textStyle = round(points, 600).copy(color = Color.White), singleLine = true, cursorBrush = SolidColor(Color.White),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
     }
 }
@@ -129,7 +129,7 @@ fun saidCover(): Rect? = Spots.of("said")?.let { val g = music.app.resources.dis
 @Composable private fun QuestionSheet(d: Deck) {
     var last by remember { mutableStateOf<Question?>(null) }; d.question?.let { last = it }
     val q = last; val close = { if (!d.making) d.question = null }; val keys = LocalSoftwareKeyboardController.current
-    Sheet(d.question != null, if (q is Question.Delete) "Delete Playlist" else if (q is Question.Rename) "Rename Playlist" else "New Playlist", 0.5f, 0.92f, close, { d.gather != null }) {
+    Sheet(d.question != null, if (q is Question.Delete) Say.deletePlaylist else if (q is Question.Rename) Say.renamePlaylist else Say.newPlaylist, 0.5f, 0.92f, close, { d.gather != null }) {
         if (q == null) return@Sheet
         var name by remember(q) { mutableStateOf((q as? Question.Rename)?.it?.title.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }; val focus = remember { FocusRequester() }
         val ready = q is Question.Delete || name.text.isNotBlank()
@@ -147,22 +147,22 @@ fun saidCover(): Rect? = Spots.of("said")?.let { val g = music.app.resources.dis
         LaunchedEffect(q) { if (q !is Question.Delete) { focus.requestFocus(); keys?.show() } }
         Column(Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 16.dp)) {
             if (q is Question.Delete) {
-                Words("Delete ${q.it.title}?", round(22, 700), modifier = Modifier.semantics { heading() }, lines = 3)
-                Words("It's deleted from Plex too. The songs stay in your library.", round(16), grey, Modifier.padding(top = 6.dp), 8)
+                Words(Say.deleteQuestion(q.it.title), round(22, 700), modifier = Modifier.semantics { heading() }, lines = 3)
+                Words(Say.deleteWhy, round(16), grey, Modifier.padding(top = 6.dp), 8)
             } else {
-                Words(if (q is Question.Name) "New Playlist" else "Rename Playlist", round(22, 700), modifier = Modifier.semantics { heading() })
+                Words(if (q is Question.Name) Say.newPlaylist else Say.renamePlaylist, round(22, 700), modifier = Modifier.semantics { heading() })
                 val l = (q as? Question.Name)?.tracks; val p = (q as? Question.Rename)?.it
                 Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                     Four(if (l != null) music.face(l) else p!!.covers.mapNotNull(music.byID::get), Modifier.size(96.dp).onSpot("question"))
                     Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
                         NameField(name, focus, Modifier.fillMaxWidth().height(Type.tall(48, 19)), done = ::go) { name = it }
-                        Words(if (l == null) count(p!!.count, "song") else if (l.size == 1) l[0].title + DOT + (l[0].artist ?: music.byID[l[0].album]?.artist.orEmpty()) else count(l.size, "song"), round(16), grey, Modifier.padding(start = 2.dp))
+                        Words(if (l == null) Say.songs(p!!.count) else if (l.size == 1) l[0].title + DOT + (l[0].artist ?: music.byID[l[0].album]?.artist.orEmpty()) else Say.songs(l.size), round(16), grey, Modifier.padding(start = 2.dp))
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 22.dp), Arrangement.spacedBy(10.dp)) {
-                Pill("Cancel", false, Modifier.weight(1f), tap = close)
-                Pill(when (q) { is Question.Name -> "Make Playlist"; is Question.Rename -> "Rename"; is Question.Delete -> "Delete" }, true, Modifier.weight(1f), enabled = ready, tap = ::go)
+                Pill(Say.cancel, false, Modifier.weight(1f), tap = close)
+                Pill(when (q) { is Question.Name -> Say.makePlaylist; is Question.Rename -> Say.rename; is Question.Delete -> Say.delete }, true, Modifier.weight(1f), enabled = ready, tap = ::go)
             }
         }
     }

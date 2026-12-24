@@ -215,7 +215,7 @@ import SwiftUI
     }
 
     @discardableResult private func made(_ p: Playlist) -> Notice {
-        let s = Notice(text: "Made \(p.title)", covers: p.covers.compactMap { lists.byID[$0] }, button: "Open") { [weak self] in self?.open(p) }
+        let s = Notice(text: Say.made(p.title), covers: p.covers.compactMap { lists.byID[$0] }, button: Say.open) { [weak self] in self?.open(p) }
         say(s)
         return s
     }
@@ -244,8 +244,8 @@ import SwiftUI
     }
 
     func addItem(_ l: [Track]) -> NSMenuItem {
-        let i = NSMenuItem(title: "Add to Playlist", action: nil, keyEquivalent: ""), m = NSMenu(), all = targets(l)
-        m.addItem(Choice.item("New Playlist…") { [weak self] in self?.question = .name(l) })
+        let i = NSMenuItem(title: Say.addToPlaylist, action: nil, keyEquivalent: ""), m = NSMenu(), all = targets(l)
+        m.addItem(Choice.item(Say.newPlaylistMenu) { [weak self] in self?.question = .name(l) })
         if !all.isEmpty { m.addItem(.separator()) }
         for t in all {
             let c = Choice.item(t.playlist.title) { [weak self] in self?.add(l, to: t.playlist) }

@@ -62,7 +62,7 @@ private struct Tabs: View {
                         .lineLimit(1).frame(width: tab, height: 48).contentShape(.rect)
                     }
                     .buttonStyle(Dip(shape: small ? AnyShape(Rectangle().inset(by: -5)) : AnyShape(Capsule()), ink: model.barInk, lights: !on || small)).opacity(small && !on ? 0 : 1).allowsHitTesting(!small || on)
-                    .accessibilityLabel(small ? "Back to \(t.name)" : t.name).accessibilityAddTraits(on ? .isSelected : []).accessibilityHidden(small && !on)
+                    .accessibilityLabel(small ? Say.backTo(t.name) : t.name).accessibilityAddTraits(on ? .isSelected : []).accessibilityHidden(small && !on)
                 }
             }
         }
@@ -93,11 +93,11 @@ private struct Playing: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(Still()).accessibilityLabel("Playing: \(song.track.title), \(song.track.artist ?? song.album.artist)")
+            .buttonStyle(Still()).accessibilityLabel(Say.playingSong(song.track.title, song.track.artist ?? song.album.artist))
             Button { model.toggle() } label: {
                 Image(systemName: on ? "pause.fill" : "play.fill").font(.system(size: 18)).contentTransition(.symbolEffect(.replace)).frame(width: 42, height: 42).contentShape(.circle)
             }
-            .buttonStyle(Dip(round: model.barInk)).accessibilityLabel(on ? "Pause" : "Play")
+            .buttonStyle(Dip(round: model.barInk)).accessibilityLabel(on ? Say.pause : Say.play)
         }
         .padding(.leading, 10).padding(.trailing, 8).frame(width: model.bar.pillWide, height: BarPlace.tall)
         .glassEffect(.regular.tint(model.barInk == .white ? Color(white: 0.1, opacity: 0.55) : Color(white: 1, opacity: 0.5)).interactive(), in: .capsule)

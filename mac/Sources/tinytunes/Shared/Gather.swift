@@ -82,7 +82,7 @@ final class Gather {
             count.foregroundColor = Self.solid(colours.dim)
             count.actions = ["contents": NSNull(), "string": NSNull()]
             count.frame = CGRect(x: 0, y: box.maxY + (phone ? 72 : 86), width: size.width, height: 26)
-            count.string = Lists.count(1, "song")
+            count.string = Say.songs(1)
             count.fade(from: 0, to: 1, 0.26, after: there + 0.26)
             layer.addSublayer(count)
 
@@ -92,7 +92,7 @@ final class Gather {
                 let start = ContinuousClock.now, all = there + 0.75
                 while !Task.isCancelled {
                     let t = min(1, start.duration(to: .now) / .seconds(all * slow)), n = max(1, Int((Double(songs) * t).rounded()))
-                    self?.count.string = Lists.count(n, "song")
+                    self?.count.string = Say.songs(n)
                     if t == 1 { return }
                     try? await Task.sleep(for: .milliseconds(16))
                 }

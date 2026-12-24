@@ -51,7 +51,7 @@ final class ArtistPage: Page {
         back.configuration = .glass()
         back.configuration?.image = UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
         back.configuration?.cornerStyle = .capsule
-        back.accessibilityLabel = "Back"
+        back.accessibilityLabel = Say.back
         back.addAction(UIAction { [weak self] _ in self?.navigationController?.popViewController(animated: true) }, for: .touchUpInside)
         for v in [shade, mark, back] { view.addSubview(v) }
         // Read from the top, though they're drawn over the list.
@@ -82,9 +82,9 @@ final class ArtistPage: Page {
 
     override func fill() {
         let now = sift!.entries()
-        let popular = Shelf(name: "Popular", shape: .songs, tracks: (model.showsPopular ? facts?.top ?? [] : []).filter { model.lists.byID[$0.album] != nil && (!model.offline || model.downloads.has($0)) })
-        let near = Shelf(name: "Similar artists you have", shape: .faces, near: (facts?.similar ?? []).filter { model.can(.artist($0.name)) })
-        show([Shelf(name: "Albums", shape: .grid, entries: now, count: now.count, stays: sift!.isNarrow), popular, near])
+        let popular = Shelf(name: Say.popular, shape: .songs, tracks: (model.showsPopular ? facts?.top ?? [] : []).filter { model.lists.byID[$0.album] != nil && (!model.offline || model.downloads.has($0)) })
+        let near = Shelf(name: Say.similarArtists, shape: .faces, near: (facts?.similar ?? []).filter { model.can(.artist($0.name)) })
+        show([Shelf(name: Say.albumsTab, shape: .grid, entries: now, count: now.count, stays: sift!.isNarrow), popular, near])
     }
 
     override var bareWords: String? { nil }
@@ -335,7 +335,7 @@ private final class LeadView: UICollectionReusableView {
         didSet {
             short.alpha = open ? 0 : 1
             all.alpha = open ? 1 : 0
-            box.accessibilityHint = heights.all > heights.short ? open ? "Shows less" : "Shows all of it" : nil
+            box.accessibilityHint = heights.all > heights.short ? open ? Say.showsLess : Say.showsAllOfIt : nil
             place()
         }
     }
@@ -353,7 +353,7 @@ private final class LeadView: UICollectionReusableView {
         box.accessibilityTraits = .button
         box.addAction(UIAction { [weak self] _ in self?.onBio() }, for: .touchUpInside)
         for v in [short, all] { box.addSubview(v) }
-        for (b, name, icon, back, front) in [(play, "Play", "play.fill", UIColor.white, UIColor.black), (radio, "Radio", Model.waves, .clear, .white)] {
+        for (b, name, icon, back, front) in [(play, Say.play, "play.fill", UIColor.white, UIColor.black), (radio, Say.radio, Model.waves, .clear, .white)] {
             var c = UIButton.Configuration.filled()
             c.baseBackgroundColor = back
             c.baseForegroundColor = front
@@ -436,7 +436,7 @@ final class SongTile: UICollectionViewCell {
         for v in [cover, title, album, time, mark, heart] { contentView.addSubview(v) }
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityHint = "Plays it"
+        accessibilityHint = Say.playsIt
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -455,7 +455,7 @@ final class SongTile: UICollectionViewCell {
         accessibilityLabel = [t.title, album.text ?? ""].joined(separator: ", ")
         setNeedsLayout()
     }
-    override var accessibilityValue: String? { get { [heart.isHidden ? nil : "Liked", mark.words].compactMap(\.self).joined(separator: ", ") } set {} }
+    override var accessibilityValue: String? { get { [heart.isHidden ? nil : Say.liked, mark.words].compactMap(\.self).joined(separator: ", ") } set {} }
 
     override func layoutSubviews() {
         super.layoutSubviews()

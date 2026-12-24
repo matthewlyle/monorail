@@ -81,23 +81,23 @@ private object Typed { var text by mutableStateOf(TextFieldValue("")); var era =
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = top + 6.dp).fillMaxWidth().height(high).background(panel, CircleShape).padding(start = 14.dp, end = 2.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Icon(R.drawable.ic_search, 22.dp, grey)
             Box(Modifier.weight(1f)) {
-                if (Typed.text.text.isEmpty()) Words("Search", round(17), grey, Modifier.clearAndSetSemantics { })
-                BasicTextField(Typed.text, { Typed.text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search" }, textStyle = round(17).copy(color = Color.White), singleLine = true, cursorBrush = SolidColor(Color.White),
+                if (Typed.text.text.isEmpty()) Words(Say.search, round(17), grey, Modifier.clearAndSetSemantics { })
+                BasicTextField(Typed.text, { Typed.text = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = Say.search }, textStyle = round(17).copy(color = Color.White), singleLine = true, cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { done() }))
             }
-            if (Typed.text.text.isNotEmpty()) Box(Modifier.size(44.dp).press("Clear", 0.86f) { Typed.text = TextFieldValue(""); focus.requestFocus(); keys?.show() }, Alignment.Center) { Icon(R.drawable.ic_close, 22.dp, grey) }
+            if (Typed.text.text.isNotEmpty()) Box(Modifier.size(44.dp).press(Say.clear, 0.86f) { Typed.text = TextFieldValue(""); focus.requestFocus(); keys?.show() }, Alignment.Center) { Icon(R.drawable.ic_close, 22.dp, grey) }
         }
-        if (t.isNotEmpty() && hits.isEmpty()) Words(if (music.offline) "Nothing you've downloaded matches." else "Nothing in your library matches.", round(17), grey, Modifier.padding(start = 20.dp, end = 20.dp, top = top + high + 30.dp), 4)
+        if (t.isNotEmpty() && hits.isEmpty()) Words(if (music.offline) Say.nothingDownloadedMatches else Say.nothingInLibraryMatches, round(17), grey, Modifier.padding(start = 20.dp, end = 20.dp, top = top + high + 30.dp), 4)
     }
 }
 
 @Composable private fun Result(f: Found, modifier: Modifier, done: () -> Unit) {
     val h = f.hit; val a = f.album; val k = "hit ${f.key}"; val mark = f.song?.let(music.downloads::mark) ?: Keep.None; val artist = h.kind == "artist"
-    val sub = when (h.kind) { "artist", "collection" -> count(h.n, "album"); "playlist" -> count(h.n, "song"); "song" -> a.artist + DOT + a.title; else -> a.artist }
-    val kind = if (h.kind == "record" || h.kind == "album") "Album" else h.kind.replaceFirstChar { it.uppercase() }
+    val sub = when (h.kind) { "artist", "collection" -> Say.albums(h.n); "playlist" -> Say.songs(h.n); "song" -> a.artist + DOT + a.title; else -> a.artist }
+    val kind = when (h.kind) { "artist" -> Say.artist; "song" -> Say.song; "playlist" -> Say.playlist; "collection" -> Say.collection; else -> Say.album }
     fun play() { val s = f.song; if (s != null) music.begin(a.record(), h.n) else f.go?.let(music::start) }
     val photo = if (artist) music.library.artists.find { it.name == h.id }?.photo else null
-    Row(modifier.fillMaxWidth().height(22.dp + Type.tall(22, 17) + Type.tall(20, 15)).press(small = 0.98f, hint = if (f.song != null) "Play" else "Open", held = {
+    Row(modifier.fillMaxWidth().height(22.dp + Type.tall(22, 17) + Type.tall(20, 15)).press(small = 0.98f, hint = if (f.song != null) Say.play else Say.open, held = {
         Spots.of(k)?.let { at -> done(); Touch.lift(); deck.menu = Menu(at, { deck.picks(if (f.song == null) f.record else null, f.song, if (artist) h.id else null, ::play) { n -> f.song?.let { deck.add(listOf(a.record() to it), n, at) } ?: f.go?.let { deck.add(it, n, at) } } }, Entry(f.go ?: Go.Play(a.record()), h.title, sub, listOf(a), if (artist) Look.Face else Look.Cover, photo = photo)) }
     }) {
         done()

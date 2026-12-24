@@ -66,7 +66,7 @@ struct SpeakerKey: View {
                 .frame(width: 44, height: 44).background { Circle().fill(c.ink).opacity(away ? 1 : 0) }.contentShape(.circle)
         }
         .animation(.easeOut(duration: 0.2), value: away)
-        .accessibilityLabel("Speakers").accessibilityValue("Playing on \(ListFormatter.localizedString(byJoining: s.playing.map(s.name)))")
+        .accessibilityLabel(Say.speakers).accessibilityValue(Say.playingOn(ListFormatter.localizedString(byJoining: s.playing.map(s.name))))
     }
 }
 
@@ -84,7 +84,7 @@ struct SpeakerList: View {
                     .animation(.easeOut(duration: 0.25 * slow), value: open)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Self.gap) {
-                        Text("Play on").font(.system(size: Type.points(15), design: .rounded)).foregroundStyle(Color(white: 0.67)).padding(.horizontal, 12).frame(minHeight: 34).accessibilityAddTraits(.isHeader)
+                        Text(Say.playOn).font(.system(size: Type.points(15), design: .rounded)).foregroundStyle(Color(white: 0.67)).padding(.horizontal, 12).frame(minHeight: 34).accessibilityAddTraits(.isHeader)
                         ForEach(s.ids, id: \.self) { SpeakerRow(id: $0) }
                         if let m = s.message { Text(m).font(.system(size: Type.points(15), design: .rounded)).foregroundStyle(Color(white: 0.67)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 8) }
                     }
@@ -138,10 +138,10 @@ private struct SpeakerRow: View {
         }
         .frame(height: SpeakerList.row)
         .accessibilityElement().accessibilityLabel(s.name(id)).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityValue(on && !here ? "Volume \(Int((v * 100).rounded()))" : "").accessibilityAction { s.move(to: id) }
-        .accessibilityActions { if let extra { Button(extra == .join ? "Play here too" : "Stop here") { s.press(extra, id) } } }
+        .accessibilityValue(on && !here ? Say.volume(Int((v * 100).rounded())) : "").accessibilityAction { s.move(to: id) }
+        .accessibilityActions { if let extra { Button(extra == .join ? Say.playHereToo : Say.stopHere) { s.press(extra, id) } } }
         .accessibilityAdjustableAction { d in if on, !here { s.volume(id, v + (d == .increment ? 0.05 : -0.05)) } }
-        .overlay(alignment: .trailing) { if here, on { Output(ink: .black).frame(width: 44, height: 44).padding(.trailing, 8).accessibilityLabel("AirPlay").transition(.opacity) } }
+        .overlay(alignment: .trailing) { if here, on { Output(ink: .black).frame(width: 44, height: 44).padding(.trailing, 8).accessibilityLabel(Say.airPlay).transition(.opacity) } }
     }
 
     private func face(_ ink: Color) -> some View {

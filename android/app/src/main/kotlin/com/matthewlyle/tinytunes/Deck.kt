@@ -87,7 +87,7 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
             is Kind.Of -> if (isHome) { if (home) Lists.home().let { (a, n) -> again = a; new = n }; shelves = home() } else {
                 val e = sift!!.entries(); val makes = kind.tab == Tab.Playlists && !music.offline && music.library.albums.isNotEmpty()
                 grid(if (makes && e.isNotEmpty()) e + Lists.new else e, sifted)
-                if (makes && e.isEmpty()) { count = null; begin("Make your first playlist") } else start = null
+                if (makes && e.isEmpty()) { count = null; begin(Say.firstPlaylist) } else start = null
             }
             is Kind.Inside -> grid(kind.it.albums.mapNotNull(music.byID::get).filter { !music.offline || it.id in music.downloads.some }.map { Lists.tile(it) })
             Kind.Songs -> shelves = listOf(Shelf("", Shape.Songs, tracks = music.downloads.picked)).filter { !it.isEmpty }
@@ -95,12 +95,12 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
                 val e = sift!!.entries(); val f = facts
                 sit(e, sifted)
                 shelves = listOf(
-                    Shelf("Albums", Shape.Grid, e, count = e.size, stays = sift.isNarrow),
-                    Shelf("Popular", Shape.Songs, tracks = f?.top.orEmpty().filter { music.showsPopular && it.album in music.byID && (!music.offline || music.downloads.has(it)) }),
-                    Shelf("Similar artists you have", Shape.Faces, near = f?.similar.orEmpty().filter { n -> music.library.albums.any { it.artist == n.name && (!music.offline || it.id in music.downloads.some) } }),
+                    Shelf(Say.albumsTab, Shape.Grid, e, count = e.size, stays = sift.isNarrow),
+                    Shelf(Say.popular, Shape.Songs, tracks = f?.top.orEmpty().filter { music.showsPopular && it.album in music.byID && (!music.offline || music.downloads.has(it)) }),
+                    Shelf(Say.similarArtists, Shape.Faces, near = f?.similar.orEmpty().filter { n -> music.library.albums.any { it.artist == n.name && (!music.offline || it.id in music.downloads.some) } }),
                 ).filter { !it.isEmpty }
             }
-            Kind.New -> begin("No songs yet")
+            Kind.New -> begin(Say.noSongsYet)
             Kind.Find -> {}
         }
     }
@@ -108,14 +108,14 @@ class Page(val kind: Kind, val title: String, val deep: Boolean = true, val sift
     private fun grid(e: List<Entry>, sifted: Boolean = false) { sit(e, sifted); shelves = listOf(Shelf("", Shape.Grid, e, stays = sift?.isNarrow == true)).filter { !it.isEmpty }; count = e.count { it.go != Go.New } }
 
     private fun home(): List<Shelf> = (listOf(
-        Shelf("", Shape.Hero, again.take(1)), Shelf("Pick up again", Shape.Row, again.drop(1)), Shelf("Downloaded", Shape.Row, music.downloads.saved, keeps = true), Shelf("Newly added", Shape.Row, new),
+        Shelf("", Shape.Hero, again.take(1)), Shelf(Say.pickUpAgain, Shape.Row, again.drop(1)), Shelf(Say.downloaded, Shape.Row, music.downloads.saved, keeps = true), Shelf(Say.newlyAdded, Shape.Row, new),
     ) + music.filledTabs.filter { it !in music.bar }.map { t -> Shelf(t.title, Shape.Row, Lists.ask(t.title.lowercase(), Sort.Played).first.filter { e -> !music.offline || e.go !is Go.By || music.library.albums.any { it.artist == e.go.name && it.id in music.downloads.some } }.take(20) + listOfNotNull(Lists.new.takeIf { t == Tab.Playlists && !music.offline }), list = t) }).filter { !it.isEmpty }
 
     val bare get() = when ((kind as? Kind.Of)?.tab) {
-        Tab.Artists -> "Artists with a downloaded album show here when you're offline."
-        Tab.Playlists -> "Playlists you download show here when you're offline."
-        Tab.Collections -> "Collections with a downloaded album show here when you're offline."
-        else -> "Albums you download show here when you're offline."
+        Tab.Artists -> Say.offlineArtists
+        Tab.Playlists -> Say.offlinePlaylists
+        Tab.Collections -> Say.offlineCollections
+        else -> Say.offlineAlbums
     }
 
     private fun holds(e: Entry, r: Record) = (e.go as? Go.Play)?.it == r
@@ -159,7 +159,7 @@ class Flight(val album: Album, val from: Rect)
 
 class Deck(val motion: CoroutineScope) {
     val roots = Tab.entries.associateWith { Page.of(it) }
-    val find = Page(Kind.Find, "Search", deep = false)
+    val find = Page(Kind.Find, Say.search, deep = false)
     /** Null while searching. */
     var tab by mutableStateOf<Tab?>(Tab.Home); private set
     private val stacks = mutableStateMapOf<Tab?, List<Page>>()
@@ -267,7 +267,7 @@ class Deck(val motion: CoroutineScope) {
                 Touch.no()
                 return@launch music.relist(null, true)
             }
-            announce("Made ${p.title}")
+            announce(Say.made(p.title))
             if (calm) { question = null; unveil(); Touch.done(); return@launch made(p) }
             gather = Gathering(p.title, p.count, top, rest, from, {
                 unveil()
@@ -283,7 +283,7 @@ class Deck(val motion: CoroutineScope) {
             unveil()
         }
     }
-    private fun made(p: Playlist) = say(Said("Made ${p.title}", p.covers.mapNotNull(music.byID::get), "Open") { show(p.record()) })
+    private fun made(p: Playlist) = say(Said(Say.made(p.title), p.covers.mapNotNull(music.byID::get), Say.open) { show(p.record()) })
     /** The page you picked songs on gives way to the one with the new playlist on it. */
     private fun unveil() {
         if (!making) return
@@ -319,54 +319,54 @@ class Deck(val motion: CoroutineScope) {
             is Go.Play -> open(g.it, page, spot)
             is Go.Group -> if (g.it === picked) push(Page(Kind.Songs, picked.title), Spots.of(spot)) else push(Page(Kind.Inside(g.it), g.it.title), Spots.of(spot))
             is Go.By -> if (shelf.keeps) { Touch.tap(); music.playKept(g.name) } else push(Page.by(g.name), if (e.look == Look.Face) null else Spots.of(spot))
-            Go.New -> push(Page(Kind.New, "New Playlist"), Spots.of(spot))
+            Go.New -> push(Page(Kind.New, Say.newPlaylist), Spots.of(spot))
         }
     }
 
-    fun refuse() { pointed++; Touch.no(); announce("Not downloaded") }
+    fun refuse() { pointed++; Touch.no(); announce(Say.notDownloaded) }
 
-    fun radio(artist: String) { Touch.tap(); music.startRadio(artist); announce("$artist radio") }
+    fun radio(artist: String) { Touch.tap(); music.startRadio(artist); announce(Say.radioOf(artist)) }
     fun download(artist: String) {
         Touch.tap()
         Permits.ask()
-        motion.launch { say(when { !music.downloads.keepRadio(artist) -> "Couldn't download $artist radio"; music.net == Net.Mobile && !music.downloads.roams -> "$artist radio will download on Wi-Fi"; else -> "Downloading $artist radio" }) }
+        motion.launch { say(when { !music.downloads.keepRadio(artist) -> Say.couldntDownloadRadio(artist); music.net == Net.Mobile && !music.downloads.roams -> Say.radioOnWiFi(artist); else -> Say.downloadingRadioOf(artist) }) }
     }
 
     fun picks(record: Record? = null, song: Track? = null, artist: String? = null, play: () -> Unit, add: (Boolean) -> Unit): List<Pick> {
-        val radio = song?.let { t -> { Touch.tap(); music.startRadio(t); announce("${t.title} radio") } } ?: artist?.let { a -> { radio(a) } }
+        val radio = song?.let { t -> { Touch.tap(); music.startRadio(t); announce(Say.radioOf(t.title)) } } ?: artist?.let { a -> { radio(a) } }
         val last = record?.let(::keeping) ?: song?.let(::keeping) ?: artist?.let { keeping(it) } ?: emptyList()
         val put = song?.let { t -> adding { listOf(t) } } ?: record?.takeIf { it.isAlbum }?.let { r -> adding { music.songs(r) } } ?: emptyList()
-        return listOf(Pick("Play", R.drawable.ic_play_arrow) { Touch.tap(); play() }, Pick("Play Next", R.drawable.ic_playlist_play) { add(true) }, Pick("Add to Queue", R.drawable.ic_playlist_add) { add(false) }) +
-            listOfNotNull(song?.let { t -> if (music.isLiked(t)) Pick("Unlike", R.drawable.ic_favorite_fill) { Touch.tap(); music.like(t) } else Pick("Like", R.drawable.ic_favorite) { Touch.tap(); music.like(t) } }, radio?.let { Pick("Start Radio", R.drawable.ic_graphic_eq, act = it) }) + apart(put) + apart(last) + apart(record?.let(::editing) ?: emptyList())
+        return listOf(Pick(Say.play, R.drawable.ic_play_arrow) { Touch.tap(); play() }, Pick(Say.playNext, R.drawable.ic_playlist_play) { add(true) }, Pick(Say.addToQueue, R.drawable.ic_playlist_add) { add(false) }) +
+            listOfNotNull(song?.let { t -> if (music.isLiked(t)) Pick(Say.unlike, R.drawable.ic_favorite_fill) { Touch.tap(); music.like(t) } else Pick(Say.like, R.drawable.ic_favorite) { Touch.tap(); music.like(t) } }, radio?.let { Pick(Say.startRadio, R.drawable.ic_graphic_eq, act = it) }) + apart(put) + apart(last) + apart(record?.let(::editing) ?: emptyList())
     }
     fun apart(l: List<Pick>) = l.mapIndexed { i, p -> if (i == 0) Pick(p.name, p.icon, true, p.on, p.act) else p }
     /** Both of these need the server. */
-    fun adding(l: () -> List<Track>) = if (music.offline) emptyList() else listOf(Pick("Add to Playlist…", R.drawable.ic_add) { Touch.tap(); adding = l() })
-    fun editing(r: Record): List<Pick> = if (!music.mayEdit(r)) emptyList() else listOf(Pick("Rename…", R.drawable.ic_edit) { question = Question.Rename(music.playlist(r)!!) }, Pick("Delete Playlist…", R.drawable.ic_delete) { question = Question.Delete(music.playlist(r)!!) })
+    fun adding(l: () -> List<Track>) = if (music.offline) emptyList() else listOf(Pick(Say.addToPlaylistMenu, R.drawable.ic_add) { Touch.tap(); adding = l() })
+    fun editing(r: Record): List<Pick> = if (!music.mayEdit(r)) emptyList() else listOf(Pick(Say.renameMenu, R.drawable.ic_edit) { question = Question.Rename(music.playlist(r)!!) }, Pick(Say.deletePlaylistMenu, R.drawable.ic_delete) { question = Question.Delete(music.playlist(r)!!) })
 
     private fun states(s: Keep, get: Pick?, done: List<Pick>, stop: Pick) = when (s) {
         Keep.None -> listOfNotNull(get)
         Keep.Done -> done
-        Keep.Stuck, Keep.Full -> listOf(Pick("Try Again", R.drawable.ic_refresh) { music.downloads.retry() }, stop)
+        Keep.Stuck, Keep.Full -> listOf(Pick(Say.tryAgainMenu, R.drawable.ic_refresh) { music.downloads.retry() }, stop)
         Keep.Going, Keep.Waiting -> listOf(stop)
     }
     fun keeping(r: Record): List<Pick> = music.downloads.let { d ->
-        states(d.state(r).state, if (music.mayDownload) Pick("Download", R.drawable.ic_arrow_downward) { Touch.tap(); Permits.ask(); d.keep(r) } else null, listOf(Pick("Remove Download", R.drawable.ic_delete) { d.remove(r) }), Pick("Stop Downloading", R.drawable.ic_close) { d.remove(r) })
+        states(d.state(r).state, if (music.mayDownload) Pick(Say.download, R.drawable.ic_arrow_downward) { Touch.tap(); Permits.ask(); d.keep(r) } else null, listOf(Pick(Say.removeDownload, R.drawable.ic_delete) { d.remove(r) }), Pick(Say.stopDownloading, R.drawable.ic_close) { d.remove(r) })
     }
     fun keeping(t: Track): List<Pick> = music.downloads.let { d ->
-        if (d.isCovered(t)) emptyList() else states(d.mark(t), if (music.mayDownload) Pick("Download", R.drawable.ic_arrow_downward) { Touch.tap(); Permits.ask(); d.keep(t) } else null, listOf(Pick("Remove Download", R.drawable.ic_delete) { d.remove(t) }), Pick("Stop Downloading", R.drawable.ic_close) { d.remove(t) })
+        if (d.isCovered(t)) emptyList() else states(d.mark(t), if (music.mayDownload) Pick(Say.download, R.drawable.ic_arrow_downward) { Touch.tap(); Permits.ask(); d.keep(t) } else null, listOf(Pick(Say.removeDownload, R.drawable.ic_delete) { d.remove(t) }), Pick(Say.stopDownloading, R.drawable.ic_close) { d.remove(t) })
     }
     fun keeping(a: String, tile: Boolean = false): List<Pick> = music.downloads.let { d ->
-        states(d.state(a).state, if (!music.canGetSongs) null else Pick("Download Radio", R.drawable.ic_arrow_downward) { download(a) },
-            listOfNotNull(if (tile && music.canGetSongs) Pick("Get New Songs", R.drawable.ic_refresh) { download(a) } else null, Pick(if (tile) "Remove Download" else "Remove Downloaded Radio", R.drawable.ic_delete) { d.removeRadio(a) }),
-            Pick(if (tile) "Stop Downloading" else "Stop Downloading Radio", R.drawable.ic_close) { d.removeRadio(a) })
+        states(d.state(a).state, if (!music.canGetSongs) null else Pick(Say.downloadRadio, R.drawable.ic_arrow_downward) { download(a) },
+            listOfNotNull(if (tile && music.canGetSongs) Pick(Say.getNewSongs, R.drawable.ic_refresh) { download(a) } else null, Pick(if (tile) Say.removeDownload else Say.removeRadio, R.drawable.ic_delete) { d.removeRadio(a) }),
+            Pick(if (tile) Say.stopDownloading else Say.stopRadio, R.drawable.ic_close) { d.removeRadio(a) })
     }
 
     fun add(l: List<Pair<Record, Track?>>, next: Boolean, from: Rect?) {
         val quiet = music.song == null && music.isBare
         val n = music.add(l, next)
         if (n <= 0) return
-        announce(if (next) "Playing next" else "Added to queue")
+        announce(if (next) Say.playingNext else Say.addedToQueue)
         val a = l.firstOrNull()?.let { (r, t) -> if (t == null && r.isLiked) Liked.cover else music.byID[t?.album ?: r.albums.firstOrNull()] }
         val done = { Touch.done(); if (room != null) room!!.added(n) else landed++ }
         if (a == null || from == null || calm || quiet && room == null) done() else { landing = { done() }; flight = Flight(a, from) }

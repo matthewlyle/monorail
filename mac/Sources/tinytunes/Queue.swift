@@ -69,9 +69,9 @@ final class QueueView: NSView {
         shape.masksToBounds = true
         shape.cornerCurve = .continuous
         list.masksToBounds = true
-        head.string = "Up next"
+        head.string = Say.upNext
         empty.isWrapped = true
-        then.string = "Similar"
+        then.string = Say.similar
         similar.cornerRadius = 11
         knob.bounds = CGRect(x: 0, y: 0, width: 18, height: 18)
         knob.cornerRadius = 9
@@ -89,7 +89,7 @@ final class QueueView: NSView {
         for l in [rail, top, low] { list.addSublayer(l) }
         save.backgroundColor = CGColor(gray: 1, alpha: 0.14)
         save.cornerRadius = 15
-        saving.string = "Save as Playlist"
+        saving.string = Say.saveAsPlaylist
         saving.alignmentMode = .center
         saving.frame = CGRect(x: 0, y: 6, width: Self.saveWide, height: 20)
         save.addSublayer(saving)
@@ -118,7 +118,7 @@ final class QueueView: NSView {
     private var port: CGRect { CGRect(x: 0, y: 96, width: panel.width, height: max(0, panel.height - 96)) }
     private var wide: CGFloat { panel.width - Self.edge * 2 }
     private var similarPlace: CGRect { CGRect(x: Self.edge + wide - 12 - 38, y: (heading ?? 0) + 11, width: 38, height: 22) }
-    private var title: String { model.radio.map { "\($0.name) radio" } ?? "Similar" }
+    private var title: String { model.radio.map { Say.radioOf($0.name) } ?? Say.similar }
     private var crossPlace: CGRect { CGRect(x: panel.width - 50, y: 10, width: 40, height: 40) }
     private var texts: [CALayer] { [list, head, until, empty, cross, save] }
     private static let saveWide: CGFloat = 132
@@ -290,7 +290,7 @@ final class QueueView: NSView {
         var at = Date.now.addingTimeInterval(model.player.left)
         func text(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
         times = [:]
-        if let s = model.player.song { times[s.id] = "Now" }
+        if let s = model.player.song { times[s.id] = Say.now }
         // Only what's near the visible part is written out. The rest only adds to the time.
         let from = scroll - 160, to = scroll + port.height + 160
         var end = at
@@ -300,8 +300,8 @@ final class QueueView: NSView {
             if l.part == .next { end = at }
         }
         let n = model.queue.count
-        until.string = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : model.radio != nil && model.goesOn ? "Keeps going" : "This is the last song"
-        empty.string = lines.isEmpty ? "Right-click an album or a song and choose Add to Queue." : ""
+        until.string = n > 0 ? Say.songsUntil(n, text(end)) : model.player.song == nil ? Say.nothingQueued : model.radio != nil && model.goesOn ? Say.keepsGoing : Say.lastSong
+        empty.string = lines.isEmpty ? Say.queueHintMac : ""
     }
 
     func restyle() {
@@ -825,12 +825,12 @@ final class QueueView: NSView {
         }
         guard first != now || !ids.isEmpty else { return nil }
         let m = NSMenu(), track = ids.count == 1 ? lines.first { ids.contains($0.song.id) }?.song.track : nil
-        let more = track.map { t in [Choice.item(model.isLiked(t) ? "Unlike" : "Like") { [model] in model.like(t) }, Choice.item("Start Radio") { [model] in model.startRadio(t) }] } ?? []
+        let more = track.map { t in [Choice.item(model.isLiked(t) ? Say.unlike : Say.like) { [model] in model.like(t) }, Choice.item(Say.startRadio) { [model] in model.startRadio(t) }] } ?? []
         let chosen = lines.filter { ids.contains($0.song.id) }.map(\.song.track), put = chosen.isEmpty ? nil : model.addItem(chosen)
         if ids == [now] { if let put { m.addItem(put) }; more.forEach(m.addItem); return more.isEmpty ? nil : m }
-        if first != now { m.addItem(Choice.item("Play") { [model] in if let i = model.line.firstIndex(where: { $0.id == first }) { model.jump(i) } }) }
-        m.addItem(Choice.item("Play Next") { [model] in model.playNext(ids) })
-        m.addItem(Choice.item(ids.count == 1 ? "Remove" : "Remove \(ids.count) Songs") { [model] in model.remove(ids) })
+        if first != now { m.addItem(Choice.item(Say.play) { [model] in if let i = model.line.firstIndex(where: { $0.id == first }) { model.jump(i) } }) }
+        m.addItem(Choice.item(Say.playNext) { [model] in model.playNext(ids) })
+        m.addItem(Choice.item(ids.count == 1 ? Say.remove : Say.removeSongs(ids.count)) { [model] in model.remove(ids) })
         if let put { m.addItem(put) }
         if !more.isEmpty { m.addItem(.separator()); more.forEach(m.addItem) }
         return m
@@ -853,7 +853,7 @@ final class QueueView: NSView {
 
     override func isAccessibilityElement() -> Bool { !open }
     override func accessibilityRole() -> NSAccessibility.Role? { open ? .list : .button }
-    override func accessibilityLabel() -> String? { open ? "Up next" : next.map { "Queue, next is \($0.track.title)" } ?? "Queue, empty" }
+    override func accessibilityLabel() -> String? { open ? Say.upNext : next.map { Say.queueNext($0.track.title) } ?? Say.queueEmpty }
     override func accessibilityFrame() -> NSRect { window?.convertToScreen(convert(open ? panel : button, to: nil)) ?? .zero }
     override func accessibilityPerformPress() -> Bool { model.showQueue(!open); return true }
     override func accessibilityChildren() -> [Any]? {
@@ -862,13 +862,13 @@ final class QueueView: NSView {
         let y = port.minY + Self.inset - scroll
         var l: [Spoken] = []
         for (i, a) in lines.enumerated() where rows[a.song.id] != nil {
-            let part = switch a.part { case .played: "played"; case .now: "playing"; default: times[a.song.id] ?? "" }
+            let part = switch a.part { case .played: Say.spokenPlayed; case .now: Say.spokenPlaying; default: times[a.song.id] ?? "" }
             l.append(spoken("\(a.song.track.title), \(a.song.artist), \(part)", CGRect(x: Self.edge, y: y + a.y, width: wide, height: a.height)) { [model] in model.jump(i) })
         }
-        if heading != nil { l.append(spoken("\(title), \(model.goesOn ? "on" : "off")", similarPlace.offsetBy(dx: 0, dy: y)) { [model] in model.toggleSimilar() }) }
-        if heading != nil, model.goesOn { l.append(spoken(model.radio == nil ? "Find something else similar" : "Pick other songs", again.frame.offsetBy(dx: 0, dy: y)) { [weak self] in self?.refresh() }) }
-        if canSave { l.append(spoken("Save as Playlist", savePlace) { [model] in model.question = .name(model.queued) }) }
-        return l + [spoken("Close", crossPlace) { [model] in model.showQueue(false) }]
+        if heading != nil { l.append(spoken("\(title), \(model.goesOn ? Say.on : Say.off)", similarPlace.offsetBy(dx: 0, dy: y)) { [model] in model.toggleSimilar() }) }
+        if heading != nil, model.goesOn { l.append(spoken(model.radio == nil ? Say.findSimilar : Say.pickOthers, again.frame.offsetBy(dx: 0, dy: y)) { [weak self] in self?.refresh() }) }
+        if canSave { l.append(spoken(Say.saveAsPlaylist, savePlace) { [model] in model.question = .name(model.queued) }) }
+        return l + [spoken(Say.close, crossPlace) { [model] in model.showQueue(false) }]
     }
 }
 

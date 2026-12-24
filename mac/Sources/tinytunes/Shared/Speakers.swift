@@ -47,7 +47,7 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
 
     var ids: [String] { [Self.here] + rooms.map(\.id) }
     var current: String { player.room?.id ?? Self.here }
-    func name(_ id: String) -> String { rooms.first { $0.id == id }?.name ?? "This \(Device.name)" }
+    func name(_ id: String) -> String { rooms.first { $0.id == id }?.name ?? Say.thisDevice(Device.name) }
     func plays(_ id: String) -> Bool { id == current || along[current]?.contains(id) == true }
     var playing: [String] { ids.filter(plays) }
     enum Extra { case join, part }
@@ -149,7 +149,7 @@ nonisolated struct Room: Decodable, Sendable, Identifiable, Equatable {
             joining -= 1
             guard !ok, first == current else { return }
             set(!on)
-            message = "Can't reach \(r.name)."
+            message = Say.cantReachRoom(r.name)
         }
     }
 

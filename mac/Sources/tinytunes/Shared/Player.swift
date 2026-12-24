@@ -339,7 +339,7 @@ import SwiftUI
         listener?.cancel()
         if let awake { ProcessInfo.processInfo.endActivity(awake) }
         // Hidden behind other windows, macOS would slow the timers that follow the room.
-        awake = r == nil ? nil : ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Playing in another room")
+        awake = r == nil ? nil : ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: Say.playingInAnotherRoom)
         if r != nil { listen() }
     }
 
@@ -447,7 +447,7 @@ import SwiftUI
             if let e, let o = old, let r = room {
                 drop(r)
                 stay(o)
-                return lost(e == "no-speaker" ? "Can't reach \(r.name)." : "\(r.name) couldn't play this song.")
+                return lost(e == "no-speaker" ? Say.cantReachRoom(r.name) : Say.cantPlaySong(r.name))
             }
             waiting = false
             settle()
@@ -536,13 +536,13 @@ import SwiftUI
     private func trouble(_ code: String) {
         guard let r = room else { return }
         switch code {
-        case "no-speaker": giveUp("Can't reach \(r.name). Paused on this \(Device.name).")
-        case "no-key": giveUp("Your Plex server wouldn't let \(r.name) in. Paused on this \(Device.name).")
+        case "no-speaker": giveUp(Say.cantReachRoomPaused(r.name, Device.name))
+        case "no-key": giveUp(Say.wontLetIn(r.name, Device.name))
         default:
             playing = false
             cold = true
             publish()
-            lost(code == "unreachable" ? "Can't reach your Plex server." : "\(r.name) couldn't play this song.")
+            lost(code == "unreachable" ? Say.cantReachServerNow : Say.cantPlaySong(r.name))
         }
     }
 
@@ -626,7 +626,7 @@ import SwiftUI
             moved = true
         }
         guard let r = room, let now = song else { return }
-        if s.other { return giveUp("\(r.name) is playing something else. Paused on this \(Device.name).") }
+        if s.other { return giveUp(Say.playingElse(r.name, Device.name)) }
         if s.state != "stopped", let i = s.item, i != now.id {
             // It went to another song by itself, or someone chose one in the Sonos app.
             let l = [now] + ahead(), n = l.firstIndex { $0.id == i } ?? 0

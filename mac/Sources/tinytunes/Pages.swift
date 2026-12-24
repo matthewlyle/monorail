@@ -239,7 +239,7 @@ final class GridPage: Page {
     private var starter: NSView?
     private func start() {
         guard isEmpty, starter == nil, !isHiddenOrHasHiddenAncestor else { return }
-        let s = Start(model), v = model.starter(s, "Make your first playlist")
+        let s = Start(model), v = model.starter(s, Say.firstPlaylist)
         (starter, picking) = (v, s)
         paper.addSubview(v)
         arrange()
@@ -324,9 +324,9 @@ final class StarterPage: Page {
     private let heading: Heading, starter: NSView
 
     init(model: Model, back: @escaping () -> Void) {
-        heading = Heading(title: "New Playlist", back: back)
+        heading = Heading(title: Say.newPlaylist, back: back)
         let s = Start(model)
-        starter = model.starter(s, "No songs yet")
+        starter = model.starter(s, Say.noSongsYet)
         super.init(model: model)
         picking = s
         head.rootView = AnyView(HeadingView(heading: heading).environment(model))
@@ -412,7 +412,7 @@ final class HomePage: Page {
         guard bounds.width > 0 else { return }
         let side = min(148, max(112, ((bounds.height - 430) / 2).rounded())), margin = (bounds.width * 0.05).rounded()
         var y: CGFloat = 140, titles: [(name: String, list: Tab?, y: CGFloat)] = []
-        for (rail, name, list) in [(again, "Pick up again", nil), (new, "Newly added", nil)] + rest.map({ ($0.rail, $0.list.name, $0.list) }) as [(Rail, String, Tab?)] {
+        for (rail, name, list) in [(again, Say.pickUpAgain, nil), (new, Say.newlyAdded, nil)] + rest.map({ ($0.rail, $0.list.name, $0.list) }) as [(Rail, String, Tab?)] {
             rail.isHidden = rail.shelf.entries.isEmpty
             if rail.isHidden { continue }
             titles.append((name, list, y))
@@ -451,7 +451,7 @@ private struct RowName: View {
             .foregroundStyle(.white).contentShape(.rect)
         }
         .buttonStyle(Still()).onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over).focusEffectDisabled()
-        .accessibilityLabel(name).accessibilityHint("Shows all of them")
+        .accessibilityLabel(name).accessibilityHint(Say.showsAllOfThem)
     }
 }
 
@@ -617,8 +617,8 @@ private struct HeadingView: View {
             }
             if let filter, filter.isOn, filter.left == 0 {
                 VStack(spacing: 16) {
-                    Text("Nothing matches.").font(.system(size: 20, weight: .semibold, design: .rounded))
-                    Button { filter.clear() } label: { Text("Clear filters").font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(Color(white: 0.11), in: .capsule) }.buttonStyle(Dip())
+                    Text(Say.nothingMatches).font(.system(size: 20, weight: .semibold, design: .rounded))
+                    Button { filter.clear() } label: { Text(Say.clearFilters).font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(Color(white: 0.11), in: .capsule) }.buttonStyle(Dip())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
             }
@@ -627,7 +627,7 @@ private struct HeadingView: View {
                     Button(action: back) {
                         Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).frame(width: 36, height: 36).background(Color(white: 0.11), in: .circle)
                     }
-                    .buttonStyle(Dip(round: .white)).accessibilityLabel("Back")
+                    .buttonStyle(Dip(round: .white)).accessibilityLabel(Say.back)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(heading.title).font(.system(size: TitleFlight.size, weight: .bold, design: .rounded)).tracking(TitleFlight.tracking).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).frame(height: 48)
@@ -646,7 +646,7 @@ private struct HeadingView: View {
             HStack(alignment: .top, spacing: 8) {
                 if let filter { FilterButton(filter: filter).zIndex(filter.isOpen(model) ? 1 : 0) }
                 if let t = heading.list, t != .albums, heading.sorts {
-                    SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? "Name" : $0.rawValue }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
+                    SortButton(open: model.sorting, sort: model.order(t), choices: [.artist, .added, .played], name: { $0 == .artist ? Say.name : $0.name }, show: { model.sorting = $0 }, pick: { model.order(t, by: $0) }).zIndex(model.sorting ? 1 : 0)
                 } else if heading.sorts { SortButton(open: model.sorting, sort: model.sort, show: { model.sorting = $0 }, pick: { model.sort = $0 }).zIndex(model.sorting ? 1 : 0) }
             }
             .padding(.top, 74).padding(.trailing, margin).opacity(here ? 1 : 0)
@@ -659,7 +659,7 @@ private struct HeadingView: View {
 
 struct SortButton: View {
     let open: Bool, sort: Sort
-    var choices = Sort.allCases, name: (Sort) -> String = \.rawValue
+    var choices = Sort.allCases, name: (Sort) -> String = \.name
     let show: (Bool) -> Void, pick: (Sort) -> Void
 
     var body: some View {
@@ -671,7 +671,7 @@ struct SortButton: View {
                 .padding(8).frame(width: 240).transition(.opacity.animation(.easeOut(duration: 0.16).delay(0.08)))
             } else {
                 Button { show(true) } label: { label.contentShape(.capsule) }
-                    .buttonStyle(Dip()).fixedSize().accessibilityHint("Changes the order").transition(.opacity.animation(.easeOut(duration: 0.1)))
+                    .buttonStyle(Dip()).fixedSize().accessibilityHint(Say.changesOrder).transition(.opacity.animation(.easeOut(duration: 0.1)))
             }
         }
         .background { RoundedRectangle(cornerRadius: open ? 20 : 18).fill(Color(white: 0.11)) }

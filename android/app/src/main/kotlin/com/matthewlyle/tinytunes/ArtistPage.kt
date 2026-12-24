@@ -143,7 +143,7 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
             if (logo != null) Image(logo, null, Modifier.fillMaxSize(), filterQuality = FilterQuality.High)
             else Box(Modifier.drawBehind { val k = mark.width / letters.size.width; drawContext.canvas.save(); drawContext.canvas.scale(k, k); drawText(letters, Color.White); drawContext.canvas.restore() })
         }
-        RoundButton(R.drawable.ic_arrow_back, "Back", Modifier.padding(start = 18.dp, top = top + 2.dp), colour = Color(0x99222224)) { deck.pop() }
+        RoundButton(R.drawable.ic_arrow_back, Say.back, Modifier.padding(start = 18.dp, top = top + 2.dp), colour = Color(0x99222224)) { deck.pop() }
     }
 }
 
@@ -154,16 +154,16 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
     val high by animateFloatAsState((if (f.open) all else short).toFloat(), spring(0.42f), label = "bio"); val o by animateFloatAsState(if (f.open) 1f else 0f, tween(200), label = "words")
     Column(Modifier.fillMaxWidth().padding(top = top).padding(horizontal = 20.dp).graphicsLayer { alpha = f.words.value }, horizontalAlignment = Alignment.CenterHorizontally) {
         Words(a?.facts(albums.size) ?: "", round(16, 500), Color.White.copy(alpha = 0.9f), Modifier.height(Type.tall(22, 16)))
-        if (bio.isNotEmpty()) Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(with(density) { high.toDp() }).clipToBounds().press(small = 1f, enabled = all > short, hint = if (f.open) "Show less" else "Show all of it") { f.open = !f.open }) {
+        if (bio.isNotEmpty()) Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(with(density) { high.toDp() }).clipToBounds().press(small = 1f, enabled = all > short, hint = if (f.open) Say.showLess else Say.showAllOfIt) { f.open = !f.open }) {
             // The same words twice: two lines that end in dots, and all of them. Only the dots change as it opens.
             if (o < 1f) Words(bio, style, Color.White.copy(alpha = 0.78f), Modifier.fillMaxWidth().graphicsLayer { alpha = 1 - o }, 2)
             if (o > 0f) Words(bio, style, Color.White.copy(alpha = 0.78f), Modifier.fillMaxWidth().graphicsLayer { alpha = o }, 999)
         }
         Row(Modifier.padding(top = 18.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp)) {
             val can = albums.isNotEmpty(); val tall = 22.dp + Type.tall(22, 17)
-            Pill("Play", true, icon = R.drawable.ic_play_arrow, enabled = can) { Touch.tap(); music.start(albums.mapNotNull { (it.go as? Go.Play)?.it }) }
+            Pill(Say.play, true, icon = R.drawable.ic_play_arrow, enabled = can) { Touch.tap(); music.start(albums.mapNotNull { (it.go as? Go.Play)?.it }) }
             Row(Modifier.graphicsLayer { alpha = if (can) 1f else 0.4f }.background(Color.White.copy(alpha = 0.17f), CircleShape).height(tall), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.press("$name radio", enabled = can) { deck.radio(name) }.height(tall).padding(start = 16.dp, end = 12.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Icon(R.drawable.ic_graphic_eq, 22.dp); Words("Radio", round(17, 600)) }
+                Row(Modifier.press(Say.radioOf(name), enabled = can) { deck.radio(name) }.height(tall).padding(start = 16.dp, end = 12.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Icon(R.drawable.ic_graphic_eq, 22.dp); Words(Say.radio, round(17, 600)) }
                 RadioKeep(name, tall)
             }
         }
@@ -173,7 +173,7 @@ private class Facts { var logo by mutableStateOf<ImageBitmap?>(null); var pictur
 @Composable private fun RadioKeep(name: String, high: Dp) {
     val d = music.downloads; val k = d.state(name).state; if (k == Keep.None && !music.canGetSongs) return
     val busy = k != Keep.None && k != Keep.Done; val p by animateFloatAsState(if (k == Keep.None) 0f else d.progress(name), tween(300), label = "radio"); val spot = "radio keep"
-    Box(Modifier.width(48.dp).height(high).drawBehind { drawRect(Color.White, Offset(0f, size.height * 0.25f), Size(1.dp.toPx(), size.height * 0.5f), alpha = 0.22f) }.press("Download $name radio", 0.86f) { if (k == Keep.None) deck.download(name) else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(name, tile = true) }, null) } }
+    Box(Modifier.width(48.dp).height(high).drawBehind { drawRect(Color.White, Offset(0f, size.height * 0.25f), Size(1.dp.toPx(), size.height * 0.5f), alpha = 0.22f) }.press(Say.downloadRadioOf(name), 0.86f) { if (k == Keep.None) deck.download(name) else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(name, tile = true) }, null) } }
         .semantics { k.words()?.let { stateDescription = it } }.spot(spot), Alignment.Center) {
         Box(Modifier.size(26.dp).background(if (k == Keep.Done) Color.White else Color.Transparent, CircleShape).drawBehind {
             if (busy) { val w = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round); val i = 1.5.dp.toPx(); val b = Size(size.width - 2 * i, size.height - 2 * i); drawArc(Color.White.copy(alpha = 0.25f), 0f, 360f, false, Offset(i, i), b, style = w); drawArc(Color.White, -90f, 360 * p, false, Offset(i, i), b, style = w) }

@@ -43,17 +43,17 @@ struct QuestionPanel: View {
         let covers = covers
         VStack(alignment: .leading, spacing: 0) {
             if case .delete(let p) = question {
-                Text("Delete \(p.title)?").font(.system(size: 22, weight: .bold, design: .rounded)).lineLimit(2)
-                Text("It's deleted from Plex too. The songs stay in your library.").font(.system(size: 16, design: .rounded)).foregroundStyle(grey).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                Text(Say.deleteQuestion(p.title)).font(.system(size: 22, weight: .bold, design: .rounded)).lineLimit(2)
+                Text(Say.deleteWhy).font(.system(size: 16, design: .rounded)).foregroundStyle(grey).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             } else {
                 Text(heading).font(.system(size: 22, weight: .bold, design: .rounded))
                 HStack(spacing: 18) {
                     Four(covers: covers, music: music).frame(width: 96, height: 96).clipShape(.rect(cornerRadius: 6))
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { picture = $0 }
                     VStack(alignment: .leading, spacing: 8) {
-                        TextField("", text: $name, prompt: Text("Name").foregroundStyle(Color(white: 0.6))).textFieldStyle(.plain).font(.system(size: 19, weight: .semibold, design: .rounded))
+                        TextField("", text: $name, prompt: Text(Say.name).foregroundStyle(Color(white: 0.6))).textFieldStyle(.plain).font(.system(size: 19, weight: .semibold, design: .rounded))
                             .focused($writing).onSubmit(go).submitLabel(.done).padding(.horizontal, 14).frame(height: 46).background(.white.opacity(0.1), in: .rect(cornerRadius: 12))
-                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2).opacity(writing ? 1 : 0) }.accessibilityLabel("Playlist name")
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2).opacity(writing ? 1 : 0) }.accessibilityLabel(Say.playlistName)
                         Text(line).font(.system(size: 16, design: .rounded)).foregroundStyle(grey).lineLimit(1).padding(.leading, 2)
                     }
                 }
@@ -61,7 +61,7 @@ struct QuestionPanel: View {
             }
             HStack(spacing: 10) {
                 if !phone { Spacer(minLength: 0) }
-                button("Cancel", white: false, act: close)
+                button(Say.cancel, white: false, act: close)
                 button(act, white: true, act: go).disabled(!ready).opacity(ready || busy ? 1 : 0.35)
             }
             .padding(.top, 22)
@@ -77,8 +77,8 @@ struct QuestionPanel: View {
     private let grey = Color(white: 0.67)
     private var clean: String { name.trimmingCharacters(in: .whitespaces) }
     private var ready: Bool { if case .delete = question { true } else { !clean.isEmpty && !busy } }
-    private var heading: String { if case .name = question { "New Playlist" } else { "Rename Playlist" } }
-    private var act: String { switch question { case .name: "Make Playlist"; case .rename: "Rename"; case .delete: "Delete" } }
+    private var heading: String { if case .name = question { Say.newPlaylist } else { Say.renamePlaylist } }
+    private var act: String { switch question { case .name: Say.makePlaylist; case .rename: Say.rename; case .delete: Say.delete } }
     private var covers: [Album] {
         switch question {
         case .name(let l): music.face(l)
@@ -88,8 +88,8 @@ struct QuestionPanel: View {
     private var line: String {
         switch question {
         case .name(let l) where l.count == 1: l[0].title + dot + (l[0].artist ?? music.lists.byID[l[0].album]?.artist ?? "")
-        case .name(let l): Lists.count(l.count, "song")
-        case .rename(let p), .delete(let p): Lists.count(p.count, "song")
+        case .name(let l): Say.songs(l.count)
+        case .rename(let p), .delete(let p): Say.songs(p.count)
         }
     }
 

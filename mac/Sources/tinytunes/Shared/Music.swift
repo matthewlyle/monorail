@@ -200,12 +200,12 @@ let settings: UserDefaults = {
     /// Changes with the library, so nothing begun for one ends up in another.
     @ObservationIgnored private var era = 0
 
-    private(set) var libraryName = "Home" { didSet { if libraryName != oldValue { renamed() } } }
+    private(set) var libraryName = Say.home { didSet { if libraryName != oldValue { renamed() } } }
     func renamed() {}
     private func rename() {
-        guard let l = account?.library else { return libraryName = "Home" }
+        guard let l = account?.library else { return libraryName = Say.home }
         let all = listing.servers.isEmpty ? (try? engine.now("libraries", ["account": account?.token ?? "", "ask": false])) ?? Listing() : listing
-        libraryName = all.servers.first { $0.id == l.id }?.libraries.first { $0.section == l.section }?.title ?? "Home"
+        libraryName = all.servers.first { $0.id == l.id }?.libraries.first { $0.section == l.section }?.title ?? Say.home
     }
 
     func list() {
@@ -250,7 +250,7 @@ let settings: UserDefaults = {
             } catch {
                 guard heading == s, mine == choices else { return }
                 heading = nil
-                refusal = "Couldn't get that library."
+                refusal = Say.couldntGetLibrary
             }
         }
     }
@@ -437,7 +437,7 @@ let settings: UserDefaults = {
             } catch {
                 guard !Task.isCancelled else { return }
                 stage = .signedOut
-                trouble = "Couldn't reach Plex."
+                trouble = Say.couldntReachPlex
             }
         }
     }
@@ -504,7 +504,7 @@ let settings: UserDefaults = {
             signOut()
         } catch {
             guard mine == era else { return }
-            trouble = "Can't reach your Plex server."
+            trouble = Say.cantReachServerNow
         }
     }
 

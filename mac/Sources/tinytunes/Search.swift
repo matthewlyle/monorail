@@ -81,10 +81,10 @@ private struct Results: View {
 
     private func help(_ h: Hit?) -> String {
         switch h?.kind {
-        case nil: "Nothing in your library matches."
-        case .artist, .collection: "Return opens."
-        case .song: "Return plays. Shift-Return adds to the queue."
-        case .record, .playlist: "Return opens. Command-Return plays. Shift-Return adds to the queue."
+        case nil: Say.nothingInLibraryMatches
+        case .artist, .collection: Say.returnOpens
+        case .song: Say.returnPlays
+        case .record, .playlist: Say.returnDoesAll
         }
     }
 }
@@ -117,8 +117,8 @@ private struct Line: View {
 
     private var sub: String {
         switch hit.kind {
-        case .artist, .collection: Lists.count(hit.n, "album")
-        case .playlist: Lists.count(hit.n, "song")
+        case .artist, .collection: Say.albums(hit.n)
+        case .playlist: Say.songs(hit.n)
         case .record: album.artist
         case .song: album.artist + dot + album.title
         }

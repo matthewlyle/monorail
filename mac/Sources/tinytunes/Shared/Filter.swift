@@ -59,8 +59,8 @@ import SwiftUI
     var chosen: [(name: String, off: () -> Void)] {
         genreList.filter { genres.contains($0.id) }.map { g in (g.id, { self.toggle(genre: g.id) }) }
             + decadeList.filter { decades.contains($0.decade) }.map { d in (d.id, { self.toggle(decade: d.decade) }) }
-            + (unplayed ? [("Not played", { self.toggleUnplayed() })] : [])
-            + (lossless ? [("Lossless", { self.toggleLossless() })] : [])
-            + (downloaded ? [("Downloaded", { self.toggleDownloaded() })] : [])
+            + (unplayed ? [(Say.notPlayed, { self.toggleUnplayed() })] : [])
+            + (lossless ? [(Say.lossless, { self.toggleLossless() })] : [])
+            + (downloaded ? [(Say.downloaded, { self.toggleDownloaded() })] : [])
     }
 }

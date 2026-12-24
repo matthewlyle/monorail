@@ -91,7 +91,7 @@ final class TileCell: UICollectionViewCell {
         if case .artist(let a) = g { return left(d.state(radio: a), d.progress(radio: a)) }
         guard case .record(let r) = g else {
             let l = model.picked, here = l.count { d.mark($0) == .here }
-            return (0, here == l.count ? nil : "\(here) of \(Lists.count(l.count, "song"))")
+            return (0, here == l.count ? nil : Say.of(here, Say.songs(l.count)))
         }
         return left(d.state(r), d.progress(r))
     }
@@ -100,10 +100,10 @@ final class TileCell: UICollectionViewCell {
         let left = max(0.001, 1 - p)
         return switch s {
         case .none, .done: (0, nil)
-        case .going(let n, let all): (left, "\(n) of \(all)")
-        case .waiting: (left, model.downloads.needsWiFi ? "Waiting for Wi-Fi" : "Waiting")
-        case .stuck: (left, "Couldn't finish")
-        case .full: (left, "No space left")
+        case .going(let n, let all): (left, Say.of(n, all))
+        case .waiting: (left, model.downloads.needsWiFi ? Say.waitingWiFi : Say.waiting)
+        case .stuck: (left, Say.couldntFinish)
+        case .full: (left, Say.noSpace)
         }
     }
 
@@ -152,7 +152,7 @@ final class TileCell: UICollectionViewCell {
             s.addAttributes([.font: sub.font!, .foregroundColor: sub.textColor!], range: NSRange(location: 0, length: s.length))
             note.attributedText = s
         }
-        let spoken = e.paused.map { t in left.map { "Paused at \($0) in \(t)" } ?? "Paused in \(t)" }
+        let spoken = e.paused.map { t in left.map { Say.pausedAtIn($0, t) } ?? Say.pausedIn(t) }
         accessibilityLabel = [e.title, e.sub, hero ? spoken ?? "" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
         setNeedsLayout()
     }
@@ -206,7 +206,7 @@ final class HeadCell: UICollectionReusableView {
     static var high: CGFloat { 8 + Type.tall(44, 34) }
     static var under: CGFloat { 6 + Type.tall(21, 15) }
     let line = label(.round(15), grey)
-    private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", "Back")
+    private let title = label(TitleFlight.big), count = Count(), back = UIButton.round("chevron.left", Say.back)
     private var buttons: [UIButton] = []
     var onBack: (() -> Void)?
     /// The letters are on their way here, above the pages.
@@ -284,7 +284,7 @@ final class NameCell: UICollectionReusableView {
         press.isHidden = open == nil
         press.accessibilityLabel = t
         press.accessibilityTraits = [.header, .button]
-        press.accessibilityHint = "Shows all of them"
+        press.accessibilityHint = Say.showsAllOfThem
         name.isAccessibilityElement = open == nil
         sign.image = here || open != nil ? UIImage(systemName: here ? "arrow.down.circle.fill" : "chevron.right", withConfiguration: UIImage.SymbolConfiguration(font: here ? .round(18, .semibold) : .round(15, .bold))) : nil
         count.show(n)

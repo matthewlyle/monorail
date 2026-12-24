@@ -131,14 +131,14 @@ private struct AddList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Add to Playlist").font(.system(size: Type.points(22), weight: .bold, design: .rounded)).padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+            Text(Say.addToPlaylist).font(.system(size: Type.points(22), weight: .bold, design: .rounded)).padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(spacing: 0) {
-                    row("New Playlist", nil, false) {
+                    row(Say.newPlaylist, nil, false) {
                         Rectangle().fill(Color(white: 0.2)).overlay { Image(systemName: "plus").font(.system(size: 20, weight: .medium)) }
                     } act: { model.question = .name(tracks); model.adding = nil }
                     ForEach(all) { t in
-                        row(t.playlist.title, Lists.count(t.playlist.count, "song"), t.has) { Four(covers: t.covers, music: model) } act: { model.adding = nil; model.add(tracks, to: t.playlist) }
+                        row(t.playlist.title, Say.songs(t.playlist.count), t.has) { Four(covers: t.covers, music: model) } act: { model.adding = nil; model.add(tracks, to: t.playlist) }
                     }
                 }
                 .padding(.bottom, 12).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
@@ -169,9 +169,9 @@ private struct AddList: View {
 
 /// Picking the songs for another playlist.
 final class StarterPage: Page {
-    init() { super.init("New Playlist", deep: true) }
+    init() { super.init(Say.newPlaylist, deep: true) }
     required init?(coder: NSCoder) { fatalError() }
-    override func viewDidLoad() { super.viewDidLoad(); start("No songs yet") }
+    override func viewDidLoad() { super.viewDidLoad(); start(Say.noSongsYet) }
     override var bareWords: String? { nil }
     override func regather() {}
 }
@@ -229,7 +229,7 @@ extension Model {
     }
 
     @discardableResult private func made(_ p: Playlist) -> Notice {
-        say(Notice(text: "Made \(p.title)", covers: p.covers.compactMap { lists.byID[$0] }, button: "Open") { [weak self] in
+        say(Notice(text: Say.made(p.title), covers: p.covers.compactMap { lists.byID[$0] }, button: Say.open) { [weak self] in
             Task { await self?.open(found: "playlist/\(p.id)") }
         })
         return said!
@@ -237,12 +237,12 @@ extension Model {
 
     /// Adding needs the server.
     func adding(_ l: @escaping () -> [Track]) -> [UIAction] {
-        offline ? [] : [UIAction(title: "Add to Playlist…", image: UIImage(systemName: "text.badge.plus")) { [weak self] _ in self?.adding = l() }]
+        offline ? [] : [UIAction(title: Say.addToPlaylistMenu, image: UIImage(systemName: "text.badge.plus")) { [weak self] _ in self?.adding = l() }]
     }
 
     func editing(_ r: Record) -> [UIAction] {
         guard !offline, let p = playlist(r), p.yours else { return [] }
-        return [UIAction(title: "Rename…", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.question = .rename(p) },
-                UIAction(title: "Delete Playlist…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.question = .delete(p) }]
+        return [UIAction(title: Say.renameMenu, image: UIImage(systemName: "pencil")) { [weak self] _ in self?.question = .rename(p) },
+                UIAction(title: Say.deletePlaylistMenu, image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.question = .delete(p) }]
     }
 }

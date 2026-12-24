@@ -22,7 +22,7 @@ final class SettingsWindow: NSWindow {
         w.keys = keys
         w.model = model
         w.styleMask = [.titled, .closable, .fullSizeContentView]
-        w.title = "Settings"
+        w.title = Say.settings
         w.titlebarAppearsTransparent = true
         w.backgroundColor = .black
         w.appearance = NSAppearance(named: .darkAqua)
@@ -33,7 +33,7 @@ final class SettingsWindow: NSWindow {
         back.view = NSHostingView(rootView: BackButton().environment(keys))
         back.view.frame.size = NSSize(width: 92, height: 28)
         w.addTitlebarAccessoryViewController(back)
-        keys.turned = { [weak w] in w?.places = [:]; w?.title = keys.choosing ? "Library" : "Settings" }
+        keys.turned = { [weak w] in w?.places = [:]; w?.title = keys.choosing ? Say.library : Say.settings }
         keys.turned()
         w.over = model.view?.window?.frame
         open = w
@@ -205,32 +205,32 @@ private struct Choices: View {
         VStack(alignment: .leading, spacing: 0) {
             current
             if let r = model.refusal { Text(r).font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 10) }
-            GroupName("Tabs").padding(.top, 8)
+            GroupName(Say.tabs).padding(.top, 8)
             TabPicker()
-            GroupName("Show").padding(.top, 8)
+            GroupName(Say.show).padding(.top, 8)
             VStack(spacing: 0) {
-                Showing(name: "Popular songs", why: "On an artist's page", spot: .popular, on: Bindable(model).showsPopular)
+                Showing(name: Say.popularSongs, why: Say.onArtistPage, spot: .popular, on: Bindable(model).showsPopular)
             }
             .background(Color(white: 0.11), in: .rect(cornerRadius: 14))
             if model.updates.isReady {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Update ready").font(rowFont)
-                        Text("It installs when you quit.").font(quietFont).foregroundStyle(muted)
+                        Text(Say.updateReady).font(rowFont)
+                        Text(Say.updateWhenQuit).font(quietFont).foregroundStyle(muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Restart") { model.updates.restart() }.buttonStyle(PillLook(on: true)).overlay { Ring(on: keys.at == .restart, in: .capsule) }
+                    Button(Say.restart) { model.updates.restart() }.buttonStyle(PillLook(on: true)).overlay { Ring(on: keys.at == .restart, in: .capsule) }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 58).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20)
             }
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(asking ? "Sign out of Plex?" : who.isEmpty ? "Signed in" : who).font(rowFont).lineLimit(1).truncationMode(.middle)
-                    if asking { Text("The music stops. Nothing on your server changes.").font(quietFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
+                    Text(asking ? Say.signOutQuestion : who.isEmpty ? Say.signedIn : who).font(rowFont).lineLimit(1).truncationMode(.middle)
+                    if asking { Text(Say.signOutWhy).font(quietFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if asking { Button("Cancel") { keys.asking = false }.buttonStyle(PillLook(on: false)).overlay { Ring(on: keys.at == .cancel, in: .capsule) } }
-                Button("Sign out") { keys.signOut(model) }.buttonStyle(PillLook(on: asking)).overlay { Ring(on: keys.at == .out, in: .capsule) }
+                if asking { Button(Say.cancel) { keys.asking = false }.buttonStyle(PillLook(on: false)).overlay { Ring(on: keys.at == .cancel, in: .capsule) } }
+                Button(Say.signOut) { keys.signOut(model) }.buttonStyle(PillLook(on: asking)).overlay { Ring(on: keys.at == .out, in: .capsule) }
             }
             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 54).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20)
         }
@@ -240,7 +240,7 @@ private struct Choices: View {
 
     private var current: some View {
         let mark = model.heading ?? model.shelfmark, s = model.listing.servers.first { $0.id == mark?.server }, l = s?.libraries.first { $0.section == mark?.section }
-        let count = l.map { $0.albums == 1 ? "1 album" : "\($0.albums.formatted()) albums" } ?? ""
+        let count = l.map { Say.albums($0.albums) } ?? ""
         return Button { keys.turn(true) } label: {
             HStack(spacing: 14) {
                 Pile(cards: mark.flatMap { model.piles.flying.contains($0) ? nil : model.piles.cards[$0].map { Array($0.suffix(3)) } } ?? [], on: false, side: 42)
@@ -248,7 +248,7 @@ private struct Choices: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(l?.title ?? model.libraryName).font(rowFont).lineLimit(1)
                     if let l, model.heading != nil { Arriving(albums: l.albums, count: count) } else {
-                        Text(s.map { l == nil ? $0.name : $0.name + dot + count } ?? (model.listed ? "Can't reach Plex." : "Finding your libraries")).font(quietFont).foregroundStyle(muted).monospacedDigit().lineLimit(1)
+                        Text(s.map { l == nil ? $0.name : $0.name + dot + count } ?? (model.listed ? Say.cantReachPlexNow : Say.findingLibraries)).font(quietFont).foregroundStyle(muted).monospacedDigit().lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
@@ -258,7 +258,7 @@ private struct Choices: View {
         }
         .buttonStyle(RowLook(top: 14, bottom: 14)).background(Color(white: 0.11), in: .rect(cornerRadius: 14))
         .overlay { Ring(on: keys.at == .open, in: .rect(cornerRadius: 17)) }
-        .accessibilityHint("Shows every library")
+        .accessibilityHint(Say.showsLibraries)
     }
 }
 
@@ -274,12 +274,12 @@ private struct Libraries: View {
                 if l.servers.isEmpty {
                     HStack(spacing: 10) {
                         if !model.listed { ProgressView().controlSize(.small) }
-                        Text(model.listed ? "Can't reach Plex." : "Finding your libraries").font(quietFont).foregroundStyle(muted)
+                        Text(model.listed ? Say.cantReachPlexNow : Say.findingLibraries).font(quietFont).foregroundStyle(muted)
                     }
                     .frame(maxWidth: .infinity, minHeight: 96)
                 }
                 ForEach(l.servers) { s in ServerGroup(server: s) }
-                Text(model.refusal ?? "Changing library stops the music and empties the queue.").font(quietFont).foregroundStyle(muted)
+                Text(model.refusal ?? Say.changingLibrary).font(quietFont).foregroundStyle(muted)
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
             }
             .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 22)
@@ -299,7 +299,7 @@ private struct Libraries: View {
 private struct BackButton: View {
     @Environment(Keys.self) private var keys
     var body: some View {
-        Button { keys.turn(false) } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)); Text("Back") } }
+        Button { keys.turn(false) } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)); Text(Say.back) } }
             .buttonStyle(PillLook(on: false, height: 24)).opacity(keys.choosing ? 1 : 0).disabled(!keys.choosing).accessibilityHidden(!keys.choosing)
             .animation(.easeOut(duration: 0.15), value: keys.choosing)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 10).focusEffectDisabled().preferredColorScheme(.dark)
@@ -386,14 +386,14 @@ struct ServerGroup: View {
     let server: Listing.Server
 
     var body: some View {
-        GroupName(server.name, note: !server.reached ? "Can't be reached" : server.owned ? nil : "Shared with you")
+        GroupName(server.name, note: !server.reached ? Say.cantBeReached : server.owned ? nil : Say.sharedWithYou)
         VStack(spacing: 0) {
             ForEach(Array(server.libraries.enumerated()), id: \.element.section) { i, l in
                 if i > 0 { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5) }
                 row(l, first: i == 0, last: i == server.libraries.count - 1)
             }
             if server.libraries.isEmpty {
-                Text("It has to be on for its libraries to show.").font(quietFont).foregroundStyle(muted).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).padding(.horizontal, 14)
+                Text(Say.hasToBeOn).font(quietFont).foregroundStyle(muted).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).padding(.horizontal, 14)
             }
         }
         .background(Color(white: 0.11), in: .rect(cornerRadius: 14))
@@ -404,7 +404,7 @@ struct ServerGroup: View {
     private func row(_ l: Listing.Library, first: Bool, last: Bool) -> some View {
         let mark = Shelfmark(server: server.id, section: l.section), piles = model.piles, big = piles.growing == mark, coming = model.heading == mark
         let on = model.heading == nil && model.shelfmark == mark && !piles.flying.contains(mark)
-        let count = l.albums == 1 ? "1 album" : "\(l.albums.formatted()) albums"
+        let count = Say.albums(l.albums)
         return Button { model.change(to: mark) } label: {
             HStack(spacing: big ? 28 : 14) {
                 Pile(cards: piles.flying.contains(mark) || on ? [] : piles.cards[mark] ?? [], on: on, side: big ? 116 : 42)
@@ -425,7 +425,7 @@ struct ServerGroup: View {
         .disabled(!server.reached).opacity(server.reached ? 1 : 0.45)
         .zIndex(big ? 1 : 0).id(mark)
         .animation(model.calm ? nil : .spring(duration: 0.45 * slow, bounce: 0.22), value: big)
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(l.title), \(coming ? "getting " : "")\(count)")
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(l.title), \(coming ? Say.gettingNow(count) : count)")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -436,7 +436,7 @@ private struct Arriving: View {
     let albums: Int, count: String
     var body: some View {
         let n = Int(Double(albums) * model.piles.arrived)
-        Text(model.heading == nil ? count : n == 0 ? "Getting \(count)" : n >= albums ? count : "\(n.formatted()) of \(count)").font(quietFont).foregroundStyle(muted).monospacedDigit()
+        Text(model.heading == nil ? count : n == 0 ? Say.getting(count) : n >= albums ? count : Say.of(n.formatted(), count)).font(quietFont).foregroundStyle(muted).monospacedDigit()
     }
 }
 

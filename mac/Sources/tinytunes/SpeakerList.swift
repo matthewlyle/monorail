@@ -14,7 +14,7 @@ struct SpeakerButton: View {
         .buttonStyle(Dip(round: away ? .black : model.barInk))
         .glassEffect(.regular.tint(model.barInk == .white ? Color(white: 0.1, opacity: 0.55) : Color(white: 1, opacity: 0.5)).interactive(), in: .circle)
         .animation(.easeOut(duration: 0.2), value: away)
-        .accessibilityLabel("Speakers").accessibilityValue("Playing on \(ListFormatter.localizedString(byJoining: s.playing.map(s.name)))")
+        .accessibilityLabel(Say.speakers).accessibilityValue(Say.playingOn(ListFormatter.localizedString(byJoining: s.playing.map(s.name))))
     }
 }
 
@@ -35,7 +35,7 @@ struct SpeakerList: View {
         ZStack(alignment: .topLeading) {
             if open { Button { s.show(false) } label: { Color.clear.contentShape(.rect) }.buttonStyle(Still()).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 0) {
-                Text("Play on").font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.67)).padding(.horizontal, 12).frame(height: 36)
+                Text(Say.playOn).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.67)).padding(.horizontal, 12).frame(height: 36)
                 ForEach(Array(s.ids.enumerated()), id: \.element) { i, id in
                     SpeakerRow(id: id, ringed: s.chosen == i).padding(.top, Self.step - Self.row)
                 }
@@ -89,8 +89,8 @@ private struct SpeakerRow: View {
             if let extra { Button { withAnimation(model.calm ? nil : .snappy46) { s.press(extra, id) } } label: { Color.clear.frame(width: 48, height: SpeakerList.row).contentShape(.rect) }.buttonStyle(Still()) }
         }
         .accessibilityElement().accessibilityLabel(s.name(id)).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityValue(on ? "Volume \(Int((v * 100).rounded()))" : "").accessibilityAction { s.move(to: id) }
-        .accessibilityActions { if let extra { Button(extra == .join ? "Play here too" : "Stop here") { s.press(extra, id) } } }
+        .accessibilityValue(on ? Say.volume(Int((v * 100).rounded())) : "").accessibilityAction { s.move(to: id) }
+        .accessibilityActions { if let extra { Button(extra == .join ? Say.playHereToo : Say.stopHere) { s.press(extra, id) } } }
         .accessibilityAdjustableAction { d in if on { s.volume(id, v + (d == .increment ? 0.05 : -0.05)) } }
     }
 

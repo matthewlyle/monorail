@@ -115,7 +115,7 @@ object Updates {
             delay(1500)
             if (!ready || offered || front == null || music.stage != Stage.Ready || allowed && !asks) return@launch
             offered = true
-            deck.say(Said("An update is ready", button = "Update") { update() })
+            deck.say(Said(Say.updateWaiting, button = Say.updateNow) { update() })
         }
     }
 
@@ -143,7 +143,7 @@ object Updates {
                 }
             } }
             sentIt()
-            if (sent.isFailure) { installing = false; if (front != null) deck.say(Said("The update couldn't be installed")) }
+            if (sent.isFailure) { installing = false; if (front != null) deck.say(Said(Say.updateFailed)) }
         }
     }
 
@@ -158,7 +158,7 @@ object Updates {
             }
             // You said no. It's still in Settings.
             PackageInstaller.STATUS_FAILURE_ABORTED -> asks = true
-            else -> { ready = false; file.delete(); if (front != null) deck.say(Said("The update couldn't be installed")) }
+            else -> { ready = false; file.delete(); if (front != null) deck.say(Said(Say.updateFailed)) }
         }
     }
 }

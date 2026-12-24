@@ -207,7 +207,7 @@ class Music(val app: Application) {
                 plexPage = p.url
                 showSignIn(p.url)
                 waitFor(p.id, p.code)
-            } catch (e: EngineError) { stage = Stage.SignedOut; trouble = "Couldn't reach Plex." }
+            } catch (e: EngineError) { stage = Stage.SignedOut; trouble = Say.couldntReachPlex }
         }
     }
 
@@ -220,7 +220,7 @@ class Music(val app: Application) {
                 delay(1500)
                 val token = try { engine.call<String?>("pin_token") { put("id", id); put("code", code) }.also { missed = 0 } } catch (e: EngineError) {
                     // Android can hold back the connection while Plex's page is in front.
-                    if (++missed > 20) { stage = Stage.SignedOut; trouble = "Couldn't reach Plex."; return@launch }
+                    if (++missed > 20) { stage = Stage.SignedOut; trouble = Say.couldntReachPlex; return@launch }
                     null
                 } ?: continue
                 account = Account(token)
@@ -288,7 +288,7 @@ class Music(val app: Application) {
             scope.launch { engine.tell("prepare_artists") }
             val p = engine.call<Map<String, Palette>>("palettes")
             if (mine == era && (new > 0 || p.size != palettes.size)) colour(p)
-        } catch (e: EngineError) { if (mine == era) trouble = "Can't reach your Plex server." } finally { if (updating == mine) updating = -1 }
+        } catch (e: EngineError) { if (mine == era) trouble = Say.cantReachServerNow } finally { if (updating == mine) updating = -1 }
     }
 
     /** The library you chose can't be reached. It's never swapped for another one, but the sign-in may have ended. */
@@ -296,8 +296,8 @@ class Music(val app: Application) {
         val a = account ?: return
         try {
             engine.call<Listing>("libraries") { put("account", a.token); put("ask", true) }
-            trouble = "Can't reach your Plex server."
-        } catch (e: EngineError) { if (e.code == "signed-out") signOut() else trouble = "Can't reach your Plex server." }
+            trouble = Say.cantReachServerNow
+        } catch (e: EngineError) { if (e.code == "signed-out") signOut() else trouble = Say.cantReachServerNow }
     }
 
     var listing by mutableStateOf(Listing()); private set
@@ -305,7 +305,7 @@ class Music(val app: Application) {
     /** The one being fetched. The one in use stays until it's ready. */
     var heading by mutableStateOf<Shelfmark?>(null); private set
     var refusal by mutableStateOf<String?>(null); private set
-    var libraryName by mutableStateOf("Home"); private set
+    var libraryName by mutableStateOf(Say.home); private set
     /** The library is about to change, and the screen has a last look at the old one. */
     var leaving: suspend () -> Unit = {}
     /** Waits for the new one to be on screen. Nothing on it changes before then. */
@@ -313,9 +313,9 @@ class Music(val app: Application) {
 
     private fun known(): Listing = runCatching { engine.now<Listing>("libraries") { put("account", account?.token ?: ""); put("ask", false) } }.getOrDefault(Listing())
     private fun rename() {
-        val l = account?.library ?: run { libraryName = "Home"; return }
+        val l = account?.library ?: run { libraryName = Say.home; return }
         val all = if (listing.servers.isEmpty()) known() else listing
-        libraryName = all.servers.find { it.id == l.id }?.libraries?.find { it.section == l.section }?.title ?: "Home"
+        libraryName = all.servers.find { it.id == l.id }?.libraries?.find { it.section == l.section }?.title ?: Say.home
     }
 
     fun list() {
@@ -369,7 +369,7 @@ class Music(val app: Application) {
                 settled()
                 update()
             } catch (e: EngineError) {
-                if (heading == to && mine == choices) { heading = null; refusal = "Couldn't get that library." }
+                if (heading == to && mine == choices) { heading = null; refusal = Say.couldntGetLibrary }
             }
         }
     }

@@ -84,16 +84,16 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     override func updateProperties() {
         super.updateProperties()
         let none = model.lists.library.albums.isEmpty
-        wait.text = none ? model.trouble ?? "Reading your library" : bareWords
+        wait.text = none ? model.trouble ?? Say.readingLibrary : bareWords
         wait.isHidden = !none && (!model.offline || !shelves.isEmpty) || starter != nil
     }
 
     var bareWords: String? {
         switch name {
-        case Tab.artists.name: "Artists with a downloaded album show here when you're offline."
-        case Tab.playlists.name: "Playlists you download show here when you're offline."
-        case Tab.collections.name: "Collections with a downloaded album show here when you're offline."
-        default: "Albums you download show here when you're offline."
+        case Tab.artists.name: Say.offlineArtists
+        case Tab.playlists.name: Say.offlinePlaylists
+        case Tab.collections.name: Say.offlineCollections
+        default: Say.offlineAlbums
         }
     }
 
@@ -140,7 +140,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
     func fill() {
         guard let e = sift?.entries() else { return }
         show([Shelf(shape: .grid, entries: e, stays: sift!.isNarrow)], count: e.isEmpty && makes ? nil : Self.count(e))
-        if e.isEmpty, makes { start("Make your first playlist") } else { stop() }
+        if e.isEmpty, makes { start(Say.firstPlaylist) } else { stop() }
     }
     private static func count(_ l: [Entry]) -> Int { l.count { $0.go != .new } }
     private var makes: Bool { name == Tab.playlists.name && !model.offline && !model.lists.library.albums.isEmpty }
@@ -369,7 +369,7 @@ class Page: UIViewController, UICollectionViewDataSource, UICollectionViewDelega
         }
         if s.keeps, case .artist(let a) = go {
             return UIContextMenuConfiguration(identifier: p as NSIndexPath, previewProvider: nil) { _ in
-                UIMenu(children: [UIAction(title: "Play", image: UIImage(systemName: "play.fill")) { _ in model.play(radio: a) }] + Model.keeping(radio: a, tile: true))
+                UIMenu(children: [UIAction(title: Say.play, image: UIImage(systemName: "play.fill")) { _ in model.play(radio: a) }] + Model.keeping(radio: a, tile: true))
             }
         }
         var record: Record?, artist: String?
@@ -541,7 +541,7 @@ final class SongsPage: Page {
     override var line: NSAttributedString? {
         let l = model.picked, here = l.count { model.downloads.mark($0) == .here }, s = NSMutableAttributedString()
         if let i = UIImage(systemName: "arrow.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(font: .round(15, .semibold)))?.withRenderingMode(.alwaysTemplate) { s.append(NSAttributedString(attachment: NSTextAttachment(image: i))) }
-        s.append(NSAttributedString(string: "\u{2009} " + (here == l.count ? "\(here) downloaded" : "\(here) of \(l.count) downloaded")))
+        s.append(NSAttributedString(string: "\u{2009} " + (here == l.count ? Say.isDownloaded(here) : Say.ofDownloaded(here, l.count))))
         return s
     }
 

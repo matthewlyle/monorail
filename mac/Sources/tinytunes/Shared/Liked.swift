@@ -3,7 +3,7 @@ import SwiftUI
 /// Liked Songs, a playlist the engine makes from the songs you like.
 nonisolated enum Liked {
     static let id = "liked"
-    static let cover = Album(id: id, title: "Liked Songs", artist: "", year: nil, added: 0, played: nil, thumb: id, tracks: 0, letter: "", genres: [], lossless: true)
+    static let cover = Album(id: id, title: Say.likedSongs, artist: "", year: nil, added: 0, played: nil, thumb: id, tracks: 0, letter: "", genres: [], lossless: true)
 
     static let picture: CGImage = {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!, n = 800
@@ -37,8 +37,8 @@ nonisolated enum Liked {
     static func day(_ t: Int, now: Date = .now) -> String {
         guard t > 0 else { return "" }
         let d = Date(timeIntervalSince1970: Double(t)), c = Calendar.current
-        if c.isDate(d, inSameDayAs: now) { return "Today" }
-        if let y = c.date(byAdding: .day, value: -1, to: now), c.isDate(d, inSameDayAs: y) { return "Yesterday" }
+        if c.isDate(d, inSameDayAs: now) { return Say.today }
+        if let y = c.date(byAdding: .day, value: -1, to: now), c.isDate(d, inSameDayAs: y) { return Say.yesterday }
         let f = Date.FormatStyle.dateTime.day().month(.abbreviated)
         return d.formatted(c.isDate(d, equalTo: now, toGranularity: .year) ? f : f.year())
     }

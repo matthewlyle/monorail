@@ -90,7 +90,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         who.addSubview(whoLabel)
         who.addAction(UIAction { [weak self] _ in if let a = self?.state.record.artist { model.openArtist(a) } }, for: .touchUpInside)
         grab.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
-        grab.accessibilityLabel = "Close"
+        grab.accessibilityLabel = Say.close
         keep.showsLargeContentViewer = true
         keep.addInteraction(UILargeContentViewerInteraction())
         let pill = UIView(frame: CGRect(x: 82, y: 20, width: 36, height: 5))
@@ -99,7 +99,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         pill.tag = 1
         grab.addSubview(pill)
         name.accessibilityTraits = .header
-        name.accessibilityCustomActions = [("Next album", 1), ("Previous album", -1)].map { n, d in
+        name.accessibilityCustomActions = [(Say.nextAlbum, 1), (Say.previousAlbum, -1)].map { n, d in
             UIAccessibilityCustomAction(name: n) { [weak self] _ in
                 guard let self, let r = page?.beside(state.record, d) else { return false }
                 go(to: r, d)
@@ -350,7 +350,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         setNeedsStatusBarAppearanceUpdate()
     }
 
-    private var likedLine: String { Lists.count(model.lists.liked?.count ?? 0, "song") }
+    private var likedLine: String { Say.songs(model.lists.liked?.count ?? 0) }
 
     func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { state.tracks.count }
 
@@ -390,7 +390,7 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
                 model.add([Portion(record: from, at: at)], next: next, from: self?.front?.art)
             }
             guard !model.offline, model.isYours(r) else { return m }
-            return m.replacingChildren(m.children + [UIMenu(options: .displayInline, children: [UIAction(title: "Remove from Playlist", image: UIImage(systemName: "minus.circle"), attributes: .destructive) { _ in if let n = self?.find(song, i) { self?.remove(n) } }])])
+            return m.replacingChildren(m.children + [UIMenu(options: .displayInline, children: [UIAction(title: Say.removeFromPlaylist, image: UIImage(systemName: "minus.circle"), attributes: .destructive) { _ in if let n = self?.find(song, i) { self?.remove(n) } }])])
         }
     }
 
@@ -748,7 +748,7 @@ final class SongCell: UITableViewCell {
         for v in [number, cover, title, sub, time] { v.alpha = !can ? 0.4 : inLikes && !liked ? 0.45 : 1 }
         bars.moving = on && here && playing
         accessibilityLabel = "\(n), \(name), \(time.text!)"
-        accessibilityValue = [liked ? "Liked" : nil, coming ? "Downloading" : can ? mark.words : "Not downloaded"].compactMap(\.self).joined(separator: ", ")
+        accessibilityValue = [liked ? Say.liked : nil, coming ? Say.downloading : can ? mark.words : Say.notDownloaded].compactMap(\.self).joined(separator: ", ")
         setNeedsLayout()
         accessibilityTraits = on ? [.button, .selected] : .button
     }
@@ -791,14 +791,14 @@ extension RoomController: UIContextMenuInteractionDelegate {
         c.baseBackgroundColor = on ? ink : ink.withAlphaComponent(0.16)
         c.baseForegroundColor = !on ? ink : tone.tone == "light" ? .white : .black
         c.contentInsets = .init(top: 0, leading: on ? 14 : 0, bottom: 0, trailing: on ? 14 : 0)
-        if on { c.attributedTitle = AttributedString("Done", attributes: AttributeContainer([.font: UIFont.round(15, .semibold, upTo: 19)])) } else { c.image = UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)) }
+        if on { c.attributedTitle = AttributedString(Say.done, attributes: AttributeContainer([.font: UIFont.round(15, .semibold, upTo: 19)])) } else { c.image = UIImage(systemName: "ellipsis", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)) }
         b.configuration = c
-        b.accessibilityLabel = on ? "Done" : "More"
+        b.accessibilityLabel = on ? Say.done : Say.more
         b.largeContentTitle = b.accessibilityLabel
         b.showsMenuAsPrimaryAction = !on
         b.menu = on ? nil : UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] f in
             guard let self else { return f([]) }
-            f([UIAction(title: "Edit Songs", image: UIImage(systemName: "line.3.horizontal")) { _ in self.edit(true) }] + model.editing(state.record))
+            f([UIAction(title: Say.editSongs, image: UIImage(systemName: "line.3.horizontal")) { _ in self.edit(true) }] + model.editing(state.record))
         }])
     }
 
@@ -816,7 +816,7 @@ extension RoomController: UIContextMenuInteractionDelegate {
     func tableView(_ t: UITableView, canEditRowAt p: IndexPath) -> Bool { t.isEditing }
     func tableView(_ t: UITableView, canMoveRowAt p: IndexPath) -> Bool { t.isEditing }
     func tableView(_ t: UITableView, editingStyleForRowAt p: IndexPath) -> UITableViewCell.EditingStyle { t.isEditing ? .delete : .none }
-    func tableView(_ t: UITableView, titleForDeleteConfirmationButtonForRowAt p: IndexPath) -> String? { "Remove" }
+    func tableView(_ t: UITableView, titleForDeleteConfirmationButtonForRowAt p: IndexPath) -> String? { Say.remove }
     func tableView(_ t: UITableView, commit s: UITableViewCell.EditingStyle, forRowAt p: IndexPath) { if s == .delete { remove(p.row) } }
 
     func tableView(_ t: UITableView, moveRowAt a: IndexPath, to b: IndexPath) {

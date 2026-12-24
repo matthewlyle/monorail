@@ -13,7 +13,7 @@ nonisolated struct Artist: Decodable, Sendable {
     var hasPicture: Bool { art != nil || back != nil || photo != nil }
 
     func facts(records n: Int) -> String {
-        [from, kind, "\(n.formatted()) album\(n == 1 ? "" : "s")"].filter { !$0.isEmpty }.joined(separator: dot)
+        [from, kind, Say.albums(n)].filter { !$0.isEmpty }.joined(separator: dot)
     }
 }
 

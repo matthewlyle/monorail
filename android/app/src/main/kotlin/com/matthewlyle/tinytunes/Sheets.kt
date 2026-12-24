@@ -80,7 +80,7 @@ private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestu
     BackHandler(d.menu != null) { d.menu = null }
     val density = LocalDensity.current; val window = LocalWindowInfo.current.containerSize; val picks = remember(m, d.menu == null) { m.picks() }
     val lift = m.cover != null
-    Box(Modifier.fillMaxSize().semantics { paneTitle = "Menu"; dismiss { d.menu = null; true } }.wall { d.menu = null }) {
+    Box(Modifier.fillMaxSize().semantics { paneTitle = Say.menu; dismiss { d.menu = null; true } }.wall { d.menu = null }) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value * if (lift) 0.6f else 0.3f }.background(Color.Black))
         if (m.cover != null) with(density) {
             val round = m.cover.look == Look.Face; val shape = if (round) CircleShape else RoundedCornerShape(coverCorner)
@@ -142,16 +142,16 @@ private fun Modifier.wall(tap: () -> Unit) = pointerInput(Unit) { detectTapGestu
 @Composable fun FilterSheet(d: Deck) {
     var last by remember { mutableStateOf<Sift?>(null) }
     d.sheet?.let { last = it }
-    Sheet(d.sheet != null, "Filters", 0.12f, 0.6f, { d.sheet = null }) {
+    Sheet(d.sheet != null, Say.filters, 0.12f, 0.6f, { d.sheet = null }) {
         val s = last ?: return@Sheet; val f = s.filter; val c = s.choices
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Words("Filters", round(22, 700), modifier = Modifier.weight(1f).semantics { heading() })
-            if (f.isOn) Pill("Clear", false) { Touch.step(); s.narrow(Filter()) }
+            Words(Say.filters, round(22, 700), modifier = Modifier.weight(1f).semantics { heading() })
+            if (f.isOn) Pill(Say.clear, false) { Touch.step(); s.narrow(Filter()) }
         }
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-            Part("Only show", listOf(Chip("Downloaded", c.downloaded, f.downloaded) { s.narrow(f.copy(downloaded = !f.downloaded)) }, Chip("Not played", c.unplayed, f.unplayed) { s.narrow(f.copy(unplayed = !f.unplayed)) }, Chip("Lossless", c.lossless, f.lossless) { s.narrow(f.copy(lossless = !f.lossless)) }))
-            Part("Decade", c.decades.map { x -> Chip(decade(x.name), x.count, x.name in f.decades) { s.narrow(f.copy(decades = if (x.name in f.decades) f.decades - x.name else f.decades + x.name)) } })
-            Part("Genre", c.genres.map { x -> Chip(x.name, x.count, x.name in f.genres) { s.narrow(f.copy(genres = if (x.name in f.genres) f.genres - x.name else f.genres + x.name)) } })
+            Part(Say.onlyShow, listOf(Chip(Say.downloaded, c.downloaded, f.downloaded) { s.narrow(f.copy(downloaded = !f.downloaded)) }, Chip(Say.notPlayed, c.unplayed, f.unplayed) { s.narrow(f.copy(unplayed = !f.unplayed)) }, Chip(Say.lossless, c.lossless, f.lossless) { s.narrow(f.copy(lossless = !f.lossless)) }))
+            Part(Say.decade, c.decades.map { x -> Chip(decade(x.name), x.count, x.name in f.decades) { s.narrow(f.copy(decades = if (x.name in f.decades) f.decades - x.name else f.decades + x.name)) } })
+            Part(Say.genre, c.genres.map { x -> Chip(x.name, x.count, x.name in f.genres) { s.narrow(f.copy(genres = if (x.name in f.genres) f.genres - x.name else f.genres + x.name)) } })
         }
     }
 }
@@ -164,7 +164,7 @@ private class Chip(val name: String, val n: Int, val on: Boolean, val tap: () ->
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (x in l) {
             val can = x.n > 0 || x.on; val ink = if (x.on) Color.Black else Color.White
-            Box(Modifier.heightIn(min = 48.dp).graphicsLayer { alpha = if (can) 1f else 0.35f }.press(enabled = can, role = Role.Checkbox) { Touch.step(); x.tap() }.semantics(mergeDescendants = true) { selected = x.on; contentDescription = "${x.name}, ${count(x.n, "album")}" }, Alignment.Center) {
+            Box(Modifier.heightIn(min = 48.dp).graphicsLayer { alpha = if (can) 1f else 0.35f }.press(enabled = can, role = Role.Checkbox) { Touch.step(); x.tap() }.semantics(mergeDescendants = true) { selected = x.on; contentDescription = "${x.name}, ${Say.albums(x.n)}" }, Alignment.Center) {
                 Row(Modifier.background(if (x.on) Color.White else Color.White.copy(alpha = 0.1f), CircleShape).heightIn(min = 38.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     Words(x.name, round(16, 500), ink)
                     Words("%,d".format(x.n), round(14, digits = true), if (x.on) Color(0xFF555555) else grey)

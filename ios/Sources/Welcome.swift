@@ -104,29 +104,29 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
 
     private func script(_ w: Music.Welcome) -> Words? {
         func sorry(_ t: String, _ why: String, _ again: String) -> Words {
-            Words([.name(t, 28), .line(why, grey)], buttons: [.pill(again) { [weak self] in self?.again() }, .pill("Sign out", quiet: true) { Touch.tap(); model.signOut() }],
-                  foot: model.listing.who.isEmpty ? nil : "Signed in as \(model.listing.who)")
+            Words([.name(t, 28), .line(why, grey)], buttons: [.pill(again) { [weak self] in self?.again() }, .pill(Say.signOut, quiet: true) { Touch.tap(); model.signOut() }],
+                  foot: model.listing.who.isEmpty ? nil : Say.signedInAs(model.listing.who))
         }
         let soft = UIColor(white: 1, alpha: 0.8)
         switch w {
         case .hello:
-            return Words([.name("Monorail", 44)] + (model.trouble.map { [.line($0, soft)] } ?? []), buttons: [.pill("Sign in with Plex") { [weak self] in
+            return Words([.name(Say.app, 44)] + (model.trouble.map { [.line($0, soft)] } ?? []), buttons: [.pill(Say.signIn) { [weak self] in
                 self?.thump(1.6)
                 model.signIn()
             }])
         case .waiting:
-            return Words([.name("Monorail", 44), .line("Finish on Plex's page.", soft)], buttons: [.pill("Cancel", quiet: true) { Touch.tap(); model.stopSigningIn() }])
-        case .finding: return Words([.line("Finding your libraries", soft)])
+            return Words([.name(Say.app, 44), .line(Say.finishOnPlex, soft)], buttons: [.pill(Say.cancel, quiet: true) { Touch.tap(); model.stopSigningIn() }])
+        case .finding: return Words([.line(Say.findingLibraries, soft)])
         case .choosing: return nil
         case .getting(let m):
             let l = library(m)
             return Words([.name(l?.title ?? "", 22), .count(l?.albums ?? 0, soft)])
         case .none:
-            return sorry("No music libraries", "Your Plex account can't open any. Add music to your server, or ask someone to share theirs with you.", "Check again")
-        case .away(nil): return sorry("Can't reach Plex", "Check your internet connection.", "Try again")
+            return sorry(Say.noLibraries, Say.noLibrariesWhy, Say.checkAgain)
+        case .away(nil): return sorry(Say.cantReachPlex, Say.checkInternet, Say.tryAgain)
         case .away(let name?):
             let mine = model.listing.servers.contains { $0.name == name && $0.owned }
-            return sorry("Can't reach \(name)", mine ? "Make sure it's turned on and connected to the internet." : "Ask whoever shares it to check that it's on.", "Try again")
+            return sorry(Say.cantReach(name), mine ? Say.checkServer : Say.checkSharedServer, Say.tryAgain)
         }
     }
 
@@ -231,7 +231,7 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
 
     /// Covers stay clear of it, so it has its place before it shows.
     private func offer(after: Double) {
-        let b = UIButton.pill("Choose another", quiet: true, small: true) { Touch.tap(); model.chooseAgain() }, size = b.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        let b = UIButton.pill(Say.chooseAnother, quiet: true, small: true) { Touch.tap(); model.chooseAgain() }, size = b.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
         b.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: max(0.845 * view.bounds.height - size.height / 2, (words?.frame.maxY ?? 0) + 12), width: size.width, height: size.height)
         b.alpha = 0
         button?.removeFromSuperview()
@@ -451,13 +451,13 @@ private final class Words: UIView {
             adjustsFontSizeToFitWidth = true
             minimumScaleFactor = 0.6
             accessibilityTraits = .updatesFrequently
-            text = "Getting \(Lists.count(all, "album"))"
+            text = Say.getting(Say.albums(all))
         }
         required init?(coder: NSCoder) { fatalError() }
         override func updateProperties() {
             super.updateProperties()
             guard model.piles.growing != nil else { return }
-            let n = Int(Double(all) * model.piles.arrived), t = n == 0 ? "Getting \(Lists.count(all, "album"))" : "Getting \(n.formatted()) of \(Lists.count(all, "album"))"
+            let n = Int(Double(all) * model.piles.arrived), t = n == 0 ? Say.getting(Say.albums(all)) : Say.gettingOf(n.formatted(), Say.albums(all))
             if t != text { text = t }
         }
     }

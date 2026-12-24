@@ -18,7 +18,7 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
         search.searchResultsUpdater = self
         search.obscuresBackgroundDuringPresentation = false
         search.hidesNavigationBarDuringPresentation = false
-        search.searchBar.placeholder = "Search"
+        search.searchBar.placeholder = Say.search
         search.searchBar.autocorrectionType = .no
         search.searchBar.autocapitalizationType = .none
         search.searchBar.spellCheckingType = .no
@@ -69,7 +69,7 @@ final class SearchPage: UIViewController, UITableViewDataSource, UITableViewDele
     private func find() {
         let t = text, l: [Hit] = t.isEmpty ? [] : (try? model.engine.now("search", ["text": t, "limit": 30])) ?? []
         hits = l.filter { model.lists.byID[$0.album] != nil && can($0) }
-        none.text = model.offline ? "Nothing you've downloaded matches." : "Nothing in your library matches."
+        none.text = model.offline ? Say.nothingDownloadedMatches : Say.nothingInLibraryMatches
         view.setNeedsLayout()
         none.isHidden = t.isEmpty || !hits.isEmpty
         list.reloadData()
@@ -211,8 +211,8 @@ private final class HitCell: UITableViewCell {
         cover.layer.cornerRadius = h.kind == .artist ? 24 : coverCorner
         title.text = h.title
         sub.text = switch h.kind {
-        case .artist, .collection: Lists.count(h.n, "album")
-        case .playlist: Lists.count(h.n, "song")
+        case .artist, .collection: Say.albums(h.n)
+        case .playlist: Say.songs(h.n)
         case .record: a.artist
         case .song: a.artist + dot + a.title
         }

@@ -216,7 +216,7 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
             val w = LocalWindowInfo.current.containerSize.width - with(real) { 28.dp.toPx() }; val h = with(real) { full.toPx() }; val gap = with(real) { 8.dp.toPx() }
             fun Density.pill() = row().let { r -> Rect(Offset(0f, h - r), Size(mix(w - r - gap, r, slim.value), r)) }
             Box(Modifier.put { with(real) { pill() } }.onPlaced { Spots.put("tabs", it) }.dropShadow(CircleShape, shadow).clip(CircleShape).background(panel)) {
-                Box(Modifier.fillMaxSize().then(if (d.slim) Modifier.press("Show the tabs") { d.slim = false } else Modifier))
+                Box(Modifier.fillMaxSize().then(if (d.slim) Modifier.press(Say.showTabs) { d.slim = false } else Modifier))
                 fun Density.left(n: Float): Float { val r = pill(); val c = (r.width - 12.dp.toPx() * (1 - slim.value)) / tabs.size; return mix(6.dp.toPx() + n * c + c / 2, r.width / 2, slim.value) }
                 Box(Modifier.graphicsLayer { translationX = left(at.value) - 28.dp.toPx(); translationY = mix(8.dp.toPx(), (row() - 32.dp.toPx()) / 2, slim.value); alpha = lit * (1 - slim.value) }.size(56.dp, 32.dp).background(Color.White.copy(alpha = 0.16f), CircleShape))
                 for ((n, t) in tabs.withIndex()) key(t) {
@@ -230,7 +230,7 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
                 }
             }
             val find = d.tab == null
-            Box(Modifier.put { with(real) { val r = row(); Rect(Offset(w - r, h - r), Size(r, r)) } }.onPlaced { Spots.put("search", it) }.press("Search", 0.9f, role = Role.Tab) { d.select(null) }.semantics { selected = find }.dropShadow(CircleShape, shadow).background(if (find) Color.White else panel, CircleShape), Alignment.Center) { Icon(R.drawable.ic_search, 26.dp, if (find) Color.Black else Color.White) }
+            Box(Modifier.put { with(real) { val r = row(); Rect(Offset(w - r, h - r), Size(r, r)) } }.onPlaced { Spots.put("search", it) }.press(Say.search, 0.9f, role = Role.Tab) { d.select(null) }.semantics { selected = find }.dropShadow(CircleShape, shadow).background(if (find) Color.White else panel, CircleShape), Alignment.Center) { Icon(R.drawable.ic_search, 26.dp, if (find) Color.Black else Color.White) }
             if (has || here.value > 0.01f) Box(Modifier.graphicsLayer { alpha = here.value.coerceIn(0f, 1f); translationY = (1 - here.value) * 40.dp.toPx() }.put {
                 with(real) { val s = slim.value; val r = row(); val x = mix(0f, r + gap, s); val tall = mix(56.dp.toPx(), r, s); Rect(Offset(x, mix(h - 64.dp.toPx() - gap - 56.dp.toPx(), h - r, s)), Size(mix(w, w - 2 * (r + gap), s), tall)) }
             }) { Small(d) { slim.value } }
@@ -242,13 +242,13 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
     val q = music.song ?: music.queue.firstOrNull() ?: return; val on = music.player.playing
     val pop = remember { Animatable(1f) }
     LaunchedEffect(d.landed) { if (d.landed > 0 && !calm) { pop.snapTo(1.28f); pop.to(1f, spring(0.5f, 0.35f)) } }
-    Row(Modifier.fillMaxSize().press(small = 0.98f, hint = "Open the album") { d.openPlaying() }.semantics(mergeDescendants = true) { contentDescription = "${q.track.title}, ${q.artist}" }.dropShadow(CircleShape, shadow).clip(CircleShape).background(raised).padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxSize().press(small = 0.98f, hint = Say.openAlbum) { d.openPlaying() }.semantics(mergeDescendants = true) { contentDescription = "${q.track.title}, ${q.artist}" }.dropShadow(CircleShape, shadow).clip(CircleShape).background(raised).padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.spot(Spots.BAR)) { CoverArt(q.album, Modifier.size(38.dp), shape = RoundedCornerShape(8.dp)) }
         AnimatedContent(q, Modifier.weight(1f).padding(start = 11.dp, end = 4.dp), { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) }, contentKey = { it.id }, label = "song") { s ->
             Column { Words(s.track.title, round(15, 600)); Words(s.artist, round(14), Color(0xFFC4C4C4)) }
         }
-        Box(Modifier.size(48.dp).press(if (on) "Pause" else "Play", 0.86f) { Touch.tap(); music.toggle() }, Alignment.Center) { Swap(if (on) R.drawable.ic_pause else R.drawable.ic_play_arrow, 28.dp, Color.White) }
-        if (music.song != null) Box(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(48.dp.roundToPx(), 48.dp.roundToPx())); layout((x.width * (1 - slim())).roundToInt().coerceAtLeast(0), x.height) { x.place(0, 0) } }.graphicsLayer { alpha = (1 - slim() * 2).coerceIn(0f, 1f) }.press("Next", 0.86f, enabled = !d.slim) { Touch.tap(); music.next() }, Alignment.Center) { Icon(R.drawable.ic_fast_forward, 26.dp) }
+        Box(Modifier.size(48.dp).press(if (on) Say.pause else Say.play, 0.86f) { Touch.tap(); music.toggle() }, Alignment.Center) { Swap(if (on) R.drawable.ic_pause else R.drawable.ic_play_arrow, 28.dp, Color.White) }
+        if (music.song != null) Box(Modifier.layout { m, _ -> val x = m.measure(Constraints.fixed(48.dp.roundToPx(), 48.dp.roundToPx())); layout((x.width * (1 - slim())).roundToInt().coerceAtLeast(0), x.height) { x.place(0, 0) } }.graphicsLayer { alpha = (1 - slim() * 2).coerceIn(0f, 1f) }.press(Say.next, 0.86f, enabled = !d.slim) { Touch.tap(); music.next() }, Alignment.Center) { Icon(R.drawable.ic_fast_forward, 26.dp) }
     }
 }
 
@@ -259,7 +259,7 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
 }
 
 @Composable private fun Notice(d: Deck, top: Dp) {
-    val off = music.offline; val t = if (off) "Offline" else if (music.library.albums.isEmpty()) null else music.trouble
+    val off = music.offline; val t = if (off) Say.offline else if (music.library.albums.isEmpty()) null else music.trouble
     var said by remember { mutableStateOf(t ?: "") }; if (t != null) said = t
     val p by animateFloatAsState(if (t != null) 1f else 0f, spring(0.5f, if (t != null) 0.25f else 0f), label = "notice"); val pop = remember { Animatable(1f) }; val glow = remember { Animatable(0f) }
     LaunchedEffect(d.pointed) { if (d.pointed > 0) { launch { glow.snapTo(1f); glow.to(0f, tween(900)) }; if (!calm) { pop.snapTo(1.25f); pop.to(1f, spring(0.6f, 0.3f)) } } }

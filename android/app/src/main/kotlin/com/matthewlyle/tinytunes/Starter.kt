@@ -147,7 +147,7 @@ private fun corner(i: Int, on: Boolean = true) = coverCorner.let { k -> if (!on)
         val top = !list.canScrollBackward
         s.add(t)
         if (top) list.requestScrollToItem(0)
-        announce("${t.title} added")
+        announce(Say.songAdded(t.title))
         if (calm || from == null) return
         val p = s.places.first { it.track.id == t.id }
         trips += Trip(t, from, Plan0(size.width.toFloat(), g, s.places.count { it.small }).seat(p.at, p.small), false)
@@ -180,18 +180,18 @@ private fun corner(i: Int, on: Boolean = true) = coverCorner.let { k -> if (!on)
                 Row(Modifier.weight(1f).height(high).background(Color.White.copy(alpha = 0.1f), CircleShape).padding(start = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Icon(R.drawable.ic_search, 20.dp, grey)
                     Box(Modifier.weight(1f)) {
-                        if (s.text.text.isEmpty()) Words("Find a song", round(16), grey, Modifier.clearAndSetSemantics { })
-                        BasicTextField(s.text, { s.text = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Find a song" }, textStyle = round(16).copy(color = Color.White), singleLine = true, cursorBrush = SolidColor(Color.White),
+                        if (s.text.text.isEmpty()) Words(Say.findSong, round(16), grey, Modifier.clearAndSetSemantics { })
+                        BasicTextField(s.text, { s.text = it }, Modifier.fillMaxWidth().semantics { contentDescription = Say.findSong }, textStyle = round(16).copy(color = Color.White), singleLine = true, cursorBrush = SolidColor(Color.White),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keys?.hide() }))
                     }
-                    if (s.text.text.isNotEmpty()) Box(Modifier.size(44.dp).press("Clear", 0.86f) { s.text = TextFieldValue("") }, Alignment.Center) { Icon(R.drawable.ic_close, 20.dp, grey) }
+                    if (s.text.text.isNotEmpty()) Box(Modifier.size(44.dp).press(Say.clear, 0.86f) { s.text = TextFieldValue("") }, Alignment.Center) { Icon(R.drawable.ic_close, 20.dp, grey) }
                 }
-                if (!s.searching) Box(Modifier.size(44.dp).graphicsLayer { rotationZ = turn.value }.press("Show other songs", 0.86f) {
+                if (!s.searching) Box(Modifier.size(44.dp).graphicsLayer { rotationZ = turn.value }.press(Say.showOthers, 0.86f) {
                     if (!calm) motion.launch { turn.snapTo(-360f); turn.animateTo(0f, spring(0.6f, 0.1f)) }
                     Touch.tap(); s.others(); list.requestScrollToItem(0)
                 }, Alignment.Center) { Icon(R.drawable.ic_refresh, 24.dp, grey) }
             }
-            if (s.searching && s.offered.isEmpty()) Words("Nothing in your library matches.", round(16, align = TextAlign.Center), grey, Modifier.fillMaxWidth().padding(top = 40.dp), 4)
+            if (s.searching && s.offered.isEmpty()) Words(Say.nothingInLibraryMatches, round(16, align = TextAlign.Center), grey, Modifier.fillMaxWidth().padding(top = 40.dp), 4)
             LazyVerticalGrid(GridCells.Fixed(if (Type.isLarge) 2 else 3), Modifier.fillMaxSize(), list, PaddingValues(top = 12.dp, bottom = with(density) { (plan.list).toDp() } + max(bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding() + 16.dp)), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 itemsIndexed(s.left, { _, t -> t.id }) { i, t ->
                     val gone = away(t)
@@ -206,7 +206,7 @@ private fun corner(i: Int, on: Boolean = true) = coverCorner.let { k -> if (!on)
             val pop = remember { Animatable(1f) }
             LaunchedEffect(bump) { if (bump > 0 && !off && !calm && p.track.id == s.chosen.lastOrNull()?.id) { pop.snapTo(1.08f); pop.to(1f, spring(0.4f, 0.4f)) } }
             val a = music.byID[p.track.album]
-            Box(Modifier.put { r }.graphicsLayer { alpha = if (off) 0f else 1f; scaleX = pop.value; scaleY = pop.value }.press(p.track.title, 0.94f, hint = "Take it out") { take(p.track, target) }) {
+            Box(Modifier.put { r }.graphicsLayer { alpha = if (off) 0f else 1f; scaleX = pop.value; scaleY = pop.value }.press(p.track.title, 0.94f, hint = Say.takeOut) { take(p.track, target) }) {
                 if (a != null) CoverArt(a, Modifier.fillMaxSize(), shape = corner(p.at, !p.small))
             }
         }
@@ -224,11 +224,11 @@ private fun corner(i: Int, on: Boolean = true) = coverCorner.let { k -> if (!on)
 @Composable private fun Beside(s: Start, naming: FocusRequester, modifier: Modifier, go: () -> Unit) {
     val n = s.chosen.size; val come by animateFloatAsState(if (n > 0) 1f else 0f, spring(0.38f, 0.14f), label = "name")
     Column(modifier) {
-        AnimatedContent(n, transitionSpec = { val up = if (targetState > initialState) 1 else -1; if (calm) fadeIn(tween(160)) togetherWith fadeOut(tween(160)) else (fadeIn(tween(160)) + slideInVertically(spring(0.34f, 0.2f)) { it / 2 * up }) togetherWith (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 2 * up }) }, label = "songs") { Words(if (it == 0) s.title else count(it, "song"), round(20, 700, digits = true), lines = 2) }
-        AnimatedContent(if (n == 0) "Pick a few songs to start" else if (n < 4) "Add more, or name it" else "Give it a name", Modifier.padding(top = 2.dp), { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "hint") { Words(it, round(16), grey, lines = 2) }
+        AnimatedContent(n, transitionSpec = { val up = if (targetState > initialState) 1 else -1; if (calm) fadeIn(tween(160)) togetherWith fadeOut(tween(160)) else (fadeIn(tween(160)) + slideInVertically(spring(0.34f, 0.2f)) { it / 2 * up }) togetherWith (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 2 * up }) }, label = "songs") { Words(if (it == 0) s.title else Say.songs(it), round(20, 700, digits = true), lines = 2) }
+        AnimatedContent(if (n == 0) Say.pickToStart else if (n < 4) Say.addMoreOrName else Say.giveName, Modifier.padding(top = 2.dp), { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "hint") { Words(it, round(16), grey, lines = 2) }
         if (come > 0.01f) Column(Modifier.padding(top = 8.dp).graphicsLayer { alpha = come.coerceIn(0f, 1f); if (!calm) translationY = (1 - come) * 10.dp.toPx() }, Arrangement.spacedBy(8.dp)) {
             NameField(s.name, naming, Modifier.fillMaxWidth().height(44.dp), 17, go) { s.name = it }
-            Box(Modifier.graphicsLayer { alpha = if (s.ready || s.making) 1f else 0.35f }.press(enabled = s.ready, tap = go).fillMaxWidth().height(44.dp).background(Color.White, CircleShape), Alignment.Center) { Words("Make Playlist", round(16, 600), Color.Black) }
+            Box(Modifier.graphicsLayer { alpha = if (s.ready || s.making) 1f else 0.35f }.press(enabled = s.ready, tap = go).fillMaxWidth().height(44.dp).background(Color.White, CircleShape), Alignment.Center) { Words(Say.makePlaylist, round(16, 600), Color.Black) }
         }
     }
 }
@@ -237,7 +237,7 @@ private fun corner(i: Int, on: Boolean = true) = coverCorner.let { k -> if (!on)
     val a = music.byID[t.album]; val who = t.artist ?: a?.artist.orEmpty(); val come = remember { Animatable(if (wait == null) 1f else 0f) }
     LaunchedEffect(Unit) { if (wait != null) { delay((wait * 1000 * Checks.slow).toLong()); come.to(1f, tween(420, easing = CubicBezierEasing(0.2f, 0.9f, 0.2f, 1f))) } }
     DisposableEffect(t.id) { onDispose { spots.remove(t.id) } }
-    Column(modifier.graphicsLayer { val v = come.value; alpha = v; translationY = (1 - v) * 14.dp.toPx(); val s = mix(0.96f, 1f, v); scaleX = s; scaleY = s }.press(hint = "Add it to the playlist", tap = tap).semantics(mergeDescendants = true) { contentDescription = "${t.title}, $who" }) {
+    Column(modifier.graphicsLayer { val v = come.value; alpha = v; translationY = (1 - v) * 14.dp.toPx(); val s = mix(0.96f, 1f, v); scaleX = s; scaleY = s }.press(hint = Say.addIt, tap = tap).semantics(mergeDescendants = true) { contentDescription = "${t.title}, $who" }) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).onPlaced { spots[t.id] = it }.graphicsLayer { alpha = if (gone) 0f else 1f }) { if (a != null) CoverArt(a, Modifier.fillMaxSize()) }
         Words(t.title, round(14, 600), modifier = Modifier.padding(top = 7.dp).clearAndSetSemantics { })
         Words(who, round(14), grey, Modifier.clearAndSetSemantics { })

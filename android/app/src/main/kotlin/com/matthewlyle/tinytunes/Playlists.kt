@@ -12,11 +12,11 @@ import kotlinx.serialization.json.put
 class Said(val text: String, val covers: List<Album> = emptyList(), val button: String? = null, val act: () -> Unit = {}) {
     companion object {
         fun trouble(code: String, making: Boolean) = Said(when (code) {
-            "not-allowed" -> if (making) "This server doesn't let you make playlists" else "Plex doesn't let you change this playlist"
-            "gone" -> "That playlist isn't in Plex any more"
-            "changed" -> "It was changed on another device, so try again"
-            "unreachable" -> "Can't reach your Plex server"
-            else -> "That couldn't be saved"
+            "not-allowed" -> if (making) Say.cantMakePlaylists else Say.cantChangePlaylist
+            "gone" -> Say.playlistGone
+            "changed" -> Say.playlistChanged
+            "unreachable" -> Say.cantReachServer
+            else -> Say.couldntSave
         })
     }
 }
@@ -56,16 +56,16 @@ fun Music.add(l: List<Track>, p: Playlist) {
     val cover = listOfNotNull(byID[(l.firstOrNull() ?: return).album])
     scope.launch {
         val r = edit("add", p.id) { put("tracks", l.map { it.id }) } ?: return@launch
-        if (r.added.isEmpty()) return@launch deck.say(Said("Already in ${p.title}", cover))
+        if (r.added.isEmpty()) return@launch deck.say(Said(Say.alreadyIn(p.title), cover))
         Touch.done()
-        deck.say(Said(if (l.size == 1) "Added to ${p.title}" else "${count(r.added.size, "song")} added to ${p.title}", cover, "Undo") { change("take_back", p.id) { put("tracks", r.added) } })
+        deck.say(Said(if (l.size == 1) Say.addedTo(p.title) else Say.songsAddedTo(Say.songs(r.added.size), p.title), cover, Say.undo) { change("take_back", p.id) { put("tracks", r.added) } })
     }
 }
 
 fun Music.remove(t: Track, i: Int, from: Record) {
     scope.launch {
         edit("remove", from.id) { put("index", i); put("track", t.id) } ?: return@launch
-        deck.say(Said("Removed from ${now(from).title}", listOfNotNull(byID[t.album]), "Undo") { change("put_back", from.id) { put("index", i); put("track", t.id) } })
+        deck.say(Said(Say.removedFrom(now(from).title), listOfNotNull(byID[t.album]), Say.undo) { change("put_back", from.id) { put("index", i); put("track", t.id) } })
     }
 }
 
@@ -74,6 +74,6 @@ fun Music.move(t: Track, from: Int, to: Int, r: Record) = change("move", r.id) {
 fun Music.rename(p: Playlist, title: String) { if (title != p.title) change("rename", p.id) { put("title", title) } }
 fun Music.delete(p: Playlist) {
     val cover = p.covers.mapNotNull(byID::get)
-    scope.launch { if (edit("delete", p.id) != null) deck.say(Said("${p.title} deleted", cover)) }
+    scope.launch { if (edit("delete", p.id) != null) deck.say(Said(Say.deleted(p.title), cover)) }
 }
 private fun Music.change(act: String, id: String, args: JsonObjectBuilder.() -> Unit) { scope.launch { edit(act, id, args) } }

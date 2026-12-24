@@ -40,13 +40,13 @@ import kotlin.math.max
 /** Plays one song at a time. The next one waits behind it with its start already loaded, so skipping doesn't wait. */
 @OptIn(UnstableApi::class)
 class Player(private val m: Music) {
-    private val http = DefaultHttpDataSource.Factory().setUserAgent("Monorail").setConnectTimeoutMs(8000).setReadTimeoutMs(12000)
+    private val http = DefaultHttpDataSource.Factory().setUserAgent(Say.app).setConnectTimeoutMs(8000).setReadTimeoutMs(12000)
     /** The key for each server address. It goes in a header, never in the address, and only to that server. */
     private val keys = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun place(u: Uri) = "${u.scheme}://${u.authority}"
     private val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(m.app, http)) { d: DataSpec ->
         val k = keys[place(d.uri)]
-        if (k == null) d else d.withAdditionalHeaders(mapOf("X-Plex-Token" to k, "X-Plex-Product" to "Monorail"))
+        if (k == null) d else d.withAdditionalHeaders(mapOf("X-Plex-Token" to k, "X-Plex-Product" to Say.app))
     }
     val exo: ExoPlayer = ExoPlayer.Builder(m.app).setMediaSourceFactory(DefaultMediaSourceFactory(source))
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 250, 1500).setTargetBufferBytes(48 shl 20).build())

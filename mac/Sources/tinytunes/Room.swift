@@ -50,7 +50,7 @@ private struct Songs: View {
                         if let artist = record.artist {
                             Name(artist: artist, colours: c)
                             if let y = album.year { Text(dot + String(y)) }
-                        } else { Text(record.isLiked ? Lists.count(model.lists.liked?.count ?? 0, "song") : now.line).contentTransition(.numericText()) }
+                        } else { Text(record.isLiked ? Say.songs(model.lists.liked?.count ?? 0) : now.line).contentTransition(.numericText()) }
                         if own, let p = model.playlist(record) { Spacer(minLength: 12); Dots(playlist: p, ink: c.ink).padding(.vertical, -6) }
                     }
                     .lineLimit(1).font(.system(size: 20, design: .rounded)).foregroundStyle(c.dim).padding(.top, 6).padding(.bottom, 18)
@@ -156,10 +156,10 @@ private struct Dots: View {
     let playlist: Playlist, ink: Color
     var body: some View {
         Menu {
-            Button("Rename…") { model.question = .rename(playlist) }
-            Button("Delete Playlist…") { model.question = .delete(playlist) }
+            Button(Say.renameMenu) { model.question = .rename(playlist) }
+            Button(Say.deletePlaylistMenu) { model.question = .delete(playlist) }
         } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(ink).frame(width: 36, height: 36).contentShape(.circle) }
-            .menuStyle(.button).buttonStyle(Dip(round: ink)).menuIndicator(.hidden).fixedSize().help("More").accessibilityLabel("More for \(playlist.title)")
+            .menuStyle(.button).buttonStyle(Dip(round: ink)).menuIndicator(.hidden).fixedSize().help(Say.more).accessibilityLabel(Say.moreFor(playlist.title))
     }
 }
 
@@ -167,9 +167,9 @@ private struct Dots: View {
 struct AddMenu: View {
     let model: Model, songs: [Track]
     var body: some View {
-        Menu("Add to Playlist") {
+        Menu(Say.addToPlaylist) {
             let all = model.targets(songs)
-            Button("New Playlist…") { model.question = .name(songs) }
+            Button(Say.newPlaylistMenu) { model.question = .name(songs) }
             if !all.isEmpty { Divider() }
             ForEach(all) { t in
                 Toggle(isOn: Binding { t.has } set: { _ in model.add(songs, to: t.playlist) }) { Label { Text(t.playlist.title) } icon: { Image(nsImage: model.icon(t.covers)) } }.labelStyle(.titleAndIcon)
@@ -217,21 +217,21 @@ struct Row: View {
             .opacity(inLikes && !liked && !over ? 0.45 : 1)
         }
         .contextMenu {
-            Button("Play", action: play)
-            Button("Play Next") { add(true) }
-            Button("Add to Queue") { add(false) }
+            Button(Say.play, action: play)
+            Button(Say.playNext) { add(true) }
+            Button(Say.addToQueue) { add(false) }
             AddMenu(model: model, songs: [track])
             Divider()
-            Button(liked ? "Unlike" : "Like") { model.like(track) }
-            Button("Start Radio", action: radio)
-            if let remove { Divider(); Button("Remove from Playlist", action: remove) }
+            Button(liked ? Say.unlike : Say.like) { model.like(track) }
+            Button(Say.startRadio, action: radio)
+            if let remove { Divider(); Button(Say.removeFromPlaylist, action: remove) }
         }
         .buttonStyle(Still())
         .overlay(alignment: .trailing) {
             HStack(spacing: 0) {
                 if over {
                     Button { add(false) } label: { Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(colours.ink).frame(width: 34, height: 34).contentShape(.rect) }
-                        .buttonStyle(Dip(round: colours.ink)).help("Add to Queue").accessibilityLabel("Add \(track.title) to Queue")
+                        .buttonStyle(Dip(round: colours.ink)).help(Say.addToQueue).accessibilityLabel(Say.addSongToQueue(track.title))
                 }
                 if over || liked && !inLikes { HeartButton(track: track, ink: on || over ? colours.ink : colours.dim) }
             }
@@ -248,7 +248,7 @@ struct HeartButton: View {
     var body: some View {
         let on = model.isLiked(track)
         Button { model.like(track) } label: { Heart(music: model, track: track, size: size, calm: model.calm).foregroundStyle(ink).frame(width: 34, height: 34).contentShape(.rect) }
-            .buttonStyle(Dip(round: ink)).help(on ? "Unlike" : "Like").accessibilityLabel(on ? "Unlike \(track.title)" : "Like \(track.title)")
+            .buttonStyle(Dip(round: ink)).help(on ? Say.unlike : Say.like).accessibilityLabel(on ? Say.unlikeSong(track.title) : Say.likeSong(track.title))
     }
 }
 
@@ -293,9 +293,9 @@ private struct Transport: View {
             .animation(model.calm ? nil : .snappy46, value: track?.id)
 
             HStack(spacing: min(34, (place.side - 180) / 2)) {
-                icon("backward.fill", "Previous", size: 28, wide: 58, bounce: back) { back += 1; model.skip(-1) }.offset(x: here ? 0 : 92).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
-                icon(here && p.playing ? "pause.fill" : "play.fill", here && p.playing ? "Pause" : "Play", size: 40, wide: 64) { here ? model.toggle() : model.play() }.zIndex(1)
-                icon("forward.fill", "Next", size: 28, wide: 58, bounce: ahead) { ahead += 1; model.skip(1) }.offset(x: here ? 0 : -92).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
+                icon("backward.fill", Say.previous, size: 28, wide: 58, bounce: back) { back += 1; model.skip(-1) }.offset(x: here ? 0 : 92).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
+                icon(here && p.playing ? "pause.fill" : "play.fill", here && p.playing ? Say.pause : Say.play, size: 40, wide: 64) { here ? model.toggle() : model.play() }.zIndex(1)
+                icon("forward.fill", Say.next, size: 28, wide: 58, bounce: ahead) { ahead += 1; model.skip(1) }.offset(x: here ? 0 : -92).scaleEffect(here ? 1 : 0.4).opacity(here ? 1 : 0).allowsHitTesting(here).accessibilityHidden(!here)
             }
             .frame(maxWidth: .infinity).frame(height: 64)
             .animation(model.calm ? nil : .snappy46, value: here)
@@ -315,7 +315,7 @@ private struct Transport: View {
                 drag = nil
             })
             .animation(model.calm ? nil : .spring(duration: 0.25), value: drag == nil)
-            .accessibilityElement().accessibilityLabel("Time").accessibilityValue("\(clock(at)) of \(clock(length))")
+            .accessibilityElement().accessibilityLabel(Say.time).accessibilityValue(Say.of(clock(at), clock(length)))
             .accessibilityAdjustableAction { d in if on { model.player.seek(min(max(at + (d == .increment ? 15 : -15), 0), length)) } }
     }
 

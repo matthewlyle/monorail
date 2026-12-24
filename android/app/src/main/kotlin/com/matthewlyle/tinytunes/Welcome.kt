@@ -158,9 +158,9 @@ private class Pour {
     companion object { private const val LEAD = 0.45f; private val lands = listOf(Look.Cover, Look.Hero, Look.Stack); private val throwing = CubicBezierEasing(0.22f, 1.15f, 0.36f, 1f); private val homing = CubicBezierEasing(0.3f, 0.05f, 0.1f, 1f) }
 }
 
-fun getting(albums: Int, share: Float): String {
-    val n = count(albums, "album"); val got = (albums * share).toInt()
-    return if (got == 0) "Getting $n" else if (got >= albums) n else "Getting ${"%,d".format(got)} of $n"
+fun getting(albums: Int, share: Float, short: Boolean = false): String {
+    val n = Say.albums(albums); val got = (albums * share).toInt()
+    return if (got == 0) Say.getting(n) else if (got >= albums) n else "%,d".format(got).let { if (short) Say.of(it, n) else Say.gettingOf(it, n) }
 }
 
 /** Everything before there's a library: the speaker, signing in, choosing, and the covers coming out. `gone` is called once Home can be seen. */
@@ -228,16 +228,16 @@ fun getting(albums: Int, share: Float): String {
             }
             when (p) {
                 Welcome.Hello -> say {
-                    Words("Monorail", round(44, 700), modifier = Modifier.rise(350).semantics { heading() })
+                    Words(Say.app, round(44, 700), modifier = Modifier.rise(350).semantics { heading() })
                     music.trouble?.let { Says(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                    Does("Sign in with Plex", true, Modifier.rise(430).padding(top = 26.dp)) { s.thump(1.6f); Touch.tap(); music.signIn() }
+                    Does(Say.signIn, true, Modifier.rise(430).padding(top = 26.dp)) { s.thump(1.6f); Touch.tap(); music.signIn() }
                 }
                 Welcome.Waiting -> say {
-                    Name("Finish on Plex's page.")
-                    Does("Open Plex again", true, Modifier.padding(top = 26.dp)) { Touch.tap(); music.signIn() }
-                    Does("Cancel", false, Modifier.padding(top = 10.dp)) { Touch.tap(); music.stopSigningIn() }
+                    Name(Say.finishOnPlex)
+                    Does(Say.openPlexAgain, true, Modifier.padding(top = 26.dp)) { Touch.tap(); music.signIn() }
+                    Does(Say.cancel, false, Modifier.padding(top = 10.dp)) { Touch.tap(); music.stopSigningIn() }
                 }
-                Welcome.Finding -> say { Name("Finding your libraries") }
+                Welcome.Finding -> say { Name(Say.findingLibraries) }
                 Welcome.Choosing -> Choose(clock, foot)
                 is Welcome.Getting -> {
                     val servers = music.listing.servers; val x = servers.find { it.id == p.it.server }?.libraries?.find { it.section == p.it.section }
@@ -250,13 +250,13 @@ fun getting(albums: Int, share: Float): String {
                             Words(getting(x?.albums ?: 0, pour.arrived), round(17, digits = true, align = TextAlign.Center), soft, Modifier.padding(top = 2.dp), 2)
                         }
                         val seen by animateFloatAsState(if (slow && more) 1f else 0f, tween(300), label = "another")
-                        if (seen > 0) Does("Choose another", false, Modifier.padding(top = under(p).dp).graphicsLayer { alpha = seen }, full = false) { Touch.tap(); music.chooseAgain() }
+                        if (seen > 0) Does(Say.chooseAnother, false, Modifier.padding(top = under(p).dp).graphicsLayer { alpha = seen }, full = false) { Touch.tap(); music.chooseAgain() }
                     }
                 }
-                Welcome.None -> say { Bare("No music libraries", "Your Plex account can't open any. Add music to your server, or ask someone to share theirs with you.", "Check again") }
+                Welcome.None -> say { Bare(Say.noLibraries, Say.noLibrariesWhy, Say.checkAgain) }
                 is Welcome.Away -> say {
                     val theirs = p.name != null && music.listing.servers.none { it.name == p.name && it.owned }
-                    Bare("Can't reach ${p.name ?: "Plex"}", if (p.name == null) "Check your internet connection." else if (theirs) "Ask whoever shares it to check that it's on." else "Make sure it's turned on and connected to the internet.", "Try again")
+                    Bare(Say.cantReach(p.name ?: Say.plex), if (p.name == null) Say.checkInternet else if (theirs) Say.checkSharedServer else Say.checkServer, Say.tryAgain)
                 }
             }
         }
@@ -286,8 +286,8 @@ private val soft = Color.White.copy(alpha = 0.8f)
     Words(t, round(28, 700, align = TextAlign.Center), modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, lines = 4)
     Says(why, colour = grey)
     Does(again, true, Modifier.padding(top = 26.dp)) { Touch.tap(); music.find() }
-    Does("Sign out", false, Modifier.padding(top = 10.dp)) { Touch.tap(); music.signOut() }
-    if (music.listing.who.isNotEmpty()) Words("Signed in as ${music.listing.who}", round(15, align = TextAlign.Center), grey, Modifier.padding(top = 16.dp), 3)
+    Does(Say.signOut, false, Modifier.padding(top = 10.dp)) { Touch.tap(); music.signOut() }
+    if (music.listing.who.isNotEmpty()) Words(Say.signedInAs(music.listing.who), round(15, align = TextAlign.Center), grey, Modifier.padding(top = 16.dp), 3)
 }
 
 @Composable private fun Choose(clock: Dp, foot: Dp) {
@@ -295,12 +295,12 @@ private val soft = Color.White.copy(alpha = 0.8f)
     LaunchedEffect(all) { Piles.show(all, true) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = clock + 32.dp, bottom = foot + 24.dp)) {
-            Words("Choose a library", round(32, 700), modifier = Modifier.rise(0).semantics { heading() }, lines = 2)
-            Words("You can change it later in Settings.", round(17), grey, Modifier.rise(30).padding(top = 6.dp), 3)
+            Words(Say.chooseLibrary, round(32, 700), modifier = Modifier.rise(0).semantics { heading() }, lines = 2)
+            Words(Say.chooseLater, round(17), grey, Modifier.rise(30).padding(top = 6.dp), 3)
             var row = 0
             l.servers.forEachIndexed { n, s -> key(s.id) {
                 Column(Modifier.rise(60 + n * 60)) {
-                    Named(s.name, if (!s.reached) "Can't be reached" else if (s.owned) null else "Shared with you", 22.dp)
+                    Named(s.name, if (!s.reached) Say.cantBeReached else if (s.owned) null else Say.sharedWithYou, 22.dp)
                     if (s.reached) Column(Modifier.fillMaxWidth().background(rowColour, RoundedCornerShape(18.dp))) { s.libraries.forEachIndexed { i, x -> if (i > 0) Rule(); Shelfrow(s, x, 260 + 90 * row++) } }
                 }
             } }

@@ -144,6 +144,6 @@ private class Letter0(val look: TextLayoutResult, val at: Offset, val wait: Floa
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = gone() }.drawBehind {
             for (l in letters) if (l.show.value > 0) withTransform({ translate(l.at.x, l.at.y + l.look.size.height * 0.4f * (1 - l.go.value)); val s = mix(0.8f, 1f, l.go.value); scale(s, s, Offset(l.look.size.width / 2f, l.look.size.height / 2f)) }) { drawText(l.look, c.ink, alpha = l.show.value) }
         })
-        Words(count(n, "song"), round(20, digits = true, align = TextAlign.Center), c.dim, Modifier.graphicsLayer { translationY = box.bottom + 24 * g + (letters.firstOrNull()?.look?.size?.height ?: 0) + 6 * g; alpha = number.value * gone() }.fillMaxWidth())
+        Words(Say.songs(n), round(20, digits = true, align = TextAlign.Center), c.dim, Modifier.graphicsLayer { translationY = box.bottom + 24 * g + (letters.firstOrNull()?.look?.size?.height ?: 0) + 6 * g; alpha = number.value * gone() }.fillMaxWidth())
     }
 }

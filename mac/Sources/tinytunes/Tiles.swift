@@ -533,15 +533,15 @@ final class Shelf: NSView {
         guard let i = hit(e) else { return nil }
         let m = NSMenu(), go = entries[i].go
         if go == .new { return nil }
-        m.addItem(Choice.item("Play") { [model] in model.start(go) })
-        m.addItem(Choice.item("Play Next") { [model, unowned self] in model.enqueue(self, i, next: true) })
-        m.addItem(Choice.item("Add to Queue") { [model, unowned self] in model.enqueue(self, i) })
+        m.addItem(Choice.item(Say.play) { [model] in model.start(go) })
+        m.addItem(Choice.item(Say.playNext) { [model, unowned self] in model.enqueue(self, i, next: true) })
+        m.addItem(Choice.item(Say.addToQueue) { [model, unowned self] in model.enqueue(self, i) })
         if case .record(let r) = go {
             if r.kind == .album { m.addItem(model.addItem(model.songs(r))) }
             if let p = model.playlist(r), p.yours {
                 m.addItem(.separator())
-                m.addItem(Choice.item("Rename…") { [model] in model.question = .rename(p) })
-                m.addItem(Choice.item("Delete Playlist…") { [model] in model.question = .delete(p) })
+                m.addItem(Choice.item(Say.renameMenu) { [model] in model.question = .rename(p) })
+                m.addItem(Choice.item(Say.deletePlaylistMenu) { [model] in model.question = .delete(p) })
             }
         }
         return m

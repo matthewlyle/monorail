@@ -79,7 +79,7 @@ import UIKit
         let c = URLSessionConfiguration.background(withIdentifier: "com.matthewlyle.tinytunes.songs")
         c.httpMaximumConnectionsPerHost = 2
         c.sessionSendsLaunchEvents = true
-        c.httpAdditionalHeaders = ["X-Plex-Product": "Monorail"]
+        c.httpAdditionalHeaders = ["X-Plex-Product": Say.app]
         session = URLSession(configuration: c, delegate: catcher, delegateQueue: nil)
         open()
     }
@@ -359,7 +359,7 @@ import UIKit
             if was != (some, whole) { changed() }
             if let t = wants.first(where: { $0.song == id }).flatMap({ songs[$0]?.first }), !isCovered(t), UIApplication.shared.applicationState == .active {
                 Touch.done()
-                announce("Downloaded \(t.title)")
+                announce(Say.downloadedThing(t.title))
             }
         case .stopped: break
         case .full where mine:

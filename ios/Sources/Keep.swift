@@ -24,7 +24,7 @@ final class KeepButton: UIButton {
             guard let r = self?.record, model.downloads.state(r) == .none else { return }
             Touch.tap()
             model.downloads.keep(r)
-            announce("Downloading")
+            announce(Say.downloading)
         }, for: .touchUpInside)
         configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.pill.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity } }
     }
@@ -61,15 +61,15 @@ final class KeepButton: UIButton {
         write(s, moving: !first)
         menu = s == .none ? nil : UIMenu(children: Model.keeping(r))
         showsMenuAsPrimaryAction = s != .none
-        accessibilityLabel = switch s { case .none: "Download"; case .done: "Downloaded"; case .going: "Downloading"; case .waiting: model.downloads.needsWiFi ? "Waiting for Wi-Fi" : "Waiting"; case .stuck: "Some songs couldn't be downloaded"; case .full: "No space left" }
+        accessibilityLabel = switch s { case .none: Say.download; case .done: Say.downloaded; case .going: Say.downloading; case .waiting: model.downloads.needsWiFi ? Say.waitingWiFi : Say.waiting; case .stuck: Say.someCouldntDownload; case .full: Say.noSpace }
         largeContentTitle = accessibilityLabel
         largeContentImage = UIImage(systemName: "arrow.down")
         if !first, s == .stuck || s == .full { Touch.no() }
-        accessibilityValue = if case .going = s { "\(Int(p * 100)) percent" } else { nil }
+        accessibilityValue = if case .going = s { Say.percent(Int(p * 100)) } else { nil }
         guard s == .done, !first, was != Downloads.State.none else { return }
         if !model.calm { pill.layer.spring("transform.scale", 0.86, 1, time: 0.55, bounce: 0.45) }
         Touch.done()
-        announce("Downloaded \(r.title)")
+        announce(Say.downloadedThing(r.title))
         arrived()
         settling = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.9 * slow))
@@ -81,15 +81,15 @@ final class KeepButton: UIButton {
 
     private func write(_ s: Downloads.State, moving: Bool) {
         let (icon, text): (String, String) = switch s {
-        case .none: ("arrow.down", "Download")
-        case .going(let n, let all): ("arrow.down", "\(min(n + 1, all).formatted()) of \(all.formatted())")
-        case .waiting: model.downloads.needsWiFi ? ("wifi", "Waiting for Wi-Fi") : ("wifi.slash", "Waiting")
-        case .stuck: ("arrow.clockwise", "Try again")
-        case .full: ("exclamationmark", "No space left")
-        case .done: (settled ? "arrow.down" : "checkmark", "Downloaded")
+        case .none: ("arrow.down", Say.download)
+        case .going(let n, let all): ("arrow.down", Say.of(min(n + 1, all).formatted(), all.formatted()))
+        case .waiting: model.downloads.needsWiFi ? ("wifi", Say.waitingWiFi) : ("wifi.slash", Say.waiting)
+        case .stuck: ("arrow.clockwise", Say.tryAgain)
+        case .full: ("exclamationmark", Say.noSpace)
+        case .done: (settled ? "arrow.down" : "checkmark", Say.downloaded)
         }
         // Counting up never changes the width.
-        let longest = if case .going(_, let all) = s { Words.width("\(all.formatted()) of \(all.formatted())".map { $0.isNumber ? "0" : String($0) }.joined()) } else { Words.width(text) }
+        let longest = if case .going(_, let all) = s { Words.width(Say.of(all.formatted(), all.formatted()).map { $0.isNumber ? "0" : String($0) }.joined()) } else { Words.width(text) }
         let w = longest + 48
         for l in [under, over] { l.put(icon, text, moving: moving) }
         guard w != wide else { return }
@@ -235,11 +235,11 @@ final class SongMark: UIView {
     var words: String? {
         switch now {
         case .none: nil
-        case .coming: "Downloading"
-        case .waiting: model.downloads.needsWiFi ? "Waiting for Wi-Fi" : "Waiting"
-        case .stuck: "Couldn't be downloaded"
-        case .full: "No space left"
-        case .here: saysHere ? "Downloaded" : nil
+        case .coming: Say.downloading
+        case .waiting: model.downloads.needsWiFi ? Say.waitingWiFi : Say.waiting
+        case .stuck: Say.couldntDownload
+        case .full: Say.noSpace
+        case .here: saysHere ? Say.downloaded : nil
         }
     }
 }
@@ -398,14 +398,14 @@ final class RadioKeepButton: UIButton {
         isContextMenuInteractionEnabled = s != .none
         isEnabled = !(begins && s == .none)
         accessibilityLabel = switch s {
-        case .none: begins ? "Downloading radio" : "Download radio"
-        case .done: "Radio downloaded"
-        case .going: "Downloading radio"
-        case .waiting: d.needsWiFi ? "Radio, waiting for Wi-Fi" : "Radio, waiting"
-        case .stuck: "Some of the radio's songs couldn't be downloaded"
-        case .full: "Radio, no space left"
+        case .none: begins ? Say.downloadingRadio : Say.downloadRadioButton
+        case .done: Say.radioDownloaded
+        case .going: Say.downloadingRadio
+        case .waiting: d.needsWiFi ? Say.radioWaitingWiFi : Say.radioWaiting
+        case .stuck: Say.radioStuck
+        case .full: Say.radioFull
         }
-        accessibilityValue = if case .going(let n, let all) = s { "\(n) of \(all) songs" } else { nil }
+        accessibilityValue = if case .going(let n, let all) = s { Say.ofSongs(n, all) } else { nil }
         largeContentTitle = accessibilityLabel
         let none = s == .none && !begins && !model.canGetSongs
         if none != idle { idle = none; changed() }
@@ -414,7 +414,7 @@ final class RadioKeepButton: UIButton {
         if s == .done, was != Downloads.State.none {
             if !model.calm { disc.layer.spring("transform.scale", 0.7, 1, time: 0.55, bounce: 0.45) }
             Touch.done()
-            announce("Downloaded \(a) radio")
+            announce(Say.downloadedRadioOf(a))
         }
     }
 

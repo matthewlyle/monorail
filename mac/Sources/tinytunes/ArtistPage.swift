@@ -414,7 +414,7 @@ private struct BackButton: View {
             Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 36, height: 36)
                 .background(.black.opacity(0.42), in: .circle).overlay { Circle().strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         }
-        .buttonStyle(Dip(round: .white)).accessibilityLabel("Back").focusEffectDisabled()
+        .buttonStyle(Dip(round: .white)).accessibilityLabel(Say.back).focusEffectDisabled()
     }
 }
 
@@ -448,13 +448,13 @@ private struct ArtistLead: View {
                     if words.lines > 0 { Bio(words: words, text: a.bio).frame(maxWidth: .infinity).padding(.top, 10) }
                     HStack(spacing: 10) {
                         Button(action: words.play) {
-                            Label("Play", systemImage: "play.fill").labelStyle(Snug()).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.leading, 18).padding(.trailing, 22).frame(height: 44).background(.white, in: .capsule)
+                            Label(Say.play, systemImage: "play.fill").labelStyle(Snug()).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.leading, 18).padding(.trailing, 22).frame(height: 44).background(.white, in: .capsule)
                         }
                         .buttonStyle(Dip(.black))
                         Button { model.startRadio(a.name) } label: {
-                            Label("Radio", systemImage: "dot.radiowaves.left.and.right").labelStyle(Snug()).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(.white).padding(.leading, 17).padding(.trailing, 21).frame(height: 44).background(.white.opacity(0.14), in: .capsule)
+                            Label(Say.radio, systemImage: "dot.radiowaves.left.and.right").labelStyle(Snug()).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(.white).padding(.leading, 17).padding(.trailing, 21).frame(height: 44).background(.white.opacity(0.14), in: .capsule)
                         }
-                        .buttonStyle(Dip(.white)).accessibilityHint("Plays them and artists who sound alike")
+                        .buttonStyle(Dip(.white)).accessibilityHint(Say.playsRadio)
                     }
                     .frame(maxWidth: .infinity).padding(.top, 20)
                     Records(words: words).padding(.top, 34)
@@ -476,7 +476,7 @@ private struct Records: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 HStack(spacing: 7) {
-                    Text("Albums")
+                    Text(Say.albumsTab)
                     Text(n, format: .number).foregroundStyle(Color(white: 0.67)).monospacedDigit().contentTransition(.numericText(value: Double(n)))
                 }
                 .font(.system(size: 22, weight: .bold, design: .rounded)).fixedSize().padding(.trailing, 6).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
@@ -490,10 +490,10 @@ private struct Records: View {
             .frame(height: 36).zIndex(1)
             if n == 0 {
                 VStack(spacing: 16) {
-                    Text("Nothing matches.").font(.system(size: 20, weight: .semibold, design: .rounded))
+                    Text(Say.nothingMatches).font(.system(size: 20, weight: .semibold, design: .rounded))
                     Button {
                         if f.isOn { f.clear() }
-                    } label: { Text("Clear filters").font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(Color(white: 0.11), in: .capsule) }.buttonStyle(Dip())
+                    } label: { Text(Say.clearFilters).font(.system(size: 15, weight: .semibold, design: .rounded)).padding(.horizontal, 15).frame(height: 36).background(Color(white: 0.11), in: .capsule) }.buttonStyle(Dip())
                 }
                 .frame(maxWidth: .infinity).padding(.top, 60).transition(.opacity)
             }
@@ -511,7 +511,7 @@ private struct Bio: View {
                 .frame(width: ArtistPlace.wide, height: words.place.bio - 10, alignment: .top).contentShape(.rect)
         }
         .buttonStyle(Still()).onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over)
-        .accessibilityHint(words.lines > 2 ? words.open ? "Shows less" : "Shows all of it" : "")
+        .accessibilityHint(words.lines > 2 ? words.open ? Say.showsLess : Say.showsAllOfIt : "")
     }
 }
 
@@ -538,15 +538,15 @@ private struct SongRow: View {
         .overlay(alignment: .trailing) { if over || model.isLiked(track) { HeartButton(track: track, ink: .white).padding(.trailing, 4) } }
         .onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over)
         .contextMenu {
-            Button("Play") { model.play(track) }
-            Button("Play Next") { model.enqueue(track, next: true) }
-            Button("Add to Queue") { model.enqueue(track) }
+            Button(Say.play) { model.play(track) }
+            Button(Say.playNext) { model.enqueue(track, next: true) }
+            Button(Say.addToQueue) { model.enqueue(track) }
             AddMenu(model: model, songs: [track])
             Divider()
-            Button(model.isLiked(track) ? "Unlike" : "Like") { model.like(track) }
-            Button("Start Radio") { model.startRadio(track) }
+            Button(model.isLiked(track) ? Say.unlike : Say.like) { model.like(track) }
+            Button(Say.startRadio) { model.startRadio(track) }
         }
-        .accessibilityLabel("\(track.title), \(album.title)").accessibilityHint("Plays it")
+        .accessibilityLabel("\(track.title), \(album.title)").accessibilityHint(Say.playsIt)
     }
 }
 
@@ -560,14 +560,14 @@ private struct ArtistFoot: View {
         if let a = words.artist {
             VStack(alignment: .leading, spacing: 0) {
                 if p.popular > 0 {
-                    Section(title: "Popular")
+                    Section(title: Say.popular)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24), count: p.columns), spacing: 0) {
                         ForEach(a.top) { t in if let album = model.lists.byID[t.album] { SongRow(track: t, album: album) } }
                     }
                     .padding(.horizontal, -8).padding(.bottom, Self.apart)
                 }
                 if !a.similar.isEmpty {
-                    Section(title: "Similar artists you have")
+                    Section(title: Say.similarArtists)
                     HStack(alignment: .top, spacing: Self.gap) { ForEach(a.similar.prefix(fit), id: \.name) { Face(words: words, near: $0) } }
                 }
             }

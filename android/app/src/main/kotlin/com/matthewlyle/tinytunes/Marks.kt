@@ -75,11 +75,11 @@ import kotlin.math.sin
 
 fun Keep.words(here: Boolean = true): String? = when (this) {
     Keep.None -> null
-    Keep.Going -> "Downloading"
-    Keep.Waiting -> if (music.downloads.needsWiFi) "Waiting for Wi-Fi" else "Waiting"
-    Keep.Stuck -> "Couldn't be downloaded"
-    Keep.Full -> "No space left"
-    Keep.Done -> if (here) "Downloaded" else null
+    Keep.Going -> Say.downloading
+    Keep.Waiting -> if (music.downloads.needsWiFi) Say.waitingWiFi else Say.waiting
+    Keep.Stuck -> Say.couldntDownload
+    Keep.Full -> Say.noSpace
+    Keep.Done -> if (here) Say.downloaded else null
 }
 
 @Composable fun SongMark(k: Keep, colour: Color, modifier: Modifier = Modifier, spins: Boolean = true, saysHere: Boolean = true) {
@@ -105,28 +105,28 @@ fun Keep.words(here: Boolean = true): String? = when (this) {
         if (k.state != Keep.Done) { settled = false; return@LaunchedEffect }
         if (before == Keep.None) { settled = true; return@LaunchedEffect }
         settled = false
-        Touch.done(); announce("Downloaded ${r.title}"); arrived()
+        Touch.done(); announce(Say.downloadedThing(r.title)); arrived()
         if (!calm) { pop.snapTo(0.86f); pop.to(1f, spring(0.55f, 0.45f)) }
         delay(1400)
         settled = true
     }
     val (icon, text) = when (k.state) {
-        Keep.None -> R.drawable.ic_arrow_downward to "Download"
-        Keep.Going -> R.drawable.ic_arrow_downward to "${minOf(k.done + 1, k.of)} of ${k.of}"
-        Keep.Waiting -> (if (d.needsWiFi) R.drawable.ic_wifi else R.drawable.ic_wifi_off) to if (d.needsWiFi) "Waiting for Wi-Fi" else "Waiting"
-        Keep.Stuck -> R.drawable.ic_refresh to "Try again"
-        Keep.Full -> R.drawable.ic_error to "No space left"
-        Keep.Done -> (if (settled) R.drawable.ic_arrow_downward else R.drawable.ic_check) to "Downloaded"
+        Keep.None -> R.drawable.ic_arrow_downward to Say.download
+        Keep.Going -> R.drawable.ic_arrow_downward to Say.of(minOf(k.done + 1, k.of), k.of)
+        Keep.Waiting -> (if (d.needsWiFi) R.drawable.ic_wifi else R.drawable.ic_wifi_off) to if (d.needsWiFi) Say.waitingWiFi else Say.waiting
+        Keep.Stuck -> R.drawable.ic_refresh to Say.tryAgain
+        Keep.Full -> R.drawable.ic_error to Say.noSpace
+        Keep.Done -> (if (settled) R.drawable.ic_arrow_downward else R.drawable.ic_check) to Say.downloaded
     }
     val density = LocalDensity.current; val fixed = Density(density.density, 1f); val measure = rememberTextMeasurer(); val style = round(15, 600, digits = true)
     // Counting up never changes the width.
-    val longest = if (k.state == Keep.Going) "${k.of} of ${k.of}".map { if (it.isDigit()) '0' else it }.joinToString("") else text
+    val longest = if (k.state == Keep.Going) Say.of(k.of, k.of).map { if (it.isDigit()) '0' else it }.joinToString("") else text
     val words = remember(longest) { measure.measure(longest, style, density = fixed).size.width }
     val wide by animateFloatAsState(words + with(density) { 48.dp.toPx() }, spring(0.42f, 0.16f), label = "wide")
     val spot = "keep"
-    Box(modifier.height(44.dp).press(when (k.state) { Keep.None -> "Download"; Keep.Done -> "Downloaded"; Keep.Going -> "Downloading"; Keep.Stuck -> "Some songs couldn't be downloaded"; else -> text }, 0.9f) {
-        if (k.state == Keep.None) { Touch.tap(); Permits.ask(); d.keep(r); announce("Downloading") } else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(r) }) }
-    }.semantics { if (k.state == Keep.Going) stateDescription = "${(p * 100).roundToInt()} percent" }.spot(spot), Alignment.Center) {
+    Box(modifier.height(44.dp).press(when (k.state) { Keep.None -> Say.download; Keep.Done -> Say.downloaded; Keep.Going -> Say.downloading; Keep.Stuck -> Say.someCouldntDownload; else -> text }, 0.9f) {
+        if (k.state == Keep.None) { Touch.tap(); Permits.ask(); d.keep(r); announce(Say.downloading) } else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(r) }) }
+    }.semantics { if (k.state == Keep.Going) stateDescription = Say.percent((p * 100).roundToInt()) }.spot(spot), Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.layout { m, _ ->
             val w = mix(wide, 32.dp.toPx(), small()).roundToInt(); val x = m.measure(Constraints.fixed(w, 32.dp.roundToPx())); layout(w, x.height) { x.place(0, 0) }
         }.clip(CircleShape).drawBehind { drawRect(c.ink, alpha = 0.16f); drawRect(c.ink, size = Size(size.width * p, size.height)) }.clearAndSetSemantics { }) {

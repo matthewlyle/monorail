@@ -309,14 +309,14 @@ private struct WelcomePage: View {
                 Group {
                     switch part {
                     case .hello: Hello(speak: speak)
-                    case .waiting: Said("Monorail", "Finish in your browser, then come back.", name: true) {
-                        Button("Open Plex again") { model.signIn() }.buttonStyle(Large())
-                        Button("Cancel") { model.stopSigningIn() }.buttonStyle(Large(quiet: true))
+                    case .waiting: Said(Say.app, Say.finishInBrowser, name: true) {
+                        Button(Say.openPlexAgain) { model.signIn() }.buttonStyle(Large())
+                        Button(Say.cancel) { model.stopSigningIn() }.buttonStyle(Large(quiet: true))
                     }
-                    case .finding: Said("Monorail", "Finding your libraries", name: true) {}
+                    case .finding: Said(Say.app, Say.findingLibraries, name: true) {}
                     case .getting(let m): Getting(mark: m).frame(maxWidth: .infinity)
-                    case .some(.none): Lacking(title: "No music libraries", why: "Your Plex account can't open any. Add music to your server, or ask someone to share theirs with you.", again: "Check again")
-                    case .away(let s): Lacking(title: "Can't reach \(s ?? "Plex")", why: s == nil ? "Check your internet connection." : model.listing.servers.isEmpty ? "Ask whoever shares it to check that it's on." : "Make sure it's turned on and connected to the internet.", again: "Try again")
+                    case .some(.none): Lacking(title: Say.noLibraries, why: Say.noLibrariesWhy, again: Say.checkAgain)
+                    case .away(let s): Lacking(title: Say.cantReach(s ?? Say.plex), why: s == nil ? Say.checkInternet : model.listing.servers.isEmpty ? Say.checkSharedServer : Say.checkServer, again: Say.tryAgain)
                     case .choosing, nil: EmptyView()
                     }
                 }
@@ -340,9 +340,9 @@ private struct Hello: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("Monorail").font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).modifier(Rise(on: here, after: 0.25))
+            Text(Say.app).font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).modifier(Rise(on: here, after: 0.25))
             if let t = model.trouble { Text(t).font(.system(size: 17, design: .rounded)).foregroundStyle(.white.opacity(0.8)).padding(.top, 6) }
-            Button("Sign in with Plex") { speak(1.6); model.signIn() }.buttonStyle(Large()).padding(.top, 24).modifier(Rise(on: here, after: 0.35))
+            Button(Say.signIn) { speak(1.6); model.signIn() }.buttonStyle(Large()).padding(.top, 24).modifier(Rise(on: here, after: 0.35))
         }
         .onAppear { here = true }
     }
@@ -380,9 +380,9 @@ private struct Lacking: View {
         VStack(spacing: 16) {
             Said(title, why) {
                 Button(again) { keys.lookAgain(model) }.buttonStyle(Large())
-                Button("Sign out") { model.signOut() }.buttonStyle(Large(quiet: true))
+                Button(Say.signOut) { model.signOut() }.buttonStyle(Large(quiet: true))
             }
-            if !model.listing.who.isEmpty { Text("Signed in as \(model.listing.who)").font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.56)) }
+            if !model.listing.who.isEmpty { Text(Say.signedInAs(model.listing.who)).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.56)) }
         }
     }
 }
@@ -397,9 +397,9 @@ private struct Getting: View {
         let l = model.listing.find(mark), all = l?.albums ?? 0, n = min(all, max(most, Int(Double(all) * model.piles.arrived)))
         VStack(spacing: 0) {
             Text(l?.title ?? " ").font(.system(size: 28, weight: .bold, design: .rounded)).tracking(-0.2).lineLimit(1)
-            Text(n == 0 ? "Getting \(all.formatted()) \(all == 1 ? "album" : "albums")" : "Getting \(n.formatted()) of \(all.formatted()) \(all == 1 ? "album" : "albums")")
+            Text(n == 0 ? Say.getting(Say.albums(all)) : Say.gettingOf(n.formatted(), Say.albums(all)))
                 .font(.system(size: 17, design: .rounded)).monospacedDigit().foregroundStyle(.white.opacity(0.8)).padding(.top, 4)
-            if slowly, model.listing.several { Button("Choose another") { model.chooseAgain() }.buttonStyle(Large(quiet: true)).padding(.top, 22).transition(.opacity) }
+            if slowly, model.listing.several { Button(Say.chooseAnother) { model.chooseAgain() }.buttonStyle(Large(quiet: true)).padding(.top, 22).transition(.opacity) }
         }
         .animation(.easeOut(duration: 0.3), value: slowly)
         .onChange(of: n) { _, n in most = max(most, n) }
@@ -416,8 +416,8 @@ private struct Choose: View {
         let l = model.listing
         ScrollViewReader { reader in ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Choose a library").font(.system(size: 36, weight: .bold, design: .rounded)).tracking(-0.4)
-                Text(model.refusal ?? "You can change it later in Settings.").font(.system(size: 17, design: .rounded)).foregroundStyle(Color(white: 0.67)).padding(.top, 4).padding(.bottom, 14)
+                Text(Say.chooseLibrary).font(.system(size: 36, weight: .bold, design: .rounded)).tracking(-0.4)
+                Text(model.refusal ?? Say.chooseLater).font(.system(size: 17, design: .rounded)).foregroundStyle(Color(white: 0.67)).padding(.top, 4).padding(.bottom, 14)
                 ForEach(Array(l.servers.enumerated()), id: \.element.id) { i, s in
                     VStack(alignment: .leading, spacing: 0) { ServerGroup(server: s) }.modifier(Rise(on: here, after: 0.08 + Double(min(i, 8)) * 0.05))
                 }

@@ -447,7 +447,7 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
                 }) { Slab(a, with(density) { g.big.toDp() }, { rest }, { 6 * dp / max(0.05f, place().cover.width / g.big) }, { if (n == 0) spread.value else 0f }, { r.open.value }, r.dressed && !r.settled) }
             }
         }
-        val year = if (r.record.isAlbum) r.face?.year?.takeIf { it > 0 } else null; val who = (r.record.artist ?: if (r.record.isLiked) count(music.liked?.count ?: 0, "song") else rec.line) + (year?.let { "$DOT$it" } ?: "")
+        val year = if (r.record.isAlbum) r.face?.year?.takeIf { it > 0 } else null; val who = (r.record.artist ?: if (r.record.isLiked) Say.songs(music.liked?.count ?: 0) else rec.line) + (year?.let { "$DOT$it" } ?: "")
         val keep = @Composable {
             if (music.mayDownload || music.downloads.state(r.record).state != Keep.None) KeepButton(r.record, c, { ease((now() - 0.55f) / 0.45f) }, Modifier.layout { m, _ ->
                 val p = place(); val go = ease((now() - 0.55f) / 0.45f); val x = m.measure(Constraints()); keepAt[0] = Offset(w - 20 * dp - (if (mine) 42 * dp else 0f) - x.width / 2, mix(p.who.y + 5 * dp + g.line / 2, g.top + 30 * dp, go))
@@ -459,17 +459,17 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
             val x = m.measure(Constraints.fixedWidth(wide.toInt())); layout(0, 0) { x.placeWithLayer(0, 0) { transformOrigin = TransformOrigin(0f, 0f); translationX = p.name.x; translationY = p.name.y; scaleX = p.nameScale; scaleY = p.nameScale; alpha = words() } }
         }.semantics {
             heading()
-            customActions = (if (r.record.isAlbum) listOf(CustomAccessibilityAction("More") { offer(); true }) else emptyList()) + listOf("Next album" to 1, "Previous album" to -1).map { (n, d) -> CustomAccessibilityAction(n) { r.beside(d)?.let { r.drag(-d * 1f, w); r.drop(-d * w, 0f, w); true } ?: false } }
+            customActions = (if (r.record.isAlbum) listOf(CustomAccessibilityAction(Say.more) { offer(); true }) else emptyList()) + listOf(Say.nextAlbum to 1, Say.previousAlbum to -1).map { (n, d) -> CustomAccessibilityAction(n) { r.beside(d)?.let { r.drag(-d * 1f, w); r.drop(-d * w, 0f, w); true } ?: false } }
         }, if (two.lineCount > 1) 2 else 1)
         Box(hides.layout { m, _ ->
             val p = place(); val x = m.measure(Constraints(maxWidth = ((w - 30 * dp - mix(150 * dp, 46 * dp, ease((now() - 0.55f) / 0.45f)) - (if (mine) 42 * dp else 0f) - p.who.x) / p.whoScale).toInt().coerceAtLeast(0)))
             layout(0, 0) { x.placeWithLayer(0, 0) { transformOrigin = TransformOrigin(0f, 0f); translationX = p.who.x; translationY = p.who.y - 8 * dp * p.whoScale; scaleX = p.whoScale; scaleY = p.whoScale; alpha = words() } }
-        }.press(enabled = r.record.artist != null, hint = "Open the artist") { r.record.artist?.let(deck::openArtist) }.padding(vertical = 8.dp)) { Words(who, round(18), c.dim, Modifier.height(line)) }
+        }.press(enabled = r.record.artist != null, hint = Say.openArtist) { r.record.artist?.let(deck::openArtist) }.padding(vertical = 8.dp)) { Words(who, round(18), c.dim, Modifier.height(line)) }
         androidx.compose.runtime.key(r.record) { Box(hides) { keep() } }
         if (mine) Box(hides.layout { m, _ ->
             val p = place(); val x = m.measure(Constraints()); layout(0, 0) { x.placeWithLayer((w - 20 * dp - x.width + 6 * dp * (1 - sorts)).roundToInt(), (mix(p.who.y + 5 * dp + g.line / 2, g.top + 30 * dp, ease((now() - 0.55f) / 0.45f)) - x.height / 2).roundToInt()) { alpha = words() } }
         }) { Dots(r, c) }
-        Box(rest0.then(hides).offset { IntOffset(((w - 200 * dp) / 2).toInt(), (g.top - 40 * dp).toInt()) }.size(200.dp, 38.dp).press("Close", 1f) { r.leave() }, Alignment.BottomCenter) { Box(Modifier.padding(bottom = 10.dp).size(36.dp, 5.dp).background(c.ink.copy(alpha = 0.35f), CircleShape)) }
+        Box(rest0.then(hides).offset { IntOffset(((w - 200 * dp) / 2).toInt(), (g.top - 40 * dp).toInt()) }.size(200.dp, 38.dp).press(Say.close, 1f) { r.leave() }, Alignment.BottomCenter) { Box(Modifier.padding(bottom = 10.dp).size(36.dp, 5.dp).background(c.ink.copy(alpha = 0.35f), CircleShape)) }
 
         val under = @Composable { Box(foot0) { QueueView(r, r.queue, top, low) { coverRect(r, place(), rest) } } }
         val over = @Composable { Box(foot0.align(Alignment.BottomCenter)) { Controls(r, low) } }
@@ -483,9 +483,9 @@ private class Snap(val y: () -> Float, val travel: () -> Float, val usual: Fling
     val real = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(real.density, real.fontScale.coerceAtMost(1.2f))) {
         val on = c.ink; val off = if (c.isLight) Color.White else Color.Black
-        if (r.sorting) Box(Modifier.height(44.dp).press("Done", 0.9f) { r.sort(false) }, Alignment.Center) { Box(Modifier.background(on, CircleShape).height(32.dp).padding(horizontal = 14.dp), Alignment.Center) { Words("Done", round(15, 600), off) } }
-        else Box(Modifier.size(44.dp).press("More", 0.86f) {
-            Spots.of("dots")?.let { deck.menu = Menu(it, { listOf(Pick("Edit Songs", R.drawable.ic_list) { r.sort(true) }) + deck.editing(r.record) }) }
+        if (r.sorting) Box(Modifier.height(44.dp).press(Say.done, 0.9f) { r.sort(false) }, Alignment.Center) { Box(Modifier.background(on, CircleShape).height(32.dp).padding(horizontal = 14.dp), Alignment.Center) { Words(Say.done, round(15, 600), off) } }
+        else Box(Modifier.size(44.dp).press(Say.more, 0.86f) {
+            Spots.of("dots")?.let { deck.menu = Menu(it, { listOf(Pick(Say.editSongs, R.drawable.ic_list) { r.sort(true) }) + deck.editing(r.record) }) }
         }.onSpot("dots"), Alignment.Center) { Box(Modifier.size(32.dp).background(on.copy(alpha = 0.16f), CircleShape), Alignment.Center) { Icon(R.drawable.ic_more_vert, 20.dp, on) } }
     }
 }
@@ -579,17 +579,17 @@ private fun coverRect(r: Room, p: Plan.At, rest: Float): Rect { val k = mix(1f, 
     Row(modifier.zIndex(if (held != null || lift > 0) 1f else 0f).fillMaxWidth().height(high).graphicsLayer { translationX = shake.value; alpha = stays; if (held != null) translationY = held.y - i * tall }.drawBehind {
         if (lift > 0) drawRoundRect(c.wash[c.wash.size / 2], Offset(10.dp.toPx(), 0f), Size(size.width - 20.dp.toPx(), size.height), androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()), alpha = lift)
         if (lamp.value > 0) drawRoundRect(c.ink, Offset(12.dp.toPx(), 4.dp.toPx()), Size(size.width - 24.dp.toPx(), size.height - 8.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()), alpha = lamp.value) }
-        .then(if (r.sorting) Modifier else Modifier.press(small = 0.985f, hint = if (on && here) "Play or pause" else "Play", held = if (!can) null else {
-            { Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = { r.play(i) }, add = add) + if (!r.record.isAlbum && music.mayEdit(r.record)) listOf(Pick("Remove from Playlist", R.drawable.ic_remove, true) { r.remove(t, i) }) else emptyList() }) } }
+        .then(if (r.sorting) Modifier else Modifier.press(small = 0.985f, hint = if (on && here) Say.playOrPause else Say.play, held = if (!can) null else {
+            { Spots.of(k)?.let { at -> Touch.lift(); deck.menu = Menu(at, { deck.picks(song = t, play = { r.play(i) }, add = add) + if (!r.record.isAlbum && music.mayEdit(r.record)) listOf(Pick(Say.removeFromPlaylist, R.drawable.ic_remove, true) { r.remove(t, i) }) else emptyList() }) } }
         }) {
             if (on && here) { Touch.tap(); music.toggle() } else if (!can) { deck.refuse(); if (!calm) motion.launch { for (x in listOf(-5f, 4f, 0f)) shake.animateTo(x * 3, tween(73)) } } else { Touch.tap(); r.play(i) }
         }).semantics(mergeDescendants = true) { selected = on
-            if (r.sorting) customActions = listOfNotNull(CustomAccessibilityAction("Remove from Playlist") { r.remove(t, i); true }, if (i > 0) CustomAccessibilityAction("Move Up") { r.shift(i, i - 1); music.move(t, i, i - 1, r.record); true } else null, if (i < r.tracks.size - 1) CustomAccessibilityAction("Move Down") { r.shift(i, i + 1); music.move(t, i, i + 1, r.record); true } else null)
-             contentDescription = listOf("${i + 1}", name, time).filter { it.isNotEmpty() }.joinToString(", "); listOfNotNull(if (liked) "Liked" else null, if (coming) "Downloading" else if (!can) "Not downloaded" else if (apart) mark.words() else null).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") } }
+            if (r.sorting) customActions = listOfNotNull(CustomAccessibilityAction(Say.removeFromPlaylist) { r.remove(t, i); true }, if (i > 0) CustomAccessibilityAction(Say.moveUp) { r.shift(i, i - 1); music.move(t, i, i - 1, r.record); true } else null, if (i < r.tracks.size - 1) CustomAccessibilityAction(Say.moveDown) { r.shift(i, i + 1); music.move(t, i, i + 1, r.record); true } else null)
+             contentDescription = listOf("${i + 1}", name, time).filter { it.isNotEmpty() }.joinToString(", "); listOfNotNull(if (liked) Say.liked else null, if (coming) Say.downloading else if (!can) Say.notDownloaded else if (apart) mark.words() else null).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") } }
         .onSpot(k).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         val faint = if (can) 1f else 0.4f
         if (s > 0) Box(Modifier.width(40.dp * s).height(48.dp).graphicsLayer { alpha = s }) {
-            Box(Modifier.requiredWidth(48.dp).height(48.dp).offset(x = 4.dp * s - 4.dp).press("Remove ${t.title}", 0.86f, enabled = r.sorting) { r.remove(t, i) }.clearAndSetSemantics { }, Alignment.CenterStart) { Box(Modifier.size(26.dp).background(c.ink, CircleShape), Alignment.Center) { Icon(R.drawable.ic_remove, 20.dp, if (c.isLight) Color.White else Color.Black) } }
+            Box(Modifier.requiredWidth(48.dp).height(48.dp).offset(x = 4.dp * s - 4.dp).press(Say.removeThing(t.title), 0.86f, enabled = r.sorting) { r.remove(t, i) }.clearAndSetSemantics { }, Alignment.CenterStart) { Box(Modifier.size(26.dp).background(c.ink, CircleShape), Alignment.Center) { Icon(R.drawable.ic_remove, 20.dp, if (c.isLight) Color.White else Color.Black) } }
         }
         if (album != null) Box(Modifier.padding(end = 13.dp).size(44.dp), contentAlignment = Alignment.Center) {
             val busy = on && here || coming

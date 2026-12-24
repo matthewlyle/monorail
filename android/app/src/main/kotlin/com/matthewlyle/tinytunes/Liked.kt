@@ -38,7 +38,7 @@ import java.util.Locale
 /** Liked Songs, a playlist the engine makes from the songs you like. */
 object Liked {
     const val ID = "liked"
-    val cover = Album(ID, "Liked Songs", "", thumb = ID)
+    val cover = Album(ID, Say.likedSongs, "", thumb = ID)
 
     val picture: ImageBitmap by lazy {
         val n = 800; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
@@ -66,8 +66,8 @@ object Liked {
         if (t <= 0) return ""
         val d = Instant.ofEpochSecond(t).atZone(ZoneId.systemDefault()).toLocalDate(); val l = Locale.getDefault()
         return when (d) {
-            now -> "Today"
-            now.minusDays(1) -> "Yesterday"
+            now -> Say.today
+            now.minusDays(1) -> Say.yesterday
             else -> DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(l, if (d.year == now.year) "MMMd" else "yMMMd"), l).format(d)
         }
     }
@@ -106,4 +106,4 @@ private val spread = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f)
 }
 
 @Composable fun HeartButton(t: Track, colour: Color, modifier: Modifier = Modifier) =
-    Box(modifier.requiredSize(48.dp).press(if (music.isLiked(t)) "Unlike ${t.title}" else "Like ${t.title}", 0.86f) { Touch.tap(); music.like(t) }, Alignment.Center) { Heart(t, 26.dp, colour, outline = true) }
+    Box(modifier.requiredSize(48.dp).press(if (music.isLiked(t)) Say.unlikeSong(t.title) else Say.likeSong(t.title), 0.86f) { Touch.tap(); music.like(t) }, Alignment.Center) { Heart(t, 26.dp, colour, outline = true) }

@@ -72,10 +72,10 @@ final class Spotlight: NSObject, CSSearchableIndexDelegate {
         return by.sorted { $0.key < $1.key }.map { name, albums in
             let newest = albums.sorted { ($0.year ?? 0, $0.id) > ($1.year ?? 0, $1.id) }.first { $0.thumb != nil }?.id
             let p = (photos[name] ?? nil).map { Picture.photo($0, else: newest) } ?? newest.map(Picture.cover) ?? .none
-            return (Item(id: "artist/\(name)", title: name, line: "Artist, \(Lists.count(albums.count, "album"))", words: [], rank: 90, picture: nil), p)
-        } + l.albums.map { (Item(id: "album/\($0.id)", title: $0.title, line: "Album, \($0.artist)", words: [$0.artist], rank: 60, picture: nil), cover([$0.id])) }
-          + l.playlists.map { (Item(id: "playlist/\($0.id)", title: $0.title, line: "Playlist, \(Lists.count($0.count, "song"))", words: [], rank: 50, picture: nil), cover($0.covers)) }
-          + l.collections.map { (Item(id: "collection/\($0.id)", title: $0.title, line: "Collection, \(Lists.count($0.albums.count, "album"))", words: [], rank: 40, picture: nil), cover($0.albums)) }
+            return (Item(id: "artist/\(name)", title: name, line: Say.spotlightArtist(Say.albums(albums.count)), words: [], rank: 90, picture: nil), p)
+        } + l.albums.map { (Item(id: "album/\($0.id)", title: $0.title, line: Say.spotlightAlbum($0.artist), words: [$0.artist], rank: 60, picture: nil), cover([$0.id])) }
+          + l.playlists.map { (Item(id: "playlist/\($0.id)", title: $0.title, line: Say.spotlightPlaylist(Say.songs($0.count)), words: [], rank: 50, picture: nil), cover($0.covers)) }
+          + l.collections.map { (Item(id: "collection/\($0.id)", title: $0.title, line: Say.spotlightCollection(Say.albums($0.albums.count)), words: [], rank: 40, picture: nil), cover($0.albums)) }
     }
 
     /// Photos of artists only come over Wi-Fi. Until then, their newest album stands in.

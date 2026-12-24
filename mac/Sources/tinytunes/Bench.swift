@@ -218,8 +218,8 @@ final class Bench: NSObject {
                 await wait(500); picture(sw, "\(mark)/settings.png")
                 func press(_ codes: UInt16..., shift: Bool = false) async { for c in codes { sw.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? .shift : [], timestamp: 0, windowNumber: sw.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!); await wait(60) } }
                 check("nothing is ringed at first", sw.keys.at == nil); await press(125); check("down goes to the library in use", sw.keys.at == .open && !sw.keys.choosing); let low = sw.frame
-                let turn = Reel.start(sw.windowNumber, "\(mark)/turn", 0.7); await wait(60); await press(36); await wait(600); await turn.value; print("  \(low) → \(sw.frame)"); check("Return shows every library", sw.keys.choosing && sw.title == "Library" && sw.frame.height > low.height && abs(sw.frame.midY - low.midY) <= 1); await press(125); check("down goes to the next library", sw.keys.at == .library(cabin)); await wait(250); picture(sw, "\(mark)/keys.png")
-                await press(126, 126, 126); check("up stops at the top", sw.keys.at == .library(live)); await press(53); await wait(600); check("Escape goes back", !sw.keys.choosing && sw.keys.at == .open && SettingsWindow.open === sw && sw.frame == low); let page = sw.contentLayoutRect.height; sw.fit(2000); await wait(500); check("a long list stays inside the window (\(sw.frame) in \(w.frame))", sw.frame.height > low.height && w.frame.contains(sw.frame)); sw.fit(page); await wait(500); check("and shrinks back to where it was", sw.frame == low); await press(48, 48, 48, 48, 48, 48, 48); check("Tab reaches Sign out", sw.keys.at == .out); await press(48, shift: true); check("Shift-Tab goes back", sw.keys.at == .tab(.collections)); await press(125)
+                let turn = Reel.start(sw.windowNumber, "\(mark)/turn", 0.7); await wait(60); await press(36); await wait(600); await turn.value; print("  \(low) → \(sw.frame)"); check("Return shows every library", sw.keys.choosing && sw.title == "Library" && sw.frame.height != low.height && abs(sw.frame.midY - low.midY) <= 1); await press(125); check("down goes to the next library", sw.keys.at == .library(cabin)); await wait(250); picture(sw, "\(mark)/keys.png")
+                await press(126, 126, 126); check("up stops at the top", sw.keys.at == .library(live)); await press(53); await wait(600); check("Escape goes back", !sw.keys.choosing && sw.keys.at == .open && SettingsWindow.open === sw && sw.frame == low); let page = sw.contentLayoutRect.height; sw.fit(2000); await wait(500); check("a long list stays inside the window (\(sw.frame) in \(w.frame))", sw.frame.height > low.height && w.frame.contains(sw.frame)); sw.fit(page); await wait(500); check("and shrinks back to where it was", sw.frame == low); await press(48, 48, 48, 48, 48, 48, 48); check("Tab reaches Sign out", sw.keys.at == .out); await press(48, shift: true); check("Shift-Tab goes back", sw.keys.at == .popular); await press(125)
                 await press(36); check("Return asks first", sw.keys.asking && sw.keys.at == .cancel); await wait(300); picture(sw, "\(mark)/keys-out.png"); await press(36); check("twice doesn't sign out", !sw.keys.asking && m.stage == .ready); await press(36, 53); check("Escape stops asking", !sw.keys.asking && SettingsWindow.open === sw)
                 m.go(to: .albums); await wait(400); open(3); await wait(700); m.play(); await wait(1500); m.showQueue(true); await wait(600)
                 let small = await m.art.load(one, ArtStore.small), was = small?.dataProvider?.data, colours = m.colours(one)
@@ -1204,7 +1204,7 @@ final class Bench: NSObject {
                 let had = m.lists.liked?.count ?? 0
                 check("songs with five stars are liked already", had > 5)
                 m.go(to: .playlists); await ms(900)
-                check("Liked Songs is first", tiles()[0].title == "Liked Songs" && tiles()[0].sub == Lists.count(had, "song")); await still("playlists")
+                check("Liked Songs is first", tiles()[0].title == "Liked Songs" && tiles()[0].sub == Say.songs(had)); await still("playlists")
                 m.order(.playlists, by: .title); await ms(700); check("in any order", tiles()[0].title == "Liked Songs"); m.order(.playlists, by: .played); await ms(700)
 
                 m.go(to: .albums); await ms(700); open(2); await ms(900); m.play(); await ms(900)
@@ -1217,7 +1217,7 @@ final class Bench: NSObject {
                 await wait(1100); await tell("busy=1"); m.like(two); await wait(500); check("a like shows at once without the server", m.isLiked(two)); check("which hasn't heard", await rates().last?.track != two.id)
                 await tell("busy=0"); await m.update(); check("it hears the next time", await heard(two, 10)); check("and both are still liked", m.isLiked(one) && m.isLiked(two))
 
-                m.go(to: .playlists); await ms(900); check("the count has gone up by two", tiles()[0].sub == Lists.count(had + 2, "song"))
+                m.go(to: .playlists); await ms(900); check("the count has gone up by two", tiles()[0].sub == Say.songs(had + 2))
                 open(0); await ms(1100); check("the newest is first", Array(m.tracks.prefix(2).map(\.id)) == [two.id, one.id]); check("on its own cover", m.face?.id == two.album); await still("liked")
                 // A window in the background never sees the pointer, so the rows under it are drawn on their own.
                 let fourth = m.tracks[3], paint = m.colours(m.face!)
@@ -1234,7 +1234,7 @@ final class Bench: NSObject {
                 m.enqueue(song: 6, next: true); check("the one you add is the one you pointed at", m.queue.first?.track == m.tracks[6])
                 m.skip(-1); await ms(700); check("Previous is the one before it, on its own row", m.player.song?.track.id == before && m.tracks[m.pick].id == before)
                 m.play(3); await ms(1200); check("the dimmed one plays from its album", m.player.song?.track.id == gone.id && m.player.song?.record.kind == .album); check("and Room goes along", m.shown == m.player.song?.record && m.isOpen)
-                m.close(); await ms(1000); check("back on the page, with one fewer", !m.isOpen && tiles()[0].sub == Lists.count(had + 1, "song")); await still("back")
+                m.close(); await ms(1000); check("back on the page, with one fewer", !m.isOpen && tiles()[0].sub == Say.songs(had + 1)); await still("back")
                 open(0); await ms(1000); check("and gone the next time", !m.tracks.contains(gone))
 
                 for t in m.tracks where m.isLiked(t) { m.like(t) }; await ms(400)

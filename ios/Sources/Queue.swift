@@ -55,20 +55,20 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         probe.cornerConfiguration = .corners(radius: .containerConcentric(minimum: 30))
         until.adjustsFontSizeToFitWidth = true
         until.minimumScaleFactor = 0.6
-        head.text = "Up next"
+        head.text = Say.upNext
         head.accessibilityTraits = .header
-        nothing.text = "Nothing queued"
+        nothing.text = Say.nothingQueued
         nothing.accessibilityTraits = .header
-        hint.text = "Hold an album or a song and choose Add to Queue."
+        hint.text = Say.queueHint
         cross.tintColor = .white
-        cross.accessibilityLabel = "Close the queue"
+        cross.accessibilityLabel = Say.closeQueue
         cross.addAction(UIAction { [weak self] _ in self?.pulled() }, for: .touchUpInside)
         save.configuration = .filled()
         save.configuration?.cornerStyle = .capsule
         save.configuration?.baseBackgroundColor = UIColor(white: 1, alpha: 0.14)
         save.configuration?.baseForegroundColor = .white
         save.configuration?.contentInsets = .init(top: 0, leading: 14, bottom: 0, trailing: 14)
-        save.configuration?.attributedTitle = AttributedString("Save as Playlist", attributes: AttributeContainer([.font: UIFont.round(15, .semibold, upTo: 19)]))
+        save.configuration?.attributedTitle = AttributedString(Say.saveAsPlaylist, attributes: AttributeContainer([.font: UIFont.round(15, .semibold, upTo: 19)]))
         save.addAction(UIAction { _ in Touch.tap(); model.question = .name(model.queued) }, for: .touchUpInside)
         scroll.delegate = self
         scroll.showsVerticalScrollIndicator = false
@@ -242,7 +242,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
                 rows[id] = r
             }
             rows[id]!.alpha = l.part == .now || held ? 1 : under(y + l.height)
-            rows[id]!.say(l.part == .now ? "Now playing" : l.part == .played ? "Played" : l.part == .after ? model.radio == nil ? "Similar" : "From the radio" : "Up next", l.part == .now ? "" : times[id] ?? "")
+            rows[id]!.say(l.part == .now ? Say.nowPlaying : l.part == .played ? Say.played : l.part == .after ? model.radio == nil ? Say.similar : Say.fromRadio : Say.upNext, l.part == .now ? "" : times[id] ?? "")
             rows[id]!.title.alpha = l.part == .now || model.canPlay(l.song.track) ? 1 : 0.45
             rows[id]!.bars.moving = l.part == .now && model.player.playing
         }
@@ -274,9 +274,9 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         tail.isHidden = heading == nil
         if let h = heading { tail.frame = CGRect(x: Self.edge, y: h, width: wide, height: Self.tail) }
         let radio = model.radio, x: CGFloat = radio == nil ? Self.gap : Self.gap + 33
-        then.text = radio.map { "\($0.name) radio" } ?? "Similar"
+        then.text = radio.map { Say.radioOf($0.name) } ?? Say.similar
         same.accessibilityLabel = then.text
-        again.accessibilityLabel = radio == nil ? "Find something else similar" : "Pick other songs"
+        again.accessibilityLabel = radio == nil ? Say.findSimilar : Say.pickOthers
         waves.isHidden = radio == nil
         waves.frame = CGRect(x: Self.gap, y: 0, width: 24, height: Self.tail)
         then.frame = CGRect(x: x, y: 0, width: wide - 122 - x, height: Self.tail)
@@ -313,7 +313,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         }
         let n = model.queue.count
         save.isEnabled = !model.queued.isEmpty
-        until.text = n > 0 ? "\(n.formatted()) song\(n == 1 ? "" : "s"), until \(text(end))" : model.player.song == nil ? "Nothing queued" : model.radio != nil && model.goesOn ? "Keeps going" : "This is the last song"
+        until.text = n > 0 ? Say.songsUntil(n, text(end)) : model.player.song == nil ? Say.nothingQueued : model.radio != nil && model.goesOn ? Say.keepsGoing : Say.lastSong
         for (id, r) in rows { if let t = times[id] { r.time.text = t } }
     }
 
@@ -661,8 +661,8 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
     private func offer(_ ids: [Int], _ part: Part) {
         let l = lines.filter { ids.contains($0.song.id) }, all = Set(ids), tracks = l.map(\.song.track)
         func act(_ t: String, _ i: String, _ a: UIMenuElement.Attributes = [], _ f: @escaping () -> Void) -> UIAction { UIAction(title: t, image: UIImage(systemName: i), attributes: a) { _ in f() } }
-        let next = part == .now ? [] : [act("Play Next", "text.insert") { model.playNext(all) }]
-        let away = part == .now ? [] : [act("Remove", "trash", .destructive) { model.remove(all) }]
+        let next = part == .now ? [] : [act(Say.playNext, "text.insert") { model.playNext(all) }]
+        let away = part == .now ? [] : [act(Say.remove, "trash", .destructive) { model.remove(all) }]
         let groups = [next, model.adding { tracks }, away].filter { !$0.isEmpty }
         guard !groups.isEmpty, let f = rows[ids[0]]?.frame else { return }
         menu.menu = UIMenu(children: groups.flatMap(\.self))
@@ -853,7 +853,7 @@ private final class Row: UIControl {
         let id = id, track = track
         func act(_ n: String, _ f: @escaping () -> Void) -> UIAccessibilityCustomAction { UIAccessibilityCustomAction(name: n) { _ in f(); return true } }
         func step(_ by: Int) { if let i = model.queue.firstIndex(where: { $0.id == id }) { model.move([id], to: i + by) } }
-        accessibilityCustomActions = part == "Now playing" ? [] : [act("Play Next") { model.playNext([id]) }] + (model.offline ? [] : [act("Add to Playlist") { model.adding = [track] }]) + (part == "Up next" ? [act("Move Up") { step(-1) }, act("Move Down") { step(1) }] : []) + [act("Remove") { model.remove([id]) }]
+        accessibilityCustomActions = part == Say.nowPlaying ? [] : [act(Say.playNext) { model.playNext([id]) }] + (model.offline ? [] : [act(Say.addToPlaylist) { model.adding = [track] }]) + (part == Say.upNext ? [act(Say.moveUp) { step(-1) }, act(Say.moveDown) { step(1) }] : []) + [act(Say.remove) { model.remove([id]) }]
     }
     private var offered = ""
 

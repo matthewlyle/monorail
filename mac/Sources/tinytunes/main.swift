@@ -10,7 +10,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Monorail"
+        window.title = Say.app
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = .black
@@ -39,7 +39,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model, window] e in if e.window === window, SettingsWindow.open == nil { model.scrolled(e) }; return e }
         if ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil { Bench.run(model, window) } else {
-            model.updates.remind = { [model] in model.say(Notice(text: "An update is ready", button: "Restart") { model.updates.restart() }) }
+            model.updates.remind = { [model] in model.say(Notice(text: Say.updateWaiting, button: Say.restart) { model.updates.restart() }) }
             model.updates.start()
         }
     }
@@ -51,7 +51,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func showSettings(_ s: Any?) { SettingsWindow.show(model, quiet: quiet) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         if i.action == #selector(like) {
-            i.title = model.player.song.map { model.isLiked($0.track) } == true ? "Unlike" : "Like"
+            i.title = model.player.song.map { model.isLiked($0.track) } == true ? Say.unlike : Say.like
             return model.player.song != nil
         }
         if i.action == #selector(checkForUpdates) { i.isHidden = !model.updates.canCheck; return true }
@@ -60,7 +60,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Command and a number goes to a tab. A list without one opens from here too, on Home.
     func retab() {
-        for i in NSApp.mainMenu?.item(withTitle: "View")?.submenu?.items ?? [] where i.action == #selector(tab(_:)) {
+        for i in NSApp.mainMenu?.item(withTitle: Say.viewMenu)?.submenu?.items ?? [] where i.action == #selector(tab(_:)) {
             i.keyEquivalent = Tab(rawValue: i.tag).flatMap(model.tabs.firstIndex).map { String($0 + 1) } ?? ""
             i.isHidden = !(Tab(rawValue: i.tag).map(model.filledTabs.contains) ?? true)
         }
@@ -85,10 +85,10 @@ func menu() -> NSMenu {
         top.submenu = m
         bar.addItem(top)
     }
-    add("Monorail", [("About Monorail", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for Updates…", #selector(Delegate.checkForUpdates), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide Monorail", #selector(NSApplication.hide(_:)), "h"), ("Quit Monorail", #selector(NSApplication.terminate(_:)), "q")])
-    add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), "") } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
-    add("Song", [("Like", #selector(Delegate.like), "l")])
-    add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
+    add(Say.app, [(Say.aboutApp, #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), (Say.checkForUpdates, #selector(Delegate.checkForUpdates), ""), (Say.settingsMenu, #selector(Delegate.showSettings(_:)), ","), (Say.hideApp, #selector(NSApplication.hide(_:)), "h"), (Say.quitApp, #selector(NSApplication.terminate(_:)), "q")])
+    add(Say.viewMenu, Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), "") } + [(Say.largerCovers, #selector(Delegate.larger), "+"), (Say.smallerCovers, #selector(Delegate.smaller), "-")])
+    add(Say.songMenu, [(Say.like, #selector(Delegate.like), "l")])
+    add(Say.windowMenu, [(Say.close, #selector(NSWindow.performClose(_:)), "w"), (Say.minimize, #selector(NSWindow.performMiniaturize(_:)), "m"), (Say.zoom, #selector(NSWindow.performZoom(_:)), "")])
     return bar
 }
 

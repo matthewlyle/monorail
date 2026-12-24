@@ -20,7 +20,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         }
         find = UISearchTab { _ in UINavigationController(rootViewController: SearchPage()) }
         super.init(nibName: nil, bundle: nil)
-        let gear = UIButton.round("gearshape.fill", "Settings")
+        let gear = UIButton.round("gearshape.fill", Say.settings)
         gear.addAction(UIAction { [weak self, weak gear] _ in
             model.list()
             let s = SettingsSheet()
@@ -105,8 +105,8 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         pages[1].fill()
         pages[0].put(saved, before: Self.fresh)
     }
-    private static let fresh = "Newly added"
-    private var saved: Page.Shelf { .init(name: "Downloaded", shape: .row, entries: model.saved, keeps: true) }
+    private static let fresh = Say.newlyAdded
+    private var saved: Page.Shelf { .init(name: Say.downloaded, shape: .row, entries: model.saved, keeps: true) }
 
     func reshow() {
         for case let n as UINavigationController in tabs.compactMap(\.viewController) { for case let p as ArtistPage in n.viewControllers { p.regather() } }
@@ -122,7 +122,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         super.updateProperties()
         let off = model.offline
         if off != wasOff { wasOff = off; regather() }
-        let t = off ? "Offline" : model.lists.library.albums.isEmpty ? nil : model.trouble
+        let t = off ? Say.offline : model.lists.library.albums.isEmpty ? nil : model.trouble
         if let t {
             let s = NSMutableAttributedString(string: off ? "\u{2009} \(t)" : t)
             if off, let i = UIImage(systemName: "wifi.slash", withConfiguration: UIImage.SymbolConfiguration(font: .round(11, .bold, upTo: 14)))?.withRenderingMode(.alwaysTemplate) { s.insert(NSAttributedString(attachment: NSTextAttachment(image: i)), at: 0) }
@@ -164,7 +164,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         l.again = model.here(l.again)
         // The first one stays large, even when it wasn't first before.
         if let f = l.again.first { l.again[0] = Entry(go: f.go, title: f.title, sub: f.sub, covers: f.covers, look: .hero, paused: f.paused) }
-        pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: "Pick up again", shape: .row, entries: Array(l.again.dropFirst())), saved] + (model.offline ? [] : [.init(name: Self.fresh, shape: .row, entries: l.new)]) + rows)
+        pages[0].show([.init(shape: .hero, entries: Array(l.again.prefix(1))), .init(name: Say.pickUpAgain, shape: .row, entries: Array(l.again.dropFirst())), saved] + (model.offline ? [] : [.init(name: Self.fresh, shape: .row, entries: l.new)]) + rows)
     }
 
     private var rows: [Page.Shelf] {
@@ -280,7 +280,7 @@ final class Bar: UIView {
         super.init(frame: .zero)
         words.addSubview(title)
         words.addSubview(artist)
-        for (b, name) in [(play, "Play"), (ahead, "Next")] {
+        for (b, name) in [(play, Say.play), (ahead, Say.next)] {
             b.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 19), forImageIn: .normal)
             b.tintColor = .white
             b.accessibilityLabel = name
@@ -292,7 +292,7 @@ final class Bar: UIView {
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(open)))
         words.isAccessibilityElement = true
         words.accessibilityTraits = .button
-        words.accessibilityHint = "Opens the album"
+        words.accessibilityHint = Say.opensAlbum
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -303,7 +303,7 @@ final class Bar: UIView {
         super.updateProperties()
         let p = model.player
         play.setImage(UIImage(systemName: p.playing ? "pause.fill" : "play.fill"), for: .normal)
-        play.accessibilityLabel = p.playing ? "Pause" : "Play"
+        play.accessibilityLabel = p.playing ? Say.pause : Say.play
         ahead.isHidden = traitCollection.tabAccessoryEnvironment == .inline || p.song == nil
         setNeedsLayout()
         guard let s = p.song ?? model.queue.first, s.id != id else { return }

@@ -18,11 +18,11 @@ struct Notice: Equatable {
 
     static func trouble(_ code: String, making: Bool) -> Notice {
         let text = switch code {
-        case "not-allowed": making ? "This server doesn't let you make playlists" : "Plex doesn't let you change this playlist"
-        case "gone": "That playlist isn't in Plex any more"
-        case "changed": "It was changed on another device, so try again"
-        case "unreachable": "Can't reach your Plex server"
-        default: "That couldn't be saved"
+        case "not-allowed": making ? Say.cantMakePlaylists : Say.cantChangePlaylist
+        case "gone": Say.playlistGone
+        case "changed": Say.playlistChanged
+        case "unreachable": Say.cantReachServer
+        default: Say.couldntSave
         }
         return Notice(text: text)
     }
@@ -84,8 +84,8 @@ extension Music {
         Task.immediate { [self] in
             guard let r = await edit("add", p.id, ["tracks": l.map(\.id)]) else { return }
             let cover = [lists.byID[first.album]].compactMap(\.self)
-            guard !r.added.isEmpty else { return say(Notice(text: "Already in \(p.title)", covers: cover)) }
-            say(Notice(text: l.count == 1 ? "Added to \(p.title)" : "\(Lists.count(r.added.count, "song")) added to \(p.title)", covers: cover, button: "Undo") { [weak self] in
+            guard !r.added.isEmpty else { return say(Notice(text: Say.alreadyIn(p.title), covers: cover)) }
+            say(Notice(text: l.count == 1 ? Say.addedTo(p.title) : Say.songsAddedTo(Say.songs(r.added.count), p.title), covers: cover, button: Say.undo) { [weak self] in
                 Task.immediate { _ = await self?.edit("take_back", p.id, ["tracks": r.added]) }
             })
         }
@@ -94,7 +94,7 @@ extension Music {
     func remove(_ t: Track, at i: Int, from r: Record) {
         Task.immediate { [self] in
             guard await edit("remove", r.id, ["index": i, "track": t.id]) != nil else { return }
-            say(Notice(text: "Removed from \(now(r).title)", covers: [lists.byID[t.album]].compactMap(\.self), button: "Undo") { [weak self] in
+            say(Notice(text: Say.removedFrom(now(r).title), covers: [lists.byID[t.album]].compactMap(\.self), button: Say.undo) { [weak self] in
                 Task.immediate { _ = await self?.edit("put_back", r.id, ["index": i, "track": t.id]) }
             })
         }
@@ -110,7 +110,7 @@ extension Music {
 
     func delete(_ p: Playlist) {
         let cover = p.covers.compactMap { lists.byID[$0] }
-        Task.immediate { if await edit("delete", p.id, [:]) != nil { say(Notice(text: "\(p.title) deleted", covers: cover)) } }
+        Task.immediate { if await edit("delete", p.id, [:]) != nil { say(Notice(text: Say.deleted(p.title), covers: cover)) } }
     }
 
     /// The covers a playlist's picture is made of: four, or one when it has fewer.

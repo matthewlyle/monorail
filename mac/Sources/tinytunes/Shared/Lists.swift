@@ -9,7 +9,6 @@ struct Lists {
         byID = Dictionary(l.albums.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
-    static func count(_ n: Int, _ one: String) -> String { "\(n.formatted()) \(one)\(n == 1 ? "" : "s")" }
 
     static func record(_ a: Album, start: Int = 0, from: Double = 0) -> Record {
         Record(kind: .album, id: a.id, title: a.title, line: a.artist, artist: a.artist, albums: [a.id], start: start, from: from)
@@ -20,18 +19,18 @@ struct Lists {
     }
     func tile(_ p: Playlist, mark: String = "") -> Entry? {
         let covers = p.id == Liked.id ? [Liked.cover] : p.covers.compactMap { byID[$0] }
-        return covers.isEmpty ? nil : Entry(go: .record(record(p)), title: p.title, sub: Self.count(p.count, "song"), covers: covers, look: p.id == Liked.id ? .cover : .mosaic, mark: mark)
+        return covers.isEmpty ? nil : Entry(go: .record(record(p)), title: p.title, sub: Say.songs(p.count), covers: covers, look: p.id == Liked.id ? .cover : .mosaic, mark: mark)
     }
     func tile(_ c: Collection, mark: String = "") -> Entry {
-        Entry(go: .collection(c), title: c.title, sub: Self.count(c.albums.count, "album"), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack, mark: mark)
+        Entry(go: .collection(c), title: c.title, sub: Say.albums(c.albums.count), covers: c.albums.prefix(3).compactMap { byID[$0] }, look: .stack, mark: mark)
     }
     func tile(_ artist: String, _ l: [Album], photo: String?, mark: String = "") -> Entry? {
-        l.max { ($0.year ?? 0) < ($1.year ?? 0) }.map { Entry(go: .artist(artist), title: artist, sub: Self.count(l.count, "album"), covers: [$0], look: .face, mark: mark, photo: photo) }
+        l.max { ($0.year ?? 0) < ($1.year ?? 0) }.map { Entry(go: .artist(artist), title: artist, sub: Say.albums(l.count), covers: [$0], look: .face, mark: mark, photo: photo) }
     }
     func albums(by artist: String) -> [Album] { library.albums.filter { $0.artist == artist } }
     func face(_ artist: String) -> Entry? { tile(artist, albums(by: artist), photo: library.artists.first { $0.name == artist }?.photo) }
 
-    func record(_ p: Playlist) -> Record { Record(kind: .playlist, id: p.id, title: p.title, line: Self.count(p.count, "song"), artist: nil, albums: p.covers) }
+    func record(_ p: Playlist) -> Record { Record(kind: .playlist, id: p.id, title: p.title, line: Say.songs(p.count), artist: nil, albums: p.covers) }
 
     var liked: Playlist? { library.playlists.first { $0.id == Liked.id } }
 
@@ -58,7 +57,7 @@ struct Lists {
             let l = x.albums.compactMap { byID[$0] }
             guard let first = l.first else { return nil }
             guard let artist = x.artist else { return tile(first) }
-            return Entry(go: .artist(artist), title: artist, sub: Self.count(l.count, "album"), covers: Array(l.prefix(3)), look: .stack)
+            return Entry(go: .artist(artist), title: artist, sub: Say.albums(l.count), covers: Array(l.prefix(3)), look: .stack)
         }
         return (again, new)
     }
@@ -99,12 +98,12 @@ extension Music {
     func entries(_ of: PageList, _ sort: Sort, _ filter: Filter? = nil) -> [Entry] {
         switch sort {
         case .artist, .title: return ask(of, sort, filter) { (m: String) in m }
-        case .year: return ask(of, sort, filter) { (m: Int?) in m.map(String.init) ?? "No year" }
+        case .year: return ask(of, sort, filter) { (m: Int?) in m.map(String.init) ?? Say.noYear }
         case .added, .played:
             // They come newest first, so most share their month with the one before. Naming one is slow.
             var last: (span: DateInterval, name: String)?
             return ask(of, sort, filter) { (m: Int?) in
-                guard let d = m.map({ Date(timeIntervalSince1970: Double($0)) }) else { return sort == .played ? "Not played" : "No date" }
+                guard let d = m.map({ Date(timeIntervalSince1970: Double($0)) }) else { return sort == .played ? Say.notPlayed : Say.noDate }
                 if let last, last.span.start <= d, d < last.span.end { return last.name }
                 let name = d.formatted(.dateTime.month(.wide).year())
                 last = Calendar.current.dateInterval(of: .month, for: d).map { ($0, name) }

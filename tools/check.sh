@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run before committing: builds every app here, tests the engine and reads docs/platforms.md. Nothing is opened or installed.
+# Run before committing: builds every app here, tests the engine, and reads words.txt and docs/platforms.md. Nothing is opened or installed.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -31,7 +31,7 @@ table() {
     END { if (!n) { print "no features found"; bad = 1 } exit bad }' docs/platforms.md
 }
 
-try "engine" engine & try "Mac" mac & try "iPhone" iphone & try "platform table" table &
+try "engine" engine & try "Mac" mac & try "iPhone" iphone & try "platform table" table & try "words" python3 tools/words.py --check &
 if [ -d android ]; then try "Android" android & else echo "--    Android: not on this branch"; fi
 wait
 awk -F'|' '/^\| / && /To do|Ask|Untested/ { split("x x Mac iPhone Android", p, " "); for (i = 3; i <= 5; i++) if ($i ~ /To do|Ask|Untested/) { gsub(/^ | $/, "", $i); gsub(/^ | $/, "", $2); printf "      %s, %s: %s\n", $2, p[i], $i } }' docs/platforms.md | sort -t: -k2 | (IFS= read -r l && { echo "Still open:"; echo "$l"; cat; })
