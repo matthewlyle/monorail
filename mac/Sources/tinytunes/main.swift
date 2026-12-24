@@ -85,7 +85,7 @@ func menu() -> NSMenu {
         top.submenu = m
         bar.addItem(top)
     }
-    add("Monorail", [("About Monorail", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for Updates…", #selector(Delegate.checkForUpdates), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide tinytunes", #selector(NSApplication.hide(_:)), "h"), ("Quit tinytunes", #selector(NSApplication.terminate(_:)), "q")])
+    add("Monorail", [("About Monorail", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for Updates…", #selector(Delegate.checkForUpdates), ""), ("Settings…", #selector(Delegate.showSettings(_:)), ","), ("Hide Monorail", #selector(NSApplication.hide(_:)), "h"), ("Quit Monorail", #selector(NSApplication.terminate(_:)), "q")])
     add("View", Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), "") } + [("Larger Covers", #selector(Delegate.larger), "+"), ("Smaller Covers", #selector(Delegate.smaller), "-")])
     add("Song", [("Like", #selector(Delegate.like), "l")])
     add("Window", [("Close", #selector(NSWindow.performClose(_:)), "w"), ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])

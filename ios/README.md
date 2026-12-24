@@ -1,6 +1,6 @@
 # Monorail for iPhone
 
-The plan is in [docs/iphone.md](../docs/iphone.md), and the approved look is in [mockups/iphone](../mockups/iphone/index.html).
+The plan is in [docs/iphone.md](../docs/iphone.md), and the approved look is in `mockups/iphone`, which isn't in the repo.
 
 Built so far: signing in, the four tabs, the small player, Room, the queue, similar records and artist pages. Search, sorting, downloads and settings come next.
 
