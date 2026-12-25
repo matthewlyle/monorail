@@ -50,6 +50,12 @@ final class StageView: NSView {
         func loose(_ r: CGRect) -> [Flight.Loose] { boxes.enumerated().map { i, c in .init(contents: c.layer.contents, colour: c.layer.backgroundColor, rect: part(i, r), corner: boxes.count > 1 ? 0 : coverCorner) } }
     }
 
+    /// What's on top covers the rest for VoiceOver too.
+    override func accessibilityChildren() -> [Any]? {
+        let under: [NSView] = model.question != nil ? [pages, front, queue, search] : model.searching ? [pages, front, queue] : [search]
+        return NSAccessibility.unignoredChildren(from: subviews.filter { !under.contains($0) })
+    }
+
     init(model: Model) {
         self.model = model
         pages = Pages(model: model)

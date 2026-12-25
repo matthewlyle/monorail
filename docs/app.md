@@ -280,11 +280,21 @@ A proposal. Move anything between the columns.
 - CarPlay needs Apple's permission before it can run in a car.
 - Shortcuts must not clash with typing to search, so they all use Command, apart from Space, Return, Escape, Tab, Delete and the arrow keys.
 
+### VoiceOver on the Mac
+
+- Everything has a name, and what's on top covers the rest: during a search, or with a question open, nothing behind it can be reached.
+- Moving to an album or a song in the queue scrolls it into view. Its menu is the one a right click gives.
+- In the queue, actions move a song up or down or take it out. On an album's name, actions go to the next or previous album.
+- Said out loud: what the arrow keys land on, the first thing a search finds, "Added to queue", "Playing next", and the messages at the bottom.
+- `TINYTUNES_PART=voice` lists every screen the way VoiceOver gets it, without turning it on. The display has to be awake.
+
 ## Speed
 
 - A tab appears at once. The library's list is kept on the Mac, so nothing waits for the server.
 - Covers near the screen load first. A missing cover holds its space in its own main colour, then fades in.
 - Scrolling all 968 albums and every movement above must keep up with the screen's full refresh rate.
+
+On the Mac, a cover sets off before anything else on the page changes, both ways. `TINYTUNES_PART=hitch` prints how long each click keeps the app busy.
 
 ## Artist logos
 

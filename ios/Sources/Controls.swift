@@ -42,9 +42,9 @@ struct Controls: View {
             .opacity(open ? 0 : 1).accessibilityHidden(open)
             bar(at, long, c, on: here).padding(.top, 4)
             HStack {
-                time(at, p.forward)
+                time(at, track?.id ?? "", p.forward)
                 Spacer()
-                time(long, p.forward)
+                time(long, track?.id ?? "", p.forward)
             }
             .overlay { if here, p.room != nil { rooms.transition(.opacity) } }
             .foregroundStyle(drag == nil ? c.dim : c.ink).offset(y: drag == nil ? 0 : 5).padding(.top, -4)
@@ -78,8 +78,8 @@ struct Controls: View {
         .accessibilityAdjustableAction { d in if on { model.player.seek(min(max(at + (d == .increment ? 15 : -15), 0), long)) } }
     }
 
-    private func time(_ s: Double, _ forward: Bool) -> some View {
-        Text(clock(s)).font(.system(size: Type.points(15), design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
+    private func time(_ s: Double, _ song: String, _ forward: Bool) -> some View {
+        Text(clock(s)).font(.system(size: Type.points(15), design: .rounded)).monospacedDigit().modifier(Rolling(on: song, down: !forward))
     }
 
     private var rooms: some View {

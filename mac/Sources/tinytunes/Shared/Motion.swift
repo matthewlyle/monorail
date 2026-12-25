@@ -1,4 +1,5 @@
 import QuartzCore
+import SwiftUI
 
 /// Slows every movement down for checking. 1 in normal use.
 nonisolated let slow = Double(ProcessInfo.processInfo.environment["TINYTUNES_SLOW"] ?? "") ?? 1
@@ -65,5 +66,19 @@ extension CALayer {
         a.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
         add(a, forKey: key)
         setValue(to, forKeyPath: key)
+    }
+}
+
+/// Rolls the digits when `on` changes. At rest it's plain words, because rolling ones are drawn much more slowly, even when they're still.
+struct Rolling<V: Hashable & Sendable>: ViewModifier {
+    let on: V, down: Bool
+    @State private var was: V?
+
+    func body(content: Content) -> some View {
+        content.contentTransition(was == nil || was == on ? .identity : .numericText(countsDown: down))
+            .task(id: on) {
+                if was != nil { try? await Task.sleep(for: .seconds(0.7 * slow)) }
+                if !Task.isCancelled { was = on }
+            }
     }
 }

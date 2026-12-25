@@ -46,10 +46,11 @@ private struct Songs: View {
                 VStack(alignment: .leading, spacing: 0) {
                     let now = model.now(record), own = model.isYours(record)
                     Text(now.title).font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).lineLimit(2).minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader).accessibilityAction(named: Say.nextAlbum) { model.step(1) }.accessibilityAction(named: Say.previousAlbum) { model.step(-1) }
                     HStack(spacing: 0) {
                         if let artist = record.artist {
                             Name(artist: artist, colours: c)
-                            if let y = album.year { Text(dot + String(y)) }
+                            if let y = album.year { Text(dot + String(y)).accessibilityLabel(String(y)) }
                         } else { Text(record.isLiked ? Say.songs(model.lists.liked?.count ?? 0) : now.line).contentTransition(.numericText()) }
                         if own, let p = model.playlist(record) { Spacer(minLength: 12); Dots(playlist: p, ink: c.ink).padding(.vertical, -6) }
                     }
@@ -237,7 +238,7 @@ struct Row: View {
             }
             .padding(.trailing, 46)
         }
-        .padding(.leading, cover == nil ? -40 : 0).onHover { over = $0 }
+        .accessibilityAddTraits(on ? .isSelected : []).padding(.leading, cover == nil ? -40 : 0).onHover { over = $0 }
     }
 }
 
@@ -284,9 +285,9 @@ private struct Transport: View {
 
             bar(at, length, c, on: here)
             HStack {
-                time(at, forward: p.forward)
+                time(at, of: track?.id ?? "", forward: p.forward)
                 Spacer(minLength: 0)
-                time(length, forward: p.forward)
+                time(length, of: track?.id ?? "", forward: p.forward)
             }
             .foregroundStyle(drag == nil ? c.dim : c.ink)
             // Only a new song or album rolls the digits. Ticking doesn't.
@@ -315,12 +316,14 @@ private struct Transport: View {
                 drag = nil
             })
             .animation(model.calm ? nil : .spring(duration: 0.25), value: drag == nil)
-            .accessibilityElement().accessibilityLabel(Say.time).accessibilityValue(Say.of(clock(at), clock(length)))
-            .accessibilityAdjustableAction { d in if on { model.player.seek(min(max(at + (d == .increment ? 15 : -15), 0), length)) } }
+            .accessibilityRepresentation {
+                // A slider crashes when its step is longer than its range, so a very short song still gets 15 seconds.
+                Slider(value: Binding { min(at, length) } set: { if on { model.player.seek($0) } }, in: 0...max(15, length), step: 15) { Text(Say.time) }.accessibilityValue(Say.of(clock(at), clock(length)))
+            }
     }
 
-    private func time(_ s: Double, forward: Bool) -> some View {
-        Text(clock(s)).font(.system(size: 15, design: .rounded)).monospacedDigit().contentTransition(.numericText(countsDown: !forward))
+    private func time(_ s: Double, of song: String, forward: Bool) -> some View {
+        Text(clock(s)).font(.system(size: 15, design: .rounded)).monospacedDigit().modifier(Rolling(on: song, down: !forward))
     }
 
     private func icon(_ name: String, _ label: String, size: CGFloat, wide: CGFloat, bounce: Int = 0, _ act: @escaping () -> Void) -> some View {

@@ -112,13 +112,19 @@ private struct Line: View {
         .buttonStyle(Still()).onContinuousHover { p in
             if case .active = p { over = true; model.pointed() } else { over = false }
         }
-        .accessibilityLabel("\(hit.title), \(sub), \(hit.kind.name)".replacingOccurrences(of: dot, with: ", ")).accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel(hit.spoken(model.lists)).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private var sub: String {
-        switch hit.kind {
-        case .artist, .collection: Say.albums(hit.n)
-        case .playlist: Say.songs(hit.n)
+    private var sub: String { hit.sub(album) }
+}
+
+extension Hit {
+    func spoken(_ l: Lists) -> String { [title, l.cover(self).map(sub) ?? "", kind.name].filter { !$0.isEmpty }.joined(separator: ", ").replacingOccurrences(of: dot, with: ", ") }
+
+    func sub(_ album: Album) -> String {
+        switch kind {
+        case .artist, .collection: Say.albums(n)
+        case .playlist: Say.songs(n)
         case .record: album.artist
         case .song: album.artist + dot + album.title
         }

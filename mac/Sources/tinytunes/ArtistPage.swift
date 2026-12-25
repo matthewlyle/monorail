@@ -65,6 +65,7 @@ final class ArtistPage: Page {
     init(model: Model, name: String, back leave: @escaping () -> Void, play: @escaping () -> Void) {
         self.name = name
         shelf = Shelf(model: model, .grid(model.coverSize))
+        shelf.name = Say.albumsTab
         lettering = tinytunes.words(64, .bold, .white)
         super.init(model: model, edge: 126, solid: true)
         words.play = play

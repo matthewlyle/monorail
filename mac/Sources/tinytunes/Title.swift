@@ -231,7 +231,7 @@ final class TitleFlight {
     /// Draws at the same fraction of a pixel as on the page, so nothing shifts when the page's own words take over.
     private static func picture(_ t: CTLine, _ c: Character, x: CGFloat, wide: CGFloat, tall: CGFloat = 80, drop: CGFloat = 28, soft: Bool) -> Glyph {
         let left = (x * 2).rounded(.down) / 2, w = Int((wide + 1).rounded(.up) + pad * 2) * 2, h = Int(tall) * 2, row = w * 4
-        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: Pixels.clear.rawValue)!
         ctx.scaleBy(x: 2, y: 2)
         ctx.setShouldSmoothFonts(false)
         ctx.textPosition = CGPoint(x: pad + x - left, y: drop)

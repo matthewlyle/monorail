@@ -530,7 +530,10 @@ final class Shelf: NSView {
     }
 
     override func menu(for e: NSEvent) -> NSMenu? {
-        guard let i = hit(e) else { return nil }
+        hit(e).flatMap(menu(at:))
+    }
+
+    private func menu(at i: Int) -> NSMenu? {
         let m = NSMenu(), go = entries[i].go
         if go == .new { return nil }
         m.addItem(Choice.item(Say.play) { [model] in model.start(go) })
@@ -547,12 +550,29 @@ final class Shelf: NSView {
         return m
     }
 
-    override func isAccessibilityElement() -> Bool { false }
+    var name = ""
+    private var spoken: [Go: Spoken] = [:]
+    override func isAccessibilityElement() -> Bool { !entries.isEmpty }
     override func accessibilityRole() -> NSAccessibility.Role? { .list }
+    override func accessibilityLabel() -> String? { name }
     override func accessibilityChildren() -> [Any]? {
-        tiles.keys.sorted().map { i in
-            let e = entries[i]
-            return Spoken([e.title, e.sub, e.note].filter { !$0.isEmpty }.joined(separator: ", "), window?.convertToScreen(convert(rect(i), to: nil)) ?? .zero, self) { [model, unowned self] in model.go(self, i) }
+        var all: [Go: Spoken] = [:]
+        let l = entries.enumerated().map { i, e in
+            let s = spoken[e.go] ?? Spoken(self)
+            s.label = { e.spoken }
+            s.place = { [weak self] in if let self, entries.indices.contains(i) { window?.convertToScreen(convert(rect(i), to: nil)) ?? .zero } else { .zero } }
+            s.act = { [weak self] in if let self { model.view?.pages.current.pick(self, i); model.go(self, i) } }
+            s.pick = { [weak self] in if let self { model.view?.pages.current.pick(self, i) } }
+            s.isPicked = { [weak self] in self?.selected == i }
+            s.menu = { [weak self] in self?.menu(at: i) }
+            all[e.go] = s
+            return s
         }
+        spoken = all
+        return l
     }
+}
+
+extension Entry {
+    var spoken: String { [title, sub, note].filter { !$0.isEmpty }.joined(separator: ", ").replacingOccurrences(of: dot, with: ", ") }
 }

@@ -527,8 +527,11 @@ import SwiftUI
     func close() {
         guard let v = view, let r = shown, face != nil, isOpen else { return }
         if queueOpen { showQueue(false) }
-        isOpen = false
-        v.queue.restyle()
+        // As with opening, the cover sets off before anything else hears about it.
+        defer {
+            isOpen = false
+            v.queue.restyle()
+        }
         let done = { [weak self] in
             guard let self else { return }
             self.words?.cancel()
@@ -565,6 +568,7 @@ import SwiftUI
         face = f
         if !hushed { hushed = true }
         read(after: 0.11)
+        announce(s.entries[j].spoken)
     }
 
     /// Building the words takes longer than a frame, so the cover sets off first. Holding an arrow key builds them once, at the end.
@@ -652,6 +656,7 @@ import SwiftUI
         v.queue.sync(arriving: Set(l.map(\.id)))
         if let from { v.queue.fly(first.album, from: from, to: v.queue.landing(first.id), sharp: false) }
         player.prepare()
+        announce(next ? Say.playingNext : Say.addedToQueue)
     }
 
     func enqueue(_ s: Shelf, _ i: Int, next: Bool = false) {
@@ -760,8 +765,8 @@ import SwiftUI
         switch e.keyCode {
         case 53: endSearch()
         case 36, 76: pick(chosen, e.modifierFlags)
-        case 125: chosen = min(chosen + 1, max(0, hits.count - 1))
-        case 126: chosen = max(0, chosen - 1)
+        case 125: chosen = min(chosen + 1, max(0, hits.count - 1)); tell()
+        case 126: chosen = max(0, chosen - 1); tell()
         case 51 where m == .command: endSearch()
         case 51 where m == .option:
             let w = query.trimmingCharacters(in: .whitespaces)
@@ -779,6 +784,7 @@ import SwiftUI
         hits = (try? engine.now("search", ["text": text, "limit": SearchPlace(size: size).rows])) ?? []
         query = text
         chosen = 0
+        tell()
         guard !searching else { return }
         searching = true
         if menu != nil { menu = nil }
@@ -786,6 +792,9 @@ import SwiftUI
         if queueOpen { showQueue(false) }
         view?.search.show(true)
     }
+
+    /// The keys that search aren't typed into a text field, so VoiceOver hears of what's found only from here.
+    private func tell() { announce(hits.indices.contains(chosen) ? hits[chosen].spoken(lists) : Say.nothingInLibraryMatches) }
 
     func endSearch() {
         guard searching else { return }

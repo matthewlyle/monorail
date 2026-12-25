@@ -216,7 +216,7 @@ final class TitleFlight {
         let t = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: colour]))
         let left = (x * dots).rounded(.down) / dots, drop = Type.tall(24, 34), size = CGSize(width: (wide + 1).rounded(.up) + pad * 2, height: Type.tall(64, 34))
         func draw(_ k: CGFloat) -> CGContext {
-            let c = CGContext(data: nil, width: Int(size.width * k), height: Int(size.height * k), bitsPerComponent: 8, bytesPerRow: Int(size.width * k) * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            let c = CGContext(data: nil, width: Int(size.width * k), height: Int(size.height * k), bitsPerComponent: 8, bytesPerRow: Int(size.width * k) * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: Pixels.clear.rawValue)!
             c.scaleBy(x: k, y: k)
             c.setShouldSmoothFonts(false)
             c.textPosition = CGPoint(x: pad + x - left, y: drop)

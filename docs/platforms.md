@@ -60,7 +60,7 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Finding your library from the system's own search | Ask | Yes | Ask |
 | Keyboard shortcuts | Yes | No: no keyboard | No: no keyboard |
 | Less movement, when the system asks for it | Yes | Yes | Yes |
-| Screen reader | Ask | Yes | Untested: nobody has listened to it |
+| Screen reader | Untested: nobody has listened to it | Yes | Untested: nobody has listened to it |
 | Larger text | Ask | Yes | Yes |
 | In the car | No: a Mac isn't in the car | Later | Later |
 | Tablets | No: a Mac isn't a tablet | Later | Later |

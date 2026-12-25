@@ -20,6 +20,21 @@ final class Bench: NSObject {
         print("\(name): \(g.count) frames, screen \(String(format: "%.1f", due)) ms, late \(g.filter { $0 > due * 1.5 }.count), worst \(g.prefix(4).map { String(format: "%.0f", $0) })")
     }
 
+    /// Every stretch the main thread was busy for longer than a frame, counted from the last mark.
+    private static var stretches: [(at: Double, ms: Double)] = [], woke = 0.0, marked = 0.0
+    private static func watch() {
+        let o = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity([.afterWaiting, .beforeWaiting, .entry, .exit]).rawValue, true, .max) { _, a in
+            let now = CACurrentMediaTime()
+            if a == .beforeWaiting || a == .exit { if woke > 0, now - woke > 0.008 { stretches.append(((woke - marked) * 1000, (now - woke) * 1000)) }; woke = 0 } else { woke = now }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+    }
+    private func hold(_ name: String, _ rest: Int, _ f: () -> Void) async {
+        await Bench.wait(rest); (gaps, Bench.stretches) = ([], []); Bench.marked = CACurrentMediaTime(); f(); let took = (CACurrentMediaTime() - Bench.marked) * 1000
+        await Bench.wait(rest)
+        print("\(name): answers in \(String(format: "%.1f", took)) ms, late \(gaps.filter { $0 > due * 1.5 }.map { Int($0) }), busy \(Bench.stretches.map { "\(Int($0.ms)) at \(Int($0.at))" })")
+    }
+
     static func run(_ m: Model, _ w: NSWindow) {
         setbuf(stdout, nil)
         let b = Bench()
@@ -268,7 +283,7 @@ final class Bench: NSObject {
                 await key(125); await key(51); check("Delete removes the second", names().count == one.count - 1 && names()[1] == one[2] && q.chosen == 1)
                 one = names(); q.scrollTo(0); await wait(100)
                 m.remove(Set(m.queue[3..<(third - 1)].map(\.id))); await wait(500); one = names()
-                let run = 3, c = at(0, cover: true); check("a record's cover offers all its songs (\(right(c)))", right(c) == ["Play", "Play Next", "Remove \(run) Songs"]); check("a song offers just itself", right(at(1)) == ["Play", "Play Next", "Remove", "", "Like", "Start Radio"])
+                let run = 3, c = at(0, cover: true); check("a record's cover offers all its songs (\(right(c)))", right(c) == ["Play", "Play Next", "Remove \(run) Songs", "Add to Playlist"]); check("a song offers just itself", right(at(1)) == ["Play", "Play Next", "Remove", "Add to Playlist", "", "Like", "Start Radio"])
                 await pull(c, CGPoint(x: c.x, y: c.y + 140)); check("dragging a cover moves its whole run into the next record \(q.why)", Array(names()[2..<(2 + run)]) == Array(one[0..<run]) && names()[0] == one[run] && q.stray == 0); await still("run-moved")
                 m.move(Set(m.queue.filter { $0.album.title == al[two[2]].title }.map(\.id)), to: 0); await wait(500); check("and back", names() == one)
                 await click(at(0, cover: true).x, at(0, cover: true).y); check("clicking a cover lights its songs", q.picked.count == run); await still("run-lit"); await key(51); check("Delete removes them all", names() == Array(one[run...]) && q.stray == 0)
@@ -1298,6 +1313,59 @@ final class Bench: NSObject {
                 return NSApp.terminate(nil)
             }
             if only == "scroll" { return await part22() }
+            @_optimize(none) @MainActor func part42() async {
+                @MainActor func press(_ c: String) { _ = m.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!) }
+                watch()
+                for round in 1...(Int(ProcessInfo.processInfo.environment["TINYTUNES_ROUNDS"] ?? "") ?? 3) {
+                    m.go(to: .albums); await wait(900)
+                    for i in 0..<6 {
+                        await b.hold("\(round) open \(i)", 700) { open(i) }
+                        if i == 0 { await b.hold("\(round) play", 700) { m.play() } }
+                        await b.hold("\(round) close", 700) { m.close() }
+                    }
+                    await b.hold("\(round) smaller", 700) { m.zoom(-1) }; await b.hold("\(round) larger", 700) { m.zoom(1) }
+                    for t in m.tabs { await b.hold("\(round) tab \(t)", 700) { m.go(to: t) } }
+                    m.go(to: .collections); await wait(900); await b.hold("\(round) collection", 700) { open(0) }; await b.hold("\(round) back", 700) { m.back() }
+                    m.go(to: .home); await wait(700); await b.hold("\(round) type", 700) { press("t") }; await b.hold("\(round) type more", 700) { press("h") }; await b.hold("\(round) end search", 700) { m.endSearch() }
+                    await b.hold("\(round) queue", 700) { m.showQueue(true) }; await b.hold("\(round) queue away", 700) { m.showQueue(false) }
+                    m.go(to: .playlists); await wait(900)
+                    if let s = (v.pages.current as? GridPage)?.picking {
+                        for i in 0..<5 { await b.hold("add \(i)", 500) { s.add(s.left[0]) } }
+                        for c in "Sun" { await b.hold("name \(c)", 300) { s.name.append(c) } }
+                        await b.hold("make", 2500) { m.make(s.name, s.chosen, from: StarterPlace(size: v.bounds.size, top: 150, margin: 62, phone: false, extra: 0).box) }
+                    }
+                }
+                NSApp.terminate(nil)
+            }
+            if only == "hitch" { return await part42() }
+            /// What VoiceOver would find on each screen, read the way it reads it.
+            @_optimize(none) @MainActor func part43() async {
+                setvbuf(stdout, nil, _IOLBF, 0)
+                announced = { print("   said: \($0)") }
+                func keys(_ c: UInt16) async { _ = m.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!); await wait(400) }
+                func tell(_ name: String) async {
+                    let l = Heard.all()
+                    print("== \(name): \(l.count)"); l.forEach { print($0) }
+                }
+                m.go(to: .home); await wait(900); await tell("home")
+                for t in m.tabs where t != .home { m.go(to: t); await wait(900); await tell("\(t)") }
+                m.go(to: .albums); await wait(900)
+                let grid = v.pages.current.shelves[0], end = grid.entries.count - 1
+                check("the last album can be reached", Heard.reach(grid.entries[end].spoken)); await wait(500); check("which scrolls to it", grid.selected == end && v.pages.current.contentView.bounds.minY > 100)
+                check("and pressed", Heard.press(grid.entries[end].spoken)); await wait(900); check("which opens it", m.isOpen); m.step(-1); await wait(600); m.close(); await wait(800); m.enqueue(grid, 5); await wait(300)
+                await keys(125); await keys(124); m.menu = .sort; await wait(500); await tell("sort"); m.menu = nil
+                await wait(400); open(0); await wait(900); await tell("album"); m.play(); await wait(900); await tell("album playing")
+                m.showQueue(true); await wait(700); await tell("queue"); let q = m.queue.map(\.id); check("a song moves down", Heard.act(m.queue[0].track.title, Say.moveDown)); await wait(400); check("in the queue", m.queue.map(\.id).first == q[1]); m.showQueue(false); await wait(500); m.close(); await wait(800); await tell("closed")
+                _ = m.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: "t", charactersIgnoringModifiers: "t", isARepeat: false, keyCode: 200)!)
+                await wait(600); await tell("search"); await keys(125); m.endSearch(); m.question = .name(m.queued); await wait(500); await tell("a question"); m.question = nil; await wait(400)
+                m.speakers.show(true); await wait(700); await tell("speakers"); m.speakers.show(false); await wait(400)
+                if !m.tabs.contains(.collections) { m.go(to: .collections); await wait(900); await tell("collections") }
+                open(0); await wait(900); await tell("a collection"); m.back(); await wait(600)
+                m.go(to: .artists); await wait(900); open(0); await wait(1200); await tell("an artist")
+                SettingsWindow.show(m, quiet: true); await wait(900); await tell("settings")
+                NSApp.terminate(nil)
+            }
+            if only == "voice" { return await part43() }
             m.go(to: .albums); await wait(600)
             await b.part("open and close") { for i in 0..<6 { open(i); await wait(650); m.close(); await wait(650) } }; said("open")
             await b.part("step") { open(6); await wait(650); answers = []; for _ in 0..<10 { timed { m.step(1) }; await wait(450) } }; said("step")
@@ -1421,5 +1489,50 @@ private nonisolated enum Reel {
             try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
             for (t, i) in all { try? NSBitmapImageRep(cgImage: i).representation(using: .jpeg, properties: [.compressionFactor: 0.8])?.write(to: URL(filePath: "\(path)/\(String(format: "%04d", t)).jpg")) }
         }
+    }
+}
+
+/// The window as VoiceOver gets it: role, name, value, state and actions, in order.
+private nonisolated enum Heard {
+    /// An app that isn't in front can list itself as its own child, so this starts at the windows.
+    private static var windows: [AXUIElement] { Heard.get(AXUIElementCreateApplication(getpid()), "AXWindows") as? [AXUIElement] ?? [] }
+    static func all() -> [String] {
+        var out: [String] = []
+        for w in windows { walk(w, 0, &out) }
+        return out
+    }
+    static func reach(_ n: String) -> Bool { find(n).map { AXUIElementSetAttributeValue($0, "AXFocused" as CFString, kCFBooleanTrue) == .success } ?? false }
+    static func press(_ n: String) -> Bool { find(n).map { AXUIElementPerformAction($0, "AXPress" as CFString) == .success } ?? false }
+    static func act(_ n: String, _ name: String) -> Bool {
+        guard let e = find(n) else { return false }
+        var l: CFArray?
+        AXUIElementCopyActionNames(e, &l)
+        return (l as? [String] ?? []).first { $0.contains("Name:\(name)\n") }.map { AXUIElementPerformAction(e, $0 as CFString) == .success } ?? false
+    }
+    /// The last with this name, because an album's songs come before the queue's.
+    private static func find(_ n: String) -> AXUIElement? { windows.lazy.compactMap { find(n, in: $0) }.first }
+    private static func find(_ n: String, in e: AXUIElement) -> AXUIElement? {
+        for c in (get(e, "AXChildren") as? [AXUIElement] ?? []).reversed() { if let f = find(n, in: c) { return f } }
+        return (get(e, "AXDescription") as? String)?.hasPrefix(n) == true ? e : nil
+    }
+    private static func get(_ e: AXUIElement, _ k: String) -> CFTypeRef? {
+        var v: CFTypeRef?
+        let r = AXUIElementCopyAttributeValue(e, k as CFString, &v)
+        if r != .success, k == "AXRole" { return "refused \(r.rawValue)" as CFString }
+        return v
+    }
+    private static func walk(_ e: AXUIElement, _ deep: Int, _ out: inout [String]) {
+        let role = get(e, "AXRole") as? String ?? "?"
+        if role == "AXMenuBar" || deep > 30 { return }
+        var said = [role.replacingOccurrences(of: "AX", with: "")]
+        for k in ["AXTitle", "AXDescription", "AXValue", "AXValueDescription", "AXHelp"] { if let v = get(e, k), !"\(v)".isEmpty { said.append("\(k.dropFirst(2)): \(v)") } }
+        if get(e, "AXSelected") as? Bool == true { said.append("selected") }
+        if get(e, "AXEnabled") as? Bool == false { said.append("off") }
+        var names: CFArray?
+        AXUIElementCopyActionNames(e, &names)
+        let acts = (names as? [String] ?? []).map { $0.replacingOccurrences(of: "\n", with: " ") }
+        if !acts.isEmpty { said.append("(\(acts.joined(separator: ", ")))") }
+        out.append(String(repeating: "  ", count: deep) + said.joined(separator: " | "))
+        for c in get(e, "AXChildren") as? [AXUIElement] ?? [] { walk(c, deep + 1, &out) }
     }
 }

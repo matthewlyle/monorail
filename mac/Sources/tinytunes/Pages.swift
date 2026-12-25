@@ -152,8 +152,8 @@ class Page: NSScrollView {
         let all = shelves.filter { !$0.entries.isEmpty }
         guard let first = all.first else { return }
         guard let s = all.first(where: { $0.selected != nil }), let i = s.selected else {
-            first.selected = 0
-            _ = reveal(first, 0)
+            pick(first, 0)
+            announce(first.entries[0].spoken)
             return
         }
         if dy < 0, moveUp() { return }
@@ -165,9 +165,15 @@ class Page: NSScrollView {
             }
         }
         j = min(max(j, 0), to.entries.count - 1)
-        if to !== s { s.selected = nil }
-        to.selected = j
-        _ = reveal(to, j)
+        pick(to, j)
+        announce(to.entries[j].spoken)
+    }
+
+    func pick(_ s: Shelf, _ i: Int) {
+        guard s.entries.indices.contains(i) else { return }
+        for x in shelves where x !== s { x.selected = nil }
+        s.selected = i
+        _ = reveal(s, i)
     }
 
     func activate() {
@@ -209,6 +215,7 @@ final class GridPage: Page {
         self.list = list
         filter = filters ? Filter() : nil
         shelf = Shelf(model: model, .grid(model.coverSize))
+        shelf.name = heading.title
         super.init(model: model)
         paper.addSubview(shelf, positioned: .below, relativeTo: head)
         filter?.changed = { [weak self] in self?.show(moving: true) }
@@ -427,6 +434,7 @@ final class HomePage: Page {
             rail.isHidden = rail.shelf.entries.isEmpty
             if rail.isHidden { continue }
             titles.append((name, list, y))
+            rail.shelf.name = name
             rail.shelf.shape = .row(side)
             let s = rail.shelf.arrange(width: bounds.width)
             rail.frame = CGRect(x: 0, y: y + 34, width: bounds.width, height: s.height)
@@ -439,7 +447,7 @@ final class HomePage: Page {
             HeadingView(heading: Heading(title: model.libraryName))
             ForEach(titles, id: \.name) { t in
                 Group {
-                    if let l = t.list { RowName(name: t.name) { model.go(to: l) } } else { Text(t.name).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white) }
+                    if let l = t.list { RowName(name: t.name) { model.go(to: l) } } else { Text(t.name).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).accessibilityAddTraits(.isHeader) }
                 }
                 .padding(.leading, margin).offset(y: t.y + (arriving ? 8 : 0))
                 .opacity(arriving ? 0 : 1).animation(arriving ? nil : .smooth(duration: 0.36 * slow), value: arriving)
@@ -641,7 +649,7 @@ private struct HeadingView: View {
                     .buttonStyle(Dip(round: .white)).accessibilityLabel(Say.back)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(heading.title).font(.system(size: TitleFlight.size, weight: .bold, design: .rounded)).tracking(TitleFlight.tracking).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).frame(height: 48)
+                    Text(heading.title).font(.system(size: TitleFlight.size, weight: .bold, design: .rounded)).tracking(TitleFlight.tracking).lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).frame(height: 48).accessibilityAddTraits(.isHeader)
                     if let n = filter?.isOn == true ? filter?.left : heading.count { Text(n, format: .number).font(.system(size: 20, design: .rounded)).foregroundStyle(Color(white: 0.67)).monospacedDigit().contentTransition(.numericText(value: Double(n))).fixedSize() }
                 }
                 // Without the offset it sits between two pixels, and each page rounds it its own way.

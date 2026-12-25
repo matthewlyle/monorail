@@ -2,6 +2,12 @@ import Accelerate
 import QuartzCore
 import SwiftUI
 
+/// The screen's own pixel layout. Core Animation redraws any other on the main thread, just as a picture starts to move.
+nonisolated enum Pixels {
+    static let solid = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    static let clear = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+}
+
 /// Draws a record's 6 by 6 colours as one small picture for macOS to stretch. Blending in Oklab keeps the middles from going grey.
 enum WashPicture {
     private static var kept: [String: CGImage] = [:]
@@ -42,13 +48,13 @@ enum WashPicture {
                 for (k, v) in w[x] { c += row[k] * v }
                 let a = c.x + 0.39633778 * c.y + 0.21580376 * c.z, b = c.x - 0.10556135 * c.y - 0.06385417 * c.z, d = c.x - 0.08948418 * c.y - 1.2914855 * c.z
                 let (l, m, s) = (a * a * a, b * b * b, d * d * d), o = (y * n + x) * 4
-                out[o] = put(4.0767417 * l - 3.3077116 * m + 0.23096993 * s)
+                out[o + 2] = put(4.0767417 * l - 3.3077116 * m + 0.23096993 * s)
                 out[o + 1] = put(-1.268438 * l + 2.6097574 * m - 0.3413194 * s)
-                out[o + 2] = put(-0.00419609 * l - 0.7034186 * m + 1.7076147 * s)
+                out[o] = put(-0.00419609 * l - 0.7034186 * m + 1.7076147 * s)
             }
         }
         return CGImage(width: n, height: n, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: CGDataProvider(data: Data(out) as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+                       bitmapInfo: Pixels.solid, provider: CGDataProvider(data: Data(out) as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
     }
 }
 
@@ -59,7 +65,7 @@ enum Blurred {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let sheets: [Sheet] = rows.compactMap { l in
             let w = Int(l.bounds.width / 2), h = Int(l.bounds.height / 2) + pad
-            guard w > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = c.data else { return nil }
+            guard w > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: Pixels.clear.rawValue), let data = c.data else { return nil }
             c.translateBy(x: 0, y: CGFloat(h))
             c.scaleBy(x: 0.5, y: -0.5)
             for s in l.sublayers ?? [] where !s.isHidden {
@@ -92,7 +98,7 @@ enum Blurred {
     /// What carries on at both sides of a wide picture: three small soft copies side by side, the outer two mirrored, so the colours match where they meet.
     @concurrent nonisolated static func sides(_ i: CGImage) async -> CGImage? {
         let h = 128, one = i.width * h / max(1, i.height), w = one * 3, row = w * 4
-        guard w > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue), let data = c.data else { return nil }
+        guard w > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: Pixels.solid.rawValue), let data = c.data else { return nil }
         c.interpolationQuality = .medium
         for n in 0..<3 {
             c.saveGState()
@@ -114,7 +120,7 @@ enum Blurred {
     static func steps(_ contents: Any?) -> [CGImage] {
         guard let contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else { return [] }
         let i = contents as! CGImage, n = 96, row = n * 4, k = CGFloat(n) / CGFloat(min(i.width, i.height)), w = CGFloat(i.width) * k, h = CGFloat(i.height) * k
-        guard let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = c.data else { return [] }
+        guard let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: Pixels.clear.rawValue), let data = c.data else { return [] }
         c.interpolationQuality = .medium
         c.draw(i, in: CGRect(x: (CGFloat(n) - w) / 2, y: (CGFloat(n) - h) / 2, width: w, height: h))
         var out = [c.makeImage()].compactMap(\.self), next = [UInt8](repeating: 0, count: n * row)

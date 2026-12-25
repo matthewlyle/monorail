@@ -33,6 +33,7 @@ struct Over: View {
                 }
             }
             .animation(.snappy(duration: 0.28 * slow), value: model.said?.id)
+            .onChange(of: model.said?.id) { if let s = model.said { announce(s.text) } }
         }
         .frame(width: model.size.width, height: model.size.height, alignment: .topLeading)
         .focusEffectDisabled().ignoresSafeArea().preferredColorScheme(.dark)

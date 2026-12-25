@@ -823,6 +823,11 @@ final class QueueView: NSView {
         case .cover(let id): (first, ids) = (id, Set(run(of: id)?.songs ?? []).subtracting([now].compactMap(\.self)))
         default: return nil
         }
+        return menu(first: first, ids: ids)
+    }
+
+    private func menu(first: Int, ids: Set<Int>) -> NSMenu? {
+        let now = model.player.song?.id
         guard first != now || !ids.isEmpty else { return nil }
         let m = NSMenu(), track = ids.count == 1 ? lines.first { ids.contains($0.song.id) }?.song.track : nil
         let more = track.map { t in [Choice.item(model.isLiked(t) ? Say.unlike : Say.like) { [model] in model.like(t) }, Choice.item(Say.startRadio) { [model] in model.startRadio(t) }] } ?? []
@@ -851,41 +856,56 @@ final class QueueView: NSView {
         }
     }
 
-    override func isAccessibilityElement() -> Bool { !open }
+    override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { open ? .list : .button }
     override func accessibilityLabel() -> String? { open ? Say.upNext : next.map { Say.queueNext($0.track.title) } ?? Say.queueEmpty }
     override func accessibilityFrame() -> NSRect { window?.convertToScreen(convert(open ? panel : button, to: nil)) ?? .zero }
     override func accessibilityPerformPress() -> Bool { model.showQueue(!open); return true }
     override func accessibilityChildren() -> [Any]? {
         guard open else { return [] }
-        func spoken(_ t: String, _ r: CGRect, _ act: @escaping @MainActor () -> Void) -> Spoken { Spoken(t, window?.convertToScreen(convert(r.offsetBy(dx: panel.minX, dy: panel.minY), to: nil)) ?? .zero, self, act) }
-        let y = port.minY + Self.inset - scroll
-        var l: [Spoken] = []
-        for (i, a) in lines.enumerated() where rows[a.song.id] != nil {
-            let part = switch a.part { case .played: Say.spokenPlayed; case .now: Say.spokenPlaying; default: times[a.song.id] ?? "" }
-            l.append(spoken("\(a.song.track.title), \(a.song.artist), \(part)", CGRect(x: Self.edge, y: y + a.y, width: wide, height: a.height)) { [model] in model.jump(i) })
+        func at(_ r: @escaping @MainActor (QueueView) -> CGRect) -> @MainActor () -> CGRect {
+            { [weak self] in
+                guard let self, let window else { return .zero }
+                return window.convertToScreen(convert(r(self).offsetBy(dx: panel.minX, dy: panel.minY), to: nil))
+            }
         }
-        if heading != nil { l.append(spoken("\(title), \(model.goesOn ? Say.on : Say.off)", similarPlace.offsetBy(dx: 0, dy: y)) { [model] in model.toggleSimilar() }) }
-        if heading != nil, model.goesOn { l.append(spoken(model.radio == nil ? Say.findSimilar : Say.pickOthers, again.frame.offsetBy(dx: 0, dy: y)) { [weak self] in self?.refresh() }) }
-        if canSave { l.append(spoken(Say.saveAsPlaylist, savePlace) { [model] in model.question = .name(model.queued) }) }
-        return l + [spoken(Say.close, crossPlace) { [model] in model.showQueue(false) }]
+        func part(_ key: String, _ label: String, _ place: @escaping @MainActor (QueueView) -> CGRect, _ act: @escaping @MainActor () -> Void) -> Spoken {
+            let s = spoken[key] ?? Spoken(self)
+            (s.label, s.place, s.act) = ({ label }, at(place), act)
+            return s
+        }
+        let now = model.player.song?.id
+        var l: [(String, Spoken)] = []
+        for a in lines {
+            let id = a.song.id, key = "song \(id)"
+            let when = switch a.part { case .played: Say.spokenPlayed; case .now: Say.spokenPlaying; default: times[id] ?? "" }
+            let s = part(key, [a.song.track.title, a.song.artist, when].filter { !$0.isEmpty }.joined(separator: ", "), { q in
+                guard let a = q.lines.first(where: { $0.song.id == id }) else { return .zero }
+                return CGRect(x: Self.edge, y: q.port.minY + Self.inset - q.scroll + a.y, width: q.wide, height: a.height)
+            }) { [weak self] in if let i = self?.lines.firstIndex(where: { $0.song.id == id }) { self?.model.jump(i) } }
+            s.isPicked = { [weak self] in self?.held == id }
+            s.pick = { [weak self] in if let self, let i = lines.firstIndex(where: { $0.song.id == id }) { choose(i) } }
+            s.menu = { [weak self] in self?.menu(first: id, ids: [id]) }
+            s.more = []
+            if id != now {
+                s.offer(Say.playNext) { [model] in model.playNext([id]) }
+                if a.part != .played {
+                    s.offer(Say.moveUp) { [weak self] in self?.shift(id, -1) }
+                    s.offer(Say.moveDown) { [weak self] in self?.shift(id, 1) }
+                }
+                s.offer(Say.remove) { [model] in model.remove([id]) }
+            }
+            l.append((key, s))
+        }
+        if heading != nil {
+            l.append(("similar", part("similar", "\(title), \(model.goesOn ? Say.on : Say.off)", { $0.similarPlace.offsetBy(dx: 0, dy: $0.port.minY + Self.inset - $0.scroll) }) { [model] in model.toggleSimilar() }))
+            if model.goesOn { l.append(("others", part("others", model.radio == nil ? Say.findSimilar : Say.pickOthers, { $0.again.frame.offsetBy(dx: 0, dy: $0.port.minY + Self.inset - $0.scroll) }) { [weak self] in self?.refresh() })) }
+        }
+        if canSave { l.append(("save", part("save", Say.saveAsPlaylist, { $0.savePlace }) { [model] in model.question = .name(model.queued) })) }
+        l.append(("close", part("close", Say.close, { $0.crossPlace }) { [model] in model.showQueue(false) }))
+        spoken = Dictionary(uniqueKeysWithValues: l)
+        return l.map(\.1)
     }
-}
-
-/// A button that VoiceOver can find and press, for things drawn as layers.
-nonisolated final class Spoken: NSAccessibilityElement {
-    nonisolated(unsafe) private var act: @MainActor () -> Void = {}
-    @MainActor convenience init(_ label: String, _ frame: CGRect, _ parent: Any, _ act: @escaping @MainActor () -> Void) {
-        self.init()
-        self.act = act
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(label)
-        setAccessibilityParent(parent)
-        setAccessibilityFrame(frame)
-    }
-    override func accessibilityPerformPress() -> Bool {
-        let f = act
-        MainActor.assumeIsolated { f() }
-        return true
-    }
+    private var spoken: [String: Spoken] = [:]
+    private func shift(_ id: Int, _ by: Int) { if let i = model.queue.firstIndex(where: { $0.id == id }) { model.move([id], to: i + by) } }
 }
