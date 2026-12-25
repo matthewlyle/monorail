@@ -19,6 +19,7 @@ What Matt asks for is meant for the Mac, iPhone and Android apps, unless they na
 
 ## Working here
 
+- **Before changing anything on screen, read `docs/design.md`:** how every app, and the website, should look, move and read.
 - `docs/app.md` is what the apps do, and the Mac's details. `docs/iphone.md` and `docs/android.md` hold only what differs. **Decided** marks Matt's choices, so don't change those without asking.
 - Commit only when Matt asks. Push only when they ask for that too: the repo is public.
 - Check against `tools/fake_plex.py` and `tools/fake_sonos.py`, never Matt's account, server or speakers.
