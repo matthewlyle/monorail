@@ -15,12 +15,13 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 |---|---|---|---|
 | **Your library** | | | |
 | Signing in on Plex's own page | Yes | Yes | Yes |
-| The welcome: a beating speaker, choosing the first library, its covers landing on Home | Yes | Yes | Yes |
+| The welcome: the name over a record, choosing the first library, its wall of albums becoming Home | Yes | Untested: how smooth it is on a real phone | Untested: how smooth it is on a real phone |
 | No music libraries, or Plex or a server that can't be reached | Yes | Yes | Yes |
 | Home, Albums, Artists, Playlists, Collections | Yes | Yes | Yes |
 | Choosing which tabs show | Yes | Yes | Yes |
 | Settings opens on one row for the library, and the list opens under it | Yes | Yes | Yes |
 | Changing library, with the covers dealt out | Yes | Yes | Yes |
+| A thin line that fills while a library is fetched | Yes | Yes | Yes |
 | Search | Yes | Yes | Yes |
 | Sorting | Yes | Yes | Yes |
 | A scrollbar you can drag on every page | Yes | Yes | Yes |

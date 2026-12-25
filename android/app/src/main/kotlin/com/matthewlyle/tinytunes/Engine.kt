@@ -99,7 +99,7 @@ data class Shelfmark(val server: String, val section: String)
 @Serializable data class Pin(val id: Long, val code: String, val url: String)
 /** `kind` is artist, record, song, playlist or collection. */
 @Serializable data class Hit(val kind: String, val id: String, val title: String, val album: String, val n: Int)
-@Serializable data class Card(val id: String, val thumb: String)
+@Serializable data class Card(val id: String, val thumb: String, val place: Int? = null)
 
 @Serializable data class Artist(
     val name: String, val bio: String = "", val kind: String = "", val from: String = "", val similar: List<Person> = emptyList(), val top: List<Track> = emptyList(),

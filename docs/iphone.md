@@ -85,16 +85,16 @@ The same player, made for on the go: your whole library, downloads for when ther
 - Home's title is the library's name.
 - Downloads belong to one library, because servers reuse the same album numbers.
 
-**The welcome and your first library.** **Built 23 December 2026,** with the pages, words and speaker in `app.md`. What's different here:
+**The welcome and your first library.** **Built 24 December 2026,** with the pages, words and wall in `app.md`. What's different here:
 
-- Plex's page slides up over the speaker inside Monorail, and closes by itself once you've signed in. Closing it, or swiping it down, goes back to the welcome.
-- The covers rest around the speaker, clear of the words and of where "Choose another" goes, and each thump nudges them. A tap thumps the speaker and skips the wait.
-- They land on Home's own places by the same deal as changing library. Any cover of Home's that hadn't come out yet comes straight from the cone.
+- The light on the name and the record stays still. The record's shine turns a little by itself.
+- Plex's page slides up over the welcome inside Monorail, and closes by itself once you've signed in. Closing it, or swiping it down, goes back to the welcome.
+- A tap skips the wait.
 - The first list is the one in Settings, without a tick or a row that grows.
 - Until a library is open, Siri finds nothing, and the widgets and Spotlight stay empty, as when you're signed out.
-- With the largest text the speaker shrinks first, then the page scrolls.
+- With large text the words push the buttons down, then the page scrolls.
 
-Checked in the simulator with pretend servers. The beat in your hand, VoiceOver and Plex's real page still need trying on a phone.
+Checked in the simulator with pretend servers. How smooth the wall is, VoiceOver and Plex's real page still need trying on a phone.
 
 ## Movements
 

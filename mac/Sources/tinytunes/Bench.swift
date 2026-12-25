@@ -726,7 +726,7 @@ final class Bench: NSObject {
                 func ask(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]! + "/do?" + q)!) }
                 func film(_ n: String, _ secs: Double) -> Task<Void, Never> { Reel.start(w.windowNumber, "\(mark)/\(n)", secs) }
                 func signIn(_ q: String) async { await ask(q); if m.stage != .signedOut { m.signOut(); await wait(700) }; m.signIn() }
-                let main = Shelfmark(server: "fake", section: "5"), words = WelcomePlace(v.bounds.size).words
+                let main = Shelfmark(server: "fake", section: "5")
                 func home(_ n: String) async {
                     check("\(n): Home is there, the welcome is gone", await until(9) { m.stage == .ready && m.welcomeView == nil } && !m.view!.subviews.contains { $0 is WelcomeView })
                     let p = m.view!.pages.current
@@ -746,7 +746,7 @@ final class Bench: NSObject {
                     check("starts on the welcome", m.welcome == .hello && m.welcomeView?.superview === v)
                     await still("1-hello"); await film("beat", 2.3).value
                     await ask("allow=0")
-                    await click(v.bounds.midX, words + 100); check("a click asks Plex", m.stage == .waiting && m.asked == 1); await still("2-waiting")
+                    await click(v.bounds.midX, v.bounds.maxY - 96); check("a click asks Plex", m.stage == .waiting && m.asked == 1); await still("2-waiting")
                     await key(36); check("Return opens Plex again", m.asked == 2)
                     await key(53); check("Escape stops waiting", m.stage == .signedOut); await ask("allow=1"); await wait(900); check("and stays stopped", m.stage == .signedOut)
                     m.signIn(); check("several libraries give a choice", await until(5) { m.welcome == .choosing }); await wait(1600); await still("3-choose")
@@ -764,7 +764,7 @@ final class Bench: NSObject {
                     await signIn("alone=0&mine=1"); check("your server is off", await until(9) { m.welcome == .away("Home server") }); await wait(900); await still("mine")
                     await signIn("mine=0&theirs=1"); check("someone else's is off", await until(9) { m.welcome == .away("Cabin") }); await wait(900); await still("theirs")
                     await signIn("theirs=0&plexoff=1"); check("Plex is off", await until(12) { m.welcome == .away(nil) }); await wait(900); await still("plexoff")
-                    await key(36); check("trying again lights the speaker up", m.welcomeView?.part == .finding); check("and goes back when Plex is still off", await until(4) { m.welcomeView?.part == .away(nil) })
+                    await key(36); check("trying again says so", m.welcomeView?.part == .finding); check("and goes back when Plex is still off", await until(4) { m.welcomeView?.part == .away(nil) })
                     await ask("plexoff=0&dark=1"); await key(36); check("trying again finds them", await until(9) { m.welcome == .choosing }); await wait(1200); await still("dark")
                     await signIn("dark=0"); await until(6) { m.welcome == .choosing }
                     await ask("broken=1"); m.change(to: main); check("a failure goes back to the list", await until(20) { m.refusal != nil && m.welcome == .choosing }); await wait(500); await still("refused"); await ask("broken=0")

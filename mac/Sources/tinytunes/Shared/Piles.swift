@@ -4,7 +4,11 @@ import Observation
 
 @Observable final class Piles {
     struct Card: Identifiable { let id: String, image: CGImage, lean: Int }
-    private nonisolated struct Known: Decodable, Sendable { let id: String, thumb: String }
+    nonisolated struct Known: Decodable, Sendable {
+        let id: String, thumb: String
+        /// Where Home will show it, one from each of its first two rows in turn.
+        let place: Int?
+    }
 
     /// The last one is on top.
     private(set) var cards: [Shelfmark: [Card]] = [:]
@@ -34,6 +38,36 @@ import Observation
         return Card(id: k.id, image: i, lean: lean)
     }
 
+    /// Fetches the covers for the wall the first library arrives on, and shows each as it comes.
+    func fill(_ wall: Wall, _ m: Shelfmark, _ l: [Known]) async {
+        let all = wall.albums.compactMap { id in l.first { $0.id == id } }
+        await withTaskGroup(of: Void.self) { g in
+            for (i, k) in all.enumerated() {
+                if i >= 8 { await g.next() }
+                if Task.isCancelled { break }
+                g.addTask { if let c = await self.card(k, m, 0) { await wall.show(k.id, c.image) } }
+            }
+        }
+    }
+    func first(_ m: Shelfmark) async -> [Known] {
+        let l = await known(m, ask: true)
+        return l.isEmpty ? await known(m, ask: false) : l
+    }
+    /// Follows how much of the library has arrived, until the task is cancelled.
+    func count(_ m: Shelfmark) async {
+        growing = m
+        arrived = 0
+        defer { if growing == m { growing = nil } }
+        await watch()
+    }
+    private func watch() async {
+        while !Task.isCancelled {
+            let p: Double = (try? engine.now("progress")) ?? 0
+            if p > arrived { arrived = min(1, arrived + max(0.002, (p - arrived) * 0.12)) }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+    }
+
     func show(_ all: [Shelfmark], ask: Bool) async {
         await withTaskGroup(of: Void.self) { g in
             for m in all where m != growing { g.addTask { await self.rest(m, ask: ask) } }
@@ -56,16 +90,9 @@ import Observation
         growing = m
         arrived = 0
         defer { if growing == m, !flying.contains(m) { settle(m) } }
-        let watch = Task {
-            while !Task.isCancelled {
-                let p: Double = (try? engine.now("progress")) ?? 0
-                if p > arrived { arrived = min(1, arrived + max(0.002, (p - arrived) * 0.12)) }
-                try? await Task.sleep(for: .milliseconds(40))
-            }
-        }
+        let watch = Task { await watch() }
         defer { watch.cancel() }
-        var all = await known(m, ask: true)
-        if all.isEmpty { all = await known(m, ask: false) }
+        let all = await first(m)
         let drop = Array(all.prefix(albums > 3000 ? 24 : 12).reversed())
         try? await Task.sleep(for: .milliseconds(200))
         for (i, k) in drop.enumerated() {

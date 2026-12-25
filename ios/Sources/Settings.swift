@@ -398,7 +398,7 @@ private struct ServerGroup: View {
                     .background(Place(mark: mark))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l.title).font(strong).lineLimit(Type.isLarge || big ? 2 : 1).multilineTextAlignment(.leading)
-                    if big { Arriving(albums: l.albums, count: count) } else { Text(count).font(small).foregroundStyle(muted).monospacedDigit() }
+                    if big { Arriving(albums: l.albums, count: count); Coming() } else { Text(count).font(small).foregroundStyle(muted).monospacedDigit() }
                 }
                 Spacer(minLength: 0)
             }
@@ -419,6 +419,10 @@ private struct Arriving: View {
         let n = Int(Double(albums) * model.piles.arrived)
         Text(model.heading == nil ? count : n == 0 ? Say.getting(count) : n >= albums ? count : Say.of(n.formatted(), count)).font(small).foregroundStyle(muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
     }
+}
+
+private struct Coming: View {
+    var body: some View { Filling(share: model.heading == nil ? 1 : model.piles.arrived) }
 }
 
 private struct Pile: View {

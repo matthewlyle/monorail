@@ -66,10 +66,10 @@ White is still the only highlight. Material You, which colours apps from your wa
 | **Artist's page** | Photo, logo, bio, Play and Radio, albums, popular songs, similar artists. The logo, facts, bio and buttons are centred, as on the Mac and iPhone. Albums, songs and similar artists start from the left. **Decided.** The logo stays in the middle as it shrinks. | Back shows the page behind. | |
 | **Search** | Black, keyboard already up, results as you type. | The field is at the top. The first back hides the keyboard, the second closes search. | Where Android apps have it. |
 | **Settings** | One page: a row for the library in use, then Downloads and data, the tabs, what to show, and the account. The row opens the list of every library under it, and the sheet changes height with it. **Decided.** The covers are dealt into Home when you change library. | Material's sheet and switches, in white. Back closes Settings. The four tabs are side by side, two by two with larger text, and one to a row with the largest. | |
-| **Welcome and signing in** | The speaker, then Plex's own page inside the app. | It's a Chrome tab, so a friend already signed in to Plex in Chrome stays signed in. The app comes back by itself when it's done. While it waits there's "Open Plex again", because the tab can be closed. | |
+| **Welcome and signing in** | The name over the record, then Plex's own page inside the app. | It's a Chrome tab, so a friend already signed in to Plex in Chrome stays signed in. The app comes back by itself when it's done. While it waits there's "Open Plex again", because the tab can be closed. | |
 | **Choosing a library** | The same list as in Settings. | Going back while a library is being fetched is the same as "Choose another". | |
-| **Getting it** | Covers come out of the speaker and land on Home. | Covers skip the spots where they'd hide the words, on small screens or with large text. Remove animations gives a still speaker and plain fades. | |
-| **Nothing to play** | A grey speaker, why, and two buttons. | | |
+| **Getting it** | The wall of albums comes round and becomes Home. | Remove animations gives plain fades. | |
+| **Nothing to play** | Black, why, and two buttons. | | |
 | **Lock screen** | Cover, song, times, previous, play, next. | Android draws it, in its own colours from the cover. | There's no way to style it, and it's what people expect. |
 
 **One clash to settle:** swiping from the edge is Back, so a drag on the time bar or a swipe on a song that starts right at the edge could close the page instead. The time bar can ask Android to leave its edges alone. The mockups keep the rest clear of the edge.

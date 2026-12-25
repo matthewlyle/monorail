@@ -5,8 +5,8 @@ from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 R=json.load(open(sys.argv[1]));S,L,SONG=sys.argv[2:5];ART={f[:-4] for f in os.listdir(S)}
 PIC={}
-# A second server, whose albums have the same numbers as other albums on the first.
-if os.environ.get('AS'):
+# A second server, whose albums have the same numbers as other albums on the first. WHOLE=1 keeps all of them, so it arrives in several pieces.
+if os.environ.get('AS') and not os.environ.get('WHOLE'):
     ids=[a['id'] for a in R['albums'][:212]];tids=iter([t['id'] for t in R['tracks']]);PIC={i:a['id'] for i,a in zip(ids,R['albums'][300:512])};new={v:k for k,v in PIC.items()}
     R=dict(R,albums=[dict(a,id=new[a['id']]) for a in R['albums'][300:512]],tracks=[dict(t,id=next(tids),a=new[t['a']]) for t in R['tracks'] if t['a'] in new],pls=[],cols=[],views=[])
 AL={a['id']:a for a in R['albums']};AR={a['artist']:a['sort'] for a in R['albums']}

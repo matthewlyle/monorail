@@ -1,21 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// The first time: the icon's speaker fills the window, and the first library's covers come out of it.
-/// It lies over the pages, and stays until its covers have landed on Home.
+/// The first time: the app's name on black, then the first library's albums on a wall that comes round and becomes Home.
+/// It lies over the pages, and stays until its covers have landed.
 final class WelcomeView: NSView {
     private let model: Model
-    private let below = Still(), page: NSHostingView<AnyView>, above = Still()
-    private let dusk = Speaker.dusk(), speaker = Speaker()
+    private let below = Still(), page: NSHostingView<AnyView>
     let keys = Keys()
     private(set) var part: Music.Welcome?
     private var work: Task<Void, Never>?
-    private var covers: [Cover] = []
-    private var last = ContinuousClock.now, skipped = false
-    private var landing: HomePage?
+    private var wall: Wall?, seats: [Flight.Seat] = []
+    private var skipped = false, filled = false
+    private var landing: HomePage?, landed = CGSize.zero
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    private struct Cover { let id: String, layer: CALayer, image: CALayer, spot: CGPoint, lean: Double }
     private final class Still: NSView {
         override var isFlipped: Bool { true }
         override func hitTest(_ p: NSPoint) -> NSView? { nil }
@@ -28,16 +26,15 @@ final class WelcomeView: NSView {
         (keys.choosing, keys.only) = (true, true)
         wantsLayer = true
         layer!.backgroundColor = .black
-        for v in [below, page, above] {
+        for v in [below, page] {
             v.wantsLayer = true
             v.autoresizingMask = [.width, .height]
             addSubview(v)
         }
+        below.layer!.masksToBounds = true
         page.sizingOptions = []
         page.safeAreaRegions = []
-        page.rootView = AnyView(WelcomePage(speak: { [weak self] in self?.thump($0) }, skip: { [weak self] in self?.skipped = true }).environment(model).environment(keys))
-        below.layer!.addSublayer(dusk)
-        below.layer!.addSublayer(speaker.layer)
+        page.rootView = AnyView(WelcomePage(skip: { [weak self] in self?.skipped = true }).environment(model).environment(keys))
         follow()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -47,184 +44,91 @@ final class WelcomeView: NSView {
 
     override func layout() {
         super.layout()
-        if landing != nil, covers.first.map({ $0.layer.superlayer?.bounds.size != bounds.size }) == true { end() }
-        let p = WelcomePlace(bounds.size)
-        quietly {
-            dusk.frame = bounds
-            speaker.place(center: CGPoint(x: p.speaker.midX, y: p.speaker.midY), height: p.speaker.height)
-            if landing == nil { for c in covers { c.layer.position = CGPoint(x: c.spot.x * bounds.width, y: c.spot.y * bounds.height) } }
+        if landing != nil { if landed != bounds.size { end() } } else if let w = wall, w.layer.bounds.size != bounds.size, case .getting(let m) = part {
+            clear()
+            work?.cancel()
+            work = Task { await pour(m) }
         }
-    }
-
-    private func thump(_ k: Double) {
-        guard !model.calm, part != Music.Welcome.none else { return }
-        if case .away = part { return }
-        speaker.thump(k)
     }
 
     private func follow() {
         let now = withObservationTracking { keys.looking ? .finding : model.welcome } onChange: { [weak self] in DispatchQueue.main.async { self?.follow() } }
         guard let now, now != part else { return }
-        let first = part == nil
         part = now
         work?.cancel()
         work = nil
         clear()
         keys.at = nil
-        let on, dark: Bool
-        switch now {
-        case .none, .away: (on, dark) = (false, true)
-        case .choosing: (on, dark) = (true, true)
-        default: (on, dark) = (true, false)
-        }
-        let time = first ? 0.01 : 0.4 * slow
-        speaker.turn(on: on, time: time)
-        dusk.glide("opacity", to: dark ? 0 : 1, first ? 0.01 : 0.4)
-        speaker.layer.glide("opacity", to: now == .choosing ? 0 : 1, first ? 0.01 : 0.3)
-        if !model.calm { speaker.layer.glide("transform.scale", to: now == .choosing ? 0.8 : 1, 0.5, (0.3, 0, 0.1, 1)) }
-        speaker.beat(!model.calm && [.hello, .waiting, .finding].contains(now))
-        if first, !model.calm { speaker.layer.glide("transform.scale", to: 1, 0.6, from: 0.86, (0.2, 1.1, 0.3, 1)) }
         if case .getting(let m) = now { work = Task { await pour(m) } }
     }
 
     private func clear() {
-        for c in covers {
-            c.layer.fade(from: 1, to: 0, 0.2)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2 * slow) { c.layer.removeFromSuperlayer() }
-        }
-        covers = []
+        guard let w = wall else { return }
+        wall = nil
+        w.layer.fade(from: 1, to: 0, 0.25)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25 * slow) { w.layer.removeFromSuperlayer() }
     }
 
-    private static let most = 12
-    private var albums: Int { model.listing.albums(model.heading) }
     private func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s * slow)) }
 
     private func pour(_ m: Shelfmark) async {
-        (skipped, last) = (false, .now)
-        let grow = Task { await model.piles.grow(m, albums: albums) }
-        defer { grow.cancel() }
+        (skipped, filled) = (false, false)
+        let count = Task { await model.piles.count(m) }
+        defer { count.cancel() }
         guard !model.calm else { while !Task.isCancelled { await wait(1) }; return }
-        await wait(0.42)
-        while !Task.isCancelled, covers.count < Self.most {
-            guard let c = model.piles.cards[m]?.last(where: { c in !covers.contains { $0.id == c.id } }) else { await wait(0.03); continue }
-            throwOut(c)
-            await wait(covers.count < 3 ? 0.26 : 0.15)
-        }
-        await wait(0.3)
-        if !Task.isCancelled { speaker.beat(true) }
+        // The name is gone before anything else comes.
+        let start = ContinuousClock.now, l = await model.piles.first(m)
+        let left = Duration.seconds(0.4 * slow) - start.duration(to: .now)
+        if left > .zero { try? await Task.sleep(for: left) }
+        guard !Task.isCancelled, bounds.width > 0 else { return }
+        let place = HomePage.places(bounds.size), seats = l.filter { $0.place != nil }.map { ($0.id, place($0.place!)) }.filter { bounds.intersects($0.1) }
+        let w = Wall(bounds.size, side: place(1).width, step: place(3).minX - place(1).minX, line: place(2).origin, seats: seats, rest: l.map(\.id))
+        wall = w
+        quietly { below.layer!.addSublayer(w.layer) }
+        w.start()
+        await model.piles.fill(w, m, l)
+        filled = true
         while !Task.isCancelled { await wait(1) }
     }
 
-    private func throwOut(_ c: Piles.Card) {
-        let n = covers.count, spot = Speaker.spots(wide: bounds.width > bounds.height)[n], lean = Piles.angle(n) * .pi / 180
-        let side = min(150, max(96, bounds.height * 0.155)), l = CALayer(), i = CALayer(), mouth = speaker.layer.convert(speaker.mouth, to: above.layer!)
-        l.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        i.frame = l.bounds
-        i.contents = c.image
-        i.contentsGravity = .resizeAspectFill
-        i.minificationFilter = .trilinear
-        i.masksToBounds = true
-        i.cornerRadius = coverCorner
-        l.shadowOpacity = 0.5
-        l.shadowRadius = 14
-        l.shadowOffset = CGSize(width: 0, height: 8)
-        l.shadowPath = CGPath(roundedRect: l.bounds, cornerWidth: coverCorner, cornerHeight: coverCorner, transform: nil)
-        l.addSublayer(i)
-        quietly {
-            above.layer!.addSublayer(l)
-            let curve: (Float, Float, Float, Float) = (0.22, 1.15, 0.36, 1)
-            l.glide("position", to: CGPoint(x: spot.x * bounds.width, y: spot.y * bounds.height), 0.62, from: mouth, curve)
-            l.glide("transform.rotation.z", to: lean, 0.62, from: -lean * 3, curve)
-            l.glide("transform.scale", to: 1, 0.62, from: 0.1, curve)
-            l.fade(from: 0, to: 1, 0.1)
-        }
-        speaker.thump(0.8)
-        covers.append(Cover(id: c.id, layer: l, image: i, spot: spot, lean: lean))
-        last = .now
-    }
-
-    /// The library is ready. Its covers get a moment to come out, unless you've clicked.
+    /// The library is ready. Its covers get a moment to come up, unless you've clicked.
     func poured() async {
         guard !model.calm else { return }
-        let start = ContinuousClock.now, all = min(Self.most, albums)
-        while !skipped, landing == nil, covers.count < all, start.duration(to: .now) < .seconds(4 * slow), covers.isEmpty || last.duration(to: .now) < .seconds(0.9 * slow) { await wait(0.03) }
-        if !skipped { await wait(0.42) }
+        let start = ContinuousClock.now
+        while !skipped, landing == nil, !filled, start.duration(to: .now) < .seconds(4 * slow) { await wait(0.03) }
+        while !skipped, landing == nil, let w = wall, w.covers > 0, CACurrentMediaTime() - w.latest < 1 * slow { await wait(0.03) }
     }
 
     func land(on home: HomePage) {
         work?.cancel()
         landing = home
-        speaker.beat(false)
-        guard !model.calm else {
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; animator().alphaValue = 0 }) { MainActor.assumeIsolated { self.end() } }
-            return
+        landed = bounds.size
+        guard !model.calm, let w = wall, w.covers > 0 else { return fade(0.25) }
+        seats = home.dealt.enumerated().flatMap { n, s in s.seats(in: home, row: n) }.sorted { $0.order < $1.order }
+        let card = seats.first(where: \.hero).map { s in home.dealt[0].convert(home.dealt[0].rect(0), to: home).union(s.rect) }, base = CACurrentMediaTime()
+        layer!.backgroundColor = nil
+        page.layer!.fade(from: 1, to: 0, 0.2)
+        let met = w.land(seats.map { .init(id: $0.album.id, rect: $0.rect, corner: $0.hero ? 16 : coverCorner) }, card: card)
+        quietly { for (i, s) in seats.enumerated() where met.contains(i) { s.wait(base, 0) } }
+        after(Wall.turn * 0.55) { NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now) }
+        after(Wall.turn + 0.03) { [weak self] in
+            home.dealt.forEach { $0.land() }
+            self?.fade(0.12)
         }
-        home.arriving = true
-        let seats = home.dealt.enumerated().flatMap { n, s in s.seats(in: home, row: n) }.sorted { $0.order < $1.order }
-        let base = CACurrentMediaTime() + 0.12 * slow, mouth = speaker.layer.convert(speaker.mouth, to: above.layer!)
-        quietly {
-            layer!.backgroundColor = nil
-            speaker.thump(2)
-            dusk.glide("opacity", to: 0, 0.45, after: 0.1)
-            speaker.layer.glide("transform.scale", to: 1.25, 0.45, after: 0.08, (0.3, 0, 0.2, 1))
-            speaker.layer.glide("opacity", to: 0, 0.28, after: 0.1)
-            page.layer!.fade(from: 1, to: 0, 0.14)
-            for (n, s) in seats.enumerated() { seat(s, n, base, mouth) }
-            for c in covers where !seats.contains(where: { $0.album.id == c.id }) { c.layer.fade(from: 1, to: 0, 0.24, after: 0.1) }
-        }
-        after(0.12 + 0.68) { home.arriving = false }
-        after(0.12 + 0.35) { NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now) }
-        after(0.12 + 0.034 * Double(max(0, seats.count - 1)) + 0.68) { [weak self] in self?.end() }
+    }
+
+    private func fade(_ time: Double) {
+        NSAnimationContext.runAnimationGroup({ $0.duration = time * slow; animator().alphaValue = 0 }) { MainActor.assumeIsolated { self.end() } }
     }
 
     private func after(_ t: Double, _ f: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + t * slow) { [weak self] in if self?.landing != nil { f() } }
     }
 
-    private var boxes: [CoverBox] = []
-    private func seat(_ s: Flight.Seat, _ n: Int, _ base: CFTimeInterval, _ mouth: CGPoint) {
-        let go = 0.034 * Double(n), known = covers.first { $0.id == s.album.id }, l: CALayer, i: CALayer
-        if let known { (l, i) = (known.layer, known.image) } else {
-            let b = CoverBox()
-            b.frame = CGRect(origin: .zero, size: s.rect.size)
-            b.show(s.album, model)
-            b.layer.cornerRadius = coverCorner
-            boxes.append(b)
-            (l, i) = (CALayer(), b.layer)
-            l.bounds = b.layer.bounds
-            l.addSublayer(i)
-            above.layer!.addSublayer(l)
-        }
-        let k = s.rect.width / l.bounds.width, from = l.presentation() ?? l
-        func move(_ l: CALayer, _ key: String, _ from: Any?, _ to: Any, _ time: Double, at: Double = 0) {
-            let a = CABasicAnimation(keyPath: key)
-            a.fromValue = from
-            a.toValue = to
-            a.beginTime = base + (go + at) * slow
-            a.duration = time * slow
-            a.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0.05, 0.1, 1)
-            a.fillMode = .both
-            a.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-            l.add(a, forKey: key)
-            l.setValue(to, forKeyPath: key)
-        }
-        move(l, "position", known == nil ? mouth : from.position, CGPoint(x: s.rect.midX, y: s.rect.midY), 0.64)
-        move(l, "transform.scale", known == nil ? 0.1 : from.value(forKeyPath: "transform.scale"), k, 0.64)
-        move(l, "transform.rotation.z", known == nil ? 0.3 : from.value(forKeyPath: "transform.rotation.z"), 0, 0.64)
-        if known == nil { move(l, "opacity", 0, 1, 0.12) }
-        move(l, "shadowOpacity", l.shadowOpacity, 0, 0.3, at: 0.3)
-        if s.hero { i.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner] }
-        move(i, "cornerRadius", i.cornerRadius, (s.hero ? 16 : coverCorner) / k, 0.5)
-        s.wait(base, go)
-    }
-
     private func end() {
         guard let home = landing else { return }
         landing = nil
-        quietly {
-            home.dealt.forEach { $0.land() }
-            home.arriving = false
-        }
+        quietly { home.dealt.forEach { $0.land() } }
         removeFromSuperview()
         model.welcomed(self)
         waiting.forEach { $0.resume() }
@@ -241,7 +145,7 @@ final class WelcomeView: NSView {
         guard landing == nil else { return true }
         let enter = [36, 76].contains(e.keyCode) && !e.isARepeat, out = e.keyCode == 53
         switch part {
-        case .hello: if enter { thump(1.6); model.signIn() }
+        case .hello: if enter { model.signIn() }
         case .waiting: if enter { model.signIn() } else if out { model.stopSigningIn() }
         case .none, .away: if enter { keys.lookAgain(model) }
         case .getting: if out, model.listing.several { model.chooseAgain() } else if enter || e.keyCode == 49 { skipped = true }
@@ -256,12 +160,12 @@ final class WelcomeView: NSView {
         return [36, 76, 53, 125, 126, 48, 49].contains(e.keyCode)
     }
 
-    var out: Int { covers.count }
+    var out: Int { wall?.covers ?? 0 }
     var isLanding: Bool { landing != nil }
 }
 
 extension Keys {
-    /// The answer can come at once, so the speaker lights up first, or it looks as if nothing was pressed.
+    /// The answer can come at once, so it says it's looking first, or it seems as if nothing was pressed.
     func lookAgain(_ model: Model) {
         guard !looking else { return }
         looking = true
@@ -279,72 +183,78 @@ extension Listing {
     var several: Bool { servers.count > 1 || servers.flatMap(\.libraries).count > 1 }
 }
 
-struct WelcomePlace {
-    let speaker: CGRect, words: CGFloat
-
-    init(_ s: CGSize) {
-        let h = min(s.height * 0.58, s.height - 262, 600), top = max(28, (s.height - h - 174) / 2)
-        speaker = CGRect(x: (s.width - h * Speaker.shape) / 2, y: top, width: h * Speaker.shape, height: h)
-        words = speaker.maxY + 14
-    }
-}
-
 private struct WelcomePage: View {
     @Environment(Model.self) private var model
     @Environment(Keys.self) private var keys
-    let speak: (Double) -> Void, skip: () -> Void
+    let skip: () -> Void
     /// The last page before Home stays as it was while it fades.
     @State private var kept: Music.Welcome?
+    @State private var light = CGSize.zero
 
     var body: some View {
-        let part = keys.looking ? .finding : model.welcome ?? kept
+        let part = keys.looking ? .finding : model.welcome ?? kept, named = part == .hello || part == .waiting || part == .finding
         GeometryReader { g in
-            let place = WelcomePlace(g.size)
-            ZStack(alignment: .top) {
-                Color.clear
-                if part != .choosing {
-                    Color.clear.frame(width: place.speaker.width, height: place.speaker.height).contentShape(.rect).onTapGesture { speak(1.5) }
-                        .offset(y: place.speaker.minY).accessibilityHidden(true)
+            ZStack {
+                Color.clear.contentShape(.rect).onContinuousHover { h in
+                    if case .active(let p) = h { light = CGSize(width: tanh((p.x / g.size.width - 0.5) / 0.55), height: tanh((p.y / g.size.height - 0.42) / 0.55)) } else { light = .zero }
                 }
+                if named { Grooves(light: light, phone: false, calm: model.calm).transition(.modifier(active: Hazy(by: model.calm ? 0 : 7), identity: Hazy(by: 0)).combined(with: .opacity).animation(.easeInOut(duration: 0.45 * slow))) }
                 Group {
                     switch part {
-                    case .hello: Hello(speak: speak)
-                    case .waiting: Said(Say.app, Say.finishInBrowser, name: true) {
+                    case .hello: if let t = model.trouble { Line(t).offset(y: 66) }
+                    case .waiting: Line(Say.finishInBrowser).offset(y: 66)
+                    case .finding: Line(Say.findingLibraries).offset(y: 66)
+                    case .some(.none): Lacking(title: Say.noLibraries, why: Say.noLibrariesWhy)
+                    case .away(let s): Lacking(title: Say.cantReach(s ?? Say.plex), why: s == nil ? Say.checkInternet : model.listing.servers.isEmpty ? Say.checkSharedServer : Say.checkServer)
+                    case .getting, .choosing, nil: EmptyView()
+                    }
+                }
+                .padding(.horizontal, 32).transition(Self.words)
+                Group {
+                    switch part {
+                    case .hello: Button(Say.signIn) { model.signIn() }.buttonStyle(Large()).modifier(FromBelow())
+                    case .waiting: HStack(spacing: 10) {
                         Button(Say.openPlexAgain) { model.signIn() }.buttonStyle(Large())
                         Button(Say.cancel) { model.stopSigningIn() }.buttonStyle(Large(quiet: true))
                     }
-                    case .finding: Said(Say.app, Say.findingLibraries, name: true) {}
-                    case .getting(let m): Getting(mark: m).frame(maxWidth: .infinity)
-                    case .some(.none): Lacking(title: Say.noLibraries, why: Say.noLibrariesWhy, again: Say.checkAgain)
-                    case .away(let s): Lacking(title: Say.cantReach(s ?? Say.plex), why: s == nil ? Say.checkInternet : model.listing.servers.isEmpty ? Say.checkSharedServer : Say.checkServer, again: Say.tryAgain)
-                    case .choosing, nil: EmptyView()
+                    case .some(.none), .away: HStack(spacing: 10) {
+                        Button(part == Music.Welcome.none ? Say.checkAgain : Say.tryAgain) { keys.lookAgain(model) }.buttonStyle(Large())
+                        Button(Say.signOut) { model.signOut() }.buttonStyle(Large(quiet: true))
+                    }
+                    case .getting, .finding, .choosing, nil: EmptyView()
                     }
                 }
-                .padding(.horizontal, 32).offset(y: place.words)
-                // The last words are gone before new ones can be read through them. The name stays put.
-                .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.22 * slow).delay([.waiting, .finding].contains(part) ? 0 : 0.1 * slow)), removal: .opacity.animation(.easeOut(duration: 0.12 * slow))))
+                .padding(.bottom, 72).frame(maxHeight: .infinity, alignment: .bottom).transition(Self.words)
                 if part == .choosing { Choose().transition(.opacity) }
-                if case .getting = part { Color.clear.contentShape(.rect).onTapGesture(perform: skip).accessibilityHidden(true).allowsHitTesting(!model.listing.several) }
+                if case .getting(let m) = part {
+                    Color.clear.contentShape(.rect).onTapGesture(perform: skip).accessibilityHidden(true)
+                    Getting(mark: m).transition(.opacity)
+                }
             }
+            .frame(width: g.size.width, height: g.size.height)
         }
         .foregroundStyle(.white).preferredColorScheme(.dark).focusEffectDisabled().ignoresSafeArea()
         .animation(.easeOut(duration: 0.24 * slow), value: part)
         .onChange(of: model.welcome, initial: true) { _, w in if let w { kept = w } }
     }
+
+    // The last words are gone before new ones can be read through them.
+    private static let words = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.24 * slow).delay(0.12 * slow)), removal: .opacity.animation(.easeOut(duration: 0.12 * slow)))
 }
 
-private struct Hello: View {
-    @Environment(Model.self) private var model
-    let speak: (Double) -> Void
-    @State private var here = false
+private struct Hazy: ViewModifier {
+    let by: CGFloat
+    func body(content: Content) -> some View { content.blur(radius: by) }
+}
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Text(Say.app).font(.system(size: 44, weight: .bold, design: .rounded)).tracking(-0.6).modifier(Rise(on: here, after: 0.25))
-            if let t = model.trouble { Text(t).font(.system(size: 17, design: .rounded)).foregroundStyle(.white.opacity(0.8)).padding(.top, 6) }
-            Button(Say.signIn) { speak(1.6); model.signIn() }.buttonStyle(Large()).padding(.top, 24).modifier(Rise(on: here, after: 0.35))
-        }
-        .onAppear { here = true }
+/// Once the name is there, the button comes up from under the window.
+private struct FromBelow: ViewModifier {
+    @Environment(Model.self) private var model
+    @State private var here = false
+    func body(content: Content) -> some View {
+        content.offset(y: here || model.calm ? 0 : 130).opacity(here || !model.calm ? 1 : 0)
+            .animation((model.calm ? Animation.easeOut(duration: 0.3 * slow) : .spring(duration: 0.9 * slow, bounce: 0.15)).delay(1.2 * slow), value: here)
+            .onAppear { here = true }
     }
 }
 
@@ -356,54 +266,55 @@ private struct Rise: ViewModifier {
     }
 }
 
-private struct Said<B: View>: View {
-    let title: String, why: String, name: Bool
-    @ViewBuilder let buttons: B
-    init(_ title: String, _ why: String, name: Bool = false, @ViewBuilder buttons: () -> B) { (self.title, self.why, self.name, self.buttons) = (title, why, name, buttons()) }
-
+private struct Line: View {
+    let words: String
+    init(_ words: String) { self.words = words }
     var body: some View {
-        VStack(spacing: 0) {
-            Text(title).font(.system(size: name ? 44 : 28, weight: .bold, design: .rounded)).tracking(name ? -0.6 : -0.2).lineLimit(1).minimumScaleFactor(0.6)
-            Text(why).font(.system(size: 17, design: .rounded)).foregroundStyle(name ? .white.opacity(0.8) : Color(white: 0.67)).multilineTextAlignment(.center)
-                .frame(maxWidth: 400).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-            HStack(spacing: 10) { buttons }.padding(.top, 24)
-        }
+        Text(words).font(.system(size: 17, design: .rounded)).foregroundStyle(Color(white: 0.67)).multilineTextAlignment(.center).frame(maxWidth: 400).fixedSize(horizontal: false, vertical: true)
     }
 }
 
 private struct Lacking: View {
     @Environment(Model.self) private var model
-    @Environment(Keys.self) private var keys
-    let title: String, why: String, again: String
+    let title: String, why: String
 
     var body: some View {
-        VStack(spacing: 16) {
-            Said(title, why) {
-                Button(again) { keys.lookAgain(model) }.buttonStyle(Large())
-                Button(Say.signOut) { model.signOut() }.buttonStyle(Large(quiet: true))
-            }
-            if !model.listing.who.isEmpty { Text(Say.signedInAs(model.listing.who)).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.56)) }
+        VStack(spacing: 8) {
+            Text(title).font(.system(size: 36, weight: .semibold, design: .rounded)).tracking(-0.6).lineLimit(1).minimumScaleFactor(0.6)
+            Line(why)
+            if !model.listing.who.isEmpty { Text(Say.signedInAs(model.listing.who)).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.56)).padding(.top, 8) }
         }
+        .offset(y: -10)
     }
 }
 
+/// Nothing is written over the wall unless it takes a while.
 private struct Getting: View {
     @Environment(Model.self) private var model
     let mark: Shelfmark
-    @State private var slowly = false
+    @State private var long = false
+    @State private var longer = false
     @State private var most = 0
 
     var body: some View {
-        let l = model.listing.find(mark), all = l?.albums ?? 0, n = min(all, max(most, Int(Double(all) * model.piles.arrived)))
-        VStack(spacing: 0) {
-            Text(l?.title ?? " ").font(.system(size: 28, weight: .bold, design: .rounded)).tracking(-0.2).lineLimit(1)
-            Text(n == 0 ? Say.getting(Say.albums(all)) : Say.gettingOf(n.formatted(), Say.albums(all)))
-                .font(.system(size: 17, design: .rounded)).monospacedDigit().foregroundStyle(.white.opacity(0.8)).padding(.top, 4)
-            if slowly, model.listing.several { Button(Say.chooseAnother) { model.chooseAgain() }.buttonStyle(Large(quiet: true)).padding(.top, 22).transition(.opacity) }
+        let l = model.listing.find(mark), all = l?.albums ?? 0, n = min(all, max(most, Int(Double(all) * model.piles.arrived))), several = model.listing.several
+        VStack(spacing: 18) {
+            Text(n == 0 ? Say.getting(Say.albums(all)) : Say.gettingOf(n.formatted(), Say.albums(all))).font(.system(size: 17, weight: .medium, design: .rounded)).monospacedDigit()
+            if several { Button(Say.chooseAnother) { model.chooseAgain() }.buttonStyle(Large(quiet: true)).opacity(longer ? 1 : 0).allowsHitTesting(longer).accessibilityHidden(!longer) }
         }
-        .animation(.easeOut(duration: 0.3), value: slowly)
+        .padding(.bottom, several ? 72 : 84).padding(.top, 110).frame(maxWidth: .infinity)
+        .background { LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .center).allowsHitTesting(false) }
+        .opacity(long || model.calm ? 1 : 0)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .animation(.easeOut(duration: 0.4 * slow), value: long).animation(.easeOut(duration: 0.3 * slow), value: longer)
         .onChange(of: n) { _, n in most = max(most, n) }
-        .task { try? await Task.sleep(for: .seconds(5)); if !Task.isCancelled { slowly = true } }
+        .task {
+            try? await Task.sleep(for: .seconds(3 * slow))
+            guard !Task.isCancelled else { return }
+            long = true
+            try? await Task.sleep(for: .seconds(2 * slow))
+            if !Task.isCancelled { longer = true }
+        }
     }
 }
 
@@ -438,7 +349,7 @@ private struct Large: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.trigger() } label: {
             configuration.label.font(.system(size: 17, weight: .semibold, design: .rounded)).fixedSize().foregroundStyle(quiet ? .white : .black)
-                .padding(.horizontal, 24).frame(height: 44).background(.white.opacity(quiet ? 0.14 : 1), in: .capsule).contentShape(.capsule)
+                .padding(.horizontal, 28).frame(height: 48).background(.white.opacity(quiet ? 0.14 : 1), in: .capsule).contentShape(.capsule)
         }
         .buttonStyle(Dip(quiet ? .white : .black))
     }

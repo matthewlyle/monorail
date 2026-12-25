@@ -41,6 +41,15 @@ final class TileCell: UICollectionViewCell {
 
     var source: UIView { entry?.look == .hero || entry?.look == .cover || entry?.look == .face ? covers[0] : box }
 
+    /// Where the covers of Home's first two rows go, one from each in turn, before there's a page. `top` is the safe area's.
+    static func places(_ top: CGFloat) -> (Int) -> CGRect {
+        let first = top + HeadCell.high + 14, name = 29 + Type.tall(27, 22), row = first + hero + name, next = row + wide + 4 + under + name
+        return { n in
+            if n == 0 { return CGRect(x: 36, y: first + (hero - 112) / 2, width: 112, height: 112) }
+            return CGRect(x: 20 + CGFloat(n % 2 == 0 ? n / 2 - 1 : n / 2) * (wide + 14), y: n % 2 == 0 ? row : next, width: wide, height: wide)
+        }
+    }
+
     /// The cover is still in the air. The rest follows once it lands, `after` seconds from now.
     func wait(_ after: Double) {
         covers[0].isHidden = true

@@ -27,12 +27,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -45,12 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -262,6 +269,19 @@ private val block = RoundedCornerShape(18.dp)
     }
 }
 
+/** A thin line that fills as a library arrives. It keeps its place from the start, but only shows once the wait is long enough to notice and something has come. A small library comes in one piece, and an empty line would look stuck. */
+@Composable private fun Filling(share: () -> Float, modifier: Modifier) {
+    var late by remember { mutableStateOf(false) }
+    val part by remember { derivedStateOf { share().let { it > 0f && it < 1f } } }
+    val at = animateFloatAsState(share(), spring(0.6f, 0f), label = "share"); val seen = animateFloatAsState(if (late && part) 1f else 0f, tween(500), label = "seen")
+    LaunchedEffect(Unit) { delay(900); late = true }
+    Box(modifier.widthIn(max = 190.dp).fillMaxWidth().drawBehind {
+        val h = 3.dp.toPx(); val r = CornerRadius(h / 2); val top = size.height - h
+        drawRoundRect(Color.White.copy(alpha = 0.11f * seen.value), Offset(0f, top), Size(size.width, h), r)
+        clipPath(Path().apply { addRoundRect(RoundRect(0f, top, size.width, size.height, r)) }) { drawRoundRect(Color.White.copy(alpha = seen.value), Offset(size.width * (at.value.coerceIn(0f, 1f) - 1f), top), Size(size.width, h), r) }
+    })
+}
+
 /** One library. While it's fetched, its row grows and covers fall onto its pile. With `after`, its first covers drop in that many milliseconds later. */
 @Composable fun Shelfrow(s: Listing.Place, l: Listing.Shelf, after: Int? = null) {
     val m = Shelfmark(s.id, l.section); val big = Piles.growing == m; val on = music.heading == null && music.shelfmark == m; val n = Say.albums(l.albums); val v by animateFloatAsState(if (big) 1f else 0f, spring(0.45f, if (big) 0.22f else 0f), label = "big")
@@ -274,6 +294,7 @@ private val block = RoundedCornerShape(18.dp)
         Column(Modifier.weight(1f).clearAndSetSemantics { }, Arrangement.spacedBy(2.dp)) {
             Words(l.title, strong, lines = if (Type.isLarge || big) 2 else 1)
             Words(if (!big) n else getting(l.albums, Piles.arrived, short = true), round(15, digits = true), grey, lines = 2)
+            if (big) Filling({ Piles.arrived }, Modifier.height(11.dp * v.coerceIn(0f, 1f)))
         }
     }
 }

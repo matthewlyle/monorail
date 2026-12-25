@@ -401,7 +401,7 @@ struct ServerGroup: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in if keys.choosing { SettingsWindow.open?.places[mark] = r } }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(l.title).font(.system(size: 15, weight: .semibold, design: .rounded)).lineLimit(1)
-                    if big { Arriving(albums: l.albums, count: count) } else { Text(count).font(quietFont).foregroundStyle(muted).monospacedDigit() }
+                    if big { Arriving(albums: l.albums, count: count); Coming() } else { Text(count).font(quietFont).foregroundStyle(muted).monospacedDigit() }
                 }
                 Spacer(minLength: 0)
             }
@@ -428,6 +428,11 @@ private struct Arriving: View {
         let n = Int(Double(albums) * model.piles.arrived)
         Text(model.heading == nil ? count : n == 0 ? Say.getting(count) : n >= albums ? count : Say.of(n.formatted(), count)).font(quietFont).foregroundStyle(muted).monospacedDigit()
     }
+}
+
+private struct Coming: View {
+    @Environment(Model.self) private var model
+    var body: some View { Filling(share: model.heading == nil ? 1 : model.piles.arrived) }
 }
 
 private struct Pile: View {

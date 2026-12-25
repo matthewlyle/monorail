@@ -307,15 +307,19 @@ Checked on 21 December 2026 with the same 60 artists, picked at random.
 
 ## Signing in
 
-The first time anyone sees the app. Built on 23 December 2026 from `mockups/welcome`, which Matt approved. **Decided.**
+The first time anyone sees the app. Built on 24 December 2026 from `mockups/welcome-depth`, which Matt approved. It replaced a big beating speaker that threw the covers out. **Decided.**
 
-- The welcome is the icon's speaker, filling the window in the icon's colours and moving to a slow, silent beat. Under it are only the app's name and "Sign in with Plex". Clicking the speaker makes it thump.
+- The welcome is black, with the app's name in the middle and "Sign in with Plex" below it. The name comes out of a blur, then the button rises from under the bottom edge.
+- Behind them is a record, its middle at the bottom edge, that only shows where a soft light catches its grooves. On the Mac the light on the name and the record leans slowly towards the pointer. It never swings or goes round.
+- No covers are shown before you've signed in.
 - The button opens Plex's own sign-in page in the browser. The app never sees your password. While it waits you can open the page again or cancel.
 - When Plex confirms, the app comes back to the front and finds your libraries.
 - With several libraries, you choose one from the same list Settings has. With just one, it opens by itself. If you quit before choosing, it asks again next time.
-- While the first library is fetched, its covers come out of the speaker, one for each thump, and rest around it. When it's ready they all fly to their own places on Home. A click or Space skips the wait. If it takes long, "Choose another" goes back.
-- With no music libraries, or a server or Plex that can't be reached, the speaker is switched off: grey and still. The page says what's wrong and lets you try again or sign out.
-- With Reduce Motion, nothing beats, thumps or flies, and nothing waits for covers.
+- While the first library is fetched, its albums come up out of the dark, the nearest first, on a wall that turns away from you and drifts. The far side is dimmer and softer. When it's ready the wall comes round to face you, Home's covers slide to their own places, and the rest fade. A click or Space skips the wait.
+- An album is only on the wall twice if the copies are well apart, so a small library leaves some places black.
+- Nothing is written over the wall unless it takes a while: the count after 3 seconds, and "Choose another" after 5.
+- With no music libraries, or a server or Plex that can't be reached, the page is plain black. It says what's wrong and lets you try again or sign out.
+- With Reduce Motion there's no wall, and everything only fades.
 - It keeps the sign-in in the Mac's Keychain, so you only do this once.
 
 ## Settings
@@ -329,7 +333,7 @@ A small window from the Monorail menu, or with ⌘ and comma. Built on 22 Decemb
 - The list has every server with music on it, and each one's libraries. You use one library at a time. Folding the list while one is being fetched doesn't stop it: the row says "Getting" and carries on.
 - Choosing another gets it ready while the old albums stay. Then the music stops, the queue empties, and Home opens on the new one. A library that was open before is there at once.
 - Each library has a small stack of its own covers beside it, the ones Home would show first. The library in use has a tick there instead, because its covers are out on the page. Built on 22 December 2026 from `mockups/switching`.
-- While a library is fetched for the first time, its row grows and covers drop onto a pile. The count under its name follows how much has really arrived. Changing your mind closes the pile up.
+- While a library is fetched for the first time, its row grows and covers drop onto a pile. The count under its name follows how much has really arrived, and so does a thin white line under the count. The line only shows after about a second, and once the first albums are in. A small library comes in one piece, so it never has one. Built on 24 December 2026 from `mockups/library-progress`. **Decided.** Changing your mind closes the pile up.
 - When it's ready, the covers on screen fly back to their own stack, the pile lifts out of Settings, Settings closes, and the pile is dealt into Home. A click or a key finishes it early. With Reduce Motion, or with Settings already closed, the page only fades.
 - A library is fetched in pages, three at a time, and only once when it's opened. On 22 December 2026 a shared one with 14,657 albums and 156,926 songs took about 30 seconds the first time. Libraries of up to 1,304 albums took 5 seconds or less. Changing your mind stops the fetching.
 - A server that's off is dimmed, with the libraries it had last time. Someone else's server that has never answered isn't listed.

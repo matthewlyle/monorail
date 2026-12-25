@@ -43,7 +43,13 @@ struct Shelf {
 struct Card {
     id: String,
     thumb: String,
+    /// Where Home will show it, one from each of its first two rows in turn. The rest aren't on Home.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    place: Option<usize>,
 }
+
+/// Enough to cover the wall the first library arrives on.
+const PILE: usize = 60;
 
 pub struct App {
     dir: PathBuf,
@@ -68,7 +74,11 @@ fn pile(l: &Library, heard: &HashMap<String, home::Heard>, aired: &HashMap<Strin
         .chain(h.new.iter().enumerate().filter_map(|(i, n)| Some((2 * i + 1, n.albums.first()?.as_str())))).collect();
     first.sort();
     let thumb = |id: &str| l.albums.iter().find(|a| a.id == id).and_then(|a| a.thumb.clone());
-    first.into_iter().filter_map(|(_, id)| Some(Card { id: id.into(), thumb: thumb(id)? })).take(24).collect()
+    let mut p: Vec<Card> = first.into_iter().filter_map(|(i, id)| Some(Card { id: id.into(), thumb: thumb(id)?, place: Some(i) })).take(24).collect();
+    let more: Vec<Card> = l.albums.iter().filter(|a| p.iter().all(|c| c.id != a.id)).filter_map(|a| Some(Card { id: a.id.clone(), thumb: a.thumb.clone()?, place: None })).collect();
+    p.extend(more);
+    p.truncate(PILE);
+    p
 }
 
 impl App {

@@ -346,7 +346,14 @@ class Music(val app: Application) {
                 val new = engine.call<Server>("prepare_library") { put("account", a.token); args(this) }
                 if (a.library == null) poured()
                 if (heading != to || mine != choices || account?.token != a.token) return@launch
-                if (a.library != null) leaving()
+                if (a.library != null) {
+                    // Opening the library holds up drawing, so the line gets to finish first.
+                    val filling = Piles.growing == to && Piles.arrived > 0f
+                    Piles.arrived = 1f
+                    if (filling) delay(300)
+                    if (heading != to || mine != choices || account?.token != a.token) return@launch
+                    leaving()
+                }
                 leaveLibrary()
                 engine.ask("open_library") { args(this) }
                 account = a.copy(library = new)

@@ -1,6 +1,6 @@
 import UIKit
 
-/// The first library, thrown out of the welcome's speaker into Home. And changing library: the new one's pile lifts out of Settings, the sheet drops away, and the covers are dealt into Home.
+/// The first library's wall, turning round onto Home. And changing library: the new one's pile lifts out of Settings, the sheet drops away, and the covers are dealt into Home.
 /// It's drawn in a clear window over everything, because the whole app underneath is replaced.
 final class Deal {
     final class Spot: UIView { var mark: Shelfmark? }
@@ -76,62 +76,23 @@ final class Deal {
     private func pour(_ w: WelcomeController, to tabs: Tabs) {
         gone = true
         sky.touched = { [weak self] in self?.end() }
-        let mouth = w.mouth, out = w.covers.filter { $0.alpha > 0 }
         sky.addSubview(w.view)
         w.view.frame = sky.bounds
         sky.isHidden = false
         tabs.view.layoutIfNeeded()
-        seats = tabs.home.seats(in: sky)
-        var left = out
-        let plan = seats.map { s in left.firstIndex { $0.card.id == s.cell.entry?.covers.first?.id }.map { left.remove(at: $0) } }
-        for t in left {
-            let v = t.snapshot()
-            sky.addSubview(v)
-            UIView.animate(withDuration: 0.2 * slow) { v.alpha = 0 }
+        let all = tabs.home.seats(in: sky), hero = all.first { $0.cell.entry?.look == .hero }?.cell
+        let met = w.land(all.map { .init(id: $0.cell.entry?.covers.first?.id ?? "", rect: $0.rect, corner: $0.cell.entry?.look == .face ? $0.rect.width / 2 : coverCorner) }, card: hero.map { $0.convert($0.bounds, to: sky) })
+        guard !met.isEmpty else { return leave(0.25) }
+        seats = met.sorted().map { all[$0] }
+        for s in seats { s.cell.wait(0.35) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Wall.turn * 0.55 * slow) { [weak self] in if self?.isOver == false { Touch.soft() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (Wall.turn + 0.03) * slow) { [weak self] in
+            guard let self, !isOver else { return }
+            for s in seats { s.cell.land() }
+            leave(0.12)
         }
-        for (i, s) in seats.enumerated().reversed() {
-            guard let a = s.cell.entry?.covers.first else { continue }
-            let box = UIView(), v: UIView, after = (0.06 + 0.028 * Double(i)) * slow
-            if let t = plan[i] { v = UIImageView(image: t.picture.image); v.contentMode = .scaleAspectFill; v.clipsToBounds = true } else { let c = CoverView(); c.show(a); v = c }
-            box.bounds.size = s.rect.size
-            v.frame = box.bounds
-            v.layer.cornerRadius = s.cell.entry?.look == .face ? s.rect.width / 2 : coverCorner
-            v.layer.cornerCurve = s.cell.entry?.look == .face ? .circular : .continuous
-            box.addSubview(v)
-            box.layer.shadowOpacity = 0.45
-            box.layer.shadowRadius = 12
-            box.layer.shadowOffset = CGSize(width: 0, height: 8)
-            box.layer.shadowPath = UIBezierPath(roundedRect: box.bounds, cornerRadius: v.layer.cornerRadius).cgPath
-            if let t = plan[i] {
-                let p = t.layer.presentation() ?? t.layer, m = p.affineTransform(), k = hypot(m.a, m.b) * Thrown.side / s.rect.width
-                box.center = p.position
-                box.transform = CGAffineTransform(rotationAngle: atan2(m.b, m.a)).scaledBy(x: k, y: k)
-            } else {
-                box.center = mouth
-                box.transform = CGAffineTransform(rotationAngle: Piles.angle(i) * -3 * .pi / 180).scaledBy(x: 0.1, y: 0.1)
-                box.alpha = 0
-                UIView.animate(withDuration: 0.12 * slow, delay: after) { box.alpha = 1 }
-            }
-            sky.addSubview(box)
-            let fly = UIViewPropertyAnimator(duration: 0.62 * slow, controlPoint1: CGPoint(x: 0.3, y: 0.05), controlPoint2: CGPoint(x: 0.1, y: 1)) {
-                box.center = CGPoint(x: s.rect.midX, y: s.rect.midY)
-                box.transform = .identity
-            }
-            fly.addCompletion { [weak self] _ in
-                guard let self, !isOver else { return }
-                s.cell.front.isHidden = false
-                UIView.animate(withDuration: 0.16 * slow, delay: 0, options: .curveEaseIn) { box.alpha = 0 }
-            }
-            fly.startAnimation(afterDelay: after)
-            box.layer.fadeShadow(after: after / slow + 0.2)
-            s.cell.wait(after / slow + 0.34)
-        }
-        tabs.flight.go(from: nil, to: tabs.home.title(in: tabs.view))
-        tabs.home.hold(0.4)
-        w.burst()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 * slow) { [weak self] in if self?.isOver == false { Touch.soft() } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (0.06 + 0.028 * Double(seats.count) + 0.9) * slow) { [weak self] in self?.end() }
     }
+    private func leave(_ time: Double) { UIView.animate(withDuration: time * slow, delay: 0, options: .allowUserInteraction) { self.sky.alpha = 0 } completion: { [weak self] _ in self?.end() } }
 
     private static func spot(_ m: Shelfmark, in v: UIView) -> Spot? {
         if let s = v as? Spot { return s.mark == m ? s : nil }

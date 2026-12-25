@@ -1,42 +1,67 @@
 import SafariServices
 import SwiftUI
 
-/// The first time: the icon's speaker fills the screen until there's a library. Its covers come out of the cone and are thrown into Home.
+/// The first time: the app's name on black, then the first library's albums on a wall that comes round and becomes Home.
 final class WelcomeController: UIViewController, SFSafariViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-    private let dusk = UIView(), colours = Speaker.dusk(), speaker = Speaker(), host = UIView()
-    private let scroll = UIScrollView(), air = UIView()
-    private var words: Words?, list: UIHostingController<ChooseLibrary>?
+    private let front = Front(), air = UIView(), shade = CAGradientLayer(), scroll = UIScrollView()
+    private var words: Words?, buttons: Words?, list: UIHostingController<ChooseLibrary>?
     private var now: Music.Welcome?, asked: Music.Welcome?, reason: String?, since = ContinuousClock.now
-    private var waiting: Task<Void, Never>?, growing: Task<Void, Never>?, throwing: Task<Void, Never>?, offering: Task<Void, Never>?
-    private var out: [Thrown] = [], coming: [Piles.Card] = [], free: [Int] = [], skipped = false
-    private static let full = 470.0 / 860, less = 376.0 / 860
+    private var waiting: Task<Void, Never>?, growing: Task<Void, Never>?, offering: Task<Void, Never>?
+    private var wall: Wall?, skipped = false, filled = false
+
+    /// Whether the name is showing.
+    @Observable final class Front { var on = false }
+    private struct Name: View {
+        let front: Front
+        var body: some View {
+            ZStack {
+                if front.on {
+                    Grooves(light: .zero, phone: true, calm: model.calm)
+                        .transition(.modifier(active: Hazy(by: model.calm ? 0 : 7), identity: Hazy(by: 0)).combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea()
+            .animation(.easeInOut(duration: 0.45 * slow), value: front.on)
+        }
+    }
+    private struct Hazy: ViewModifier {
+        let by: CGFloat
+        func body(content: Content) -> some View { content.blur(radius: by) }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        dusk.layer.addSublayer(colours)
-        dusk.isUserInteractionEnabled = false
-        host.layer.addSublayer(speaker.layer)
-        host.isUserInteractionEnabled = false
+        let name = UIHostingController(rootView: Name(front: front))
+        name.view.backgroundColor = .clear
+        name.view.isUserInteractionEnabled = false
+        name.safeAreaRegions = []
         air.isUserInteractionEnabled = false
+        air.clipsToBounds = true
+        shade.colors = [UIColor.clear.cgColor, UIColor(white: 0, alpha: 0.85).cgColor]
+        shade.endPoint = CGPoint(x: 0.5, y: 0.6)
+        shade.opacity = 0
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
         scroll.delaysContentTouches = false
         scroll.topEdgeEffect.isHidden = true
         scroll.bottomEdgeEffect.isHidden = true
-        for v in [dusk, scroll, air] { view.addSubview(v); v.frame = view.bounds; v.autoresizingMask = [.flexibleWidth, .flexibleHeight] }
-        scroll.addSubview(host)
+        addChild(name)
+        for v in [air, name.view!, scroll] { view.addSubview(v); v.frame = view.bounds; v.autoresizingMask = [.flexibleWidth, .flexibleHeight] }
+        name.didMove(toParent: self)
+        view.layer.insertSublayer(shade, below: scroll.layer)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.cancelsTouchesInView = false
         scroll.addGestureRecognizer(tap)
-        NotificationCenter.default.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.beat() } }
     }
 
+    private var laid = CGSize.zero
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard colours.frame != view.bounds else { return }
-        quietly { colours.frame = view.bounds }
+        guard laid != view.bounds.size else { return }
+        laid = view.bounds.size
+        quietly { shade.frame = CGRect(x: 0, y: laid.height - 260, width: laid.width, height: 260) }
         arrange()
     }
 
@@ -44,10 +69,6 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         super.updateProperties()
         guard let w = model.welcome else { return }
         if w != asked { ask(w) } else if w == .hello, model.trouble != reason { say(w, moving: true) }
-        if case .getting(let m) = w {
-            for c in model.piles.cards[m] ?? [] where !out.contains(where: { $0.card.id == c.id }) && !coming.contains(where: { $0.id == c.id }) { coming.append(c) }
-            toss()
-        }
     }
 
     private func ask(_ w: Music.Welcome) {
@@ -68,24 +89,18 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         since = .now
         if w != .waiting, let p = presentedViewController, !p.isBeingPresented, !p.isBeingDismissed { p.dismiss(animated: true) }
         growing?.cancel()
-        throwing?.cancel()
-        throwing = nil
         offering?.cancel()
-        clearAir()
+        clear()
         skipped = false
-        let lit = !w.isLack, choosing = w == .choosing
-        fade(0.5) { self.dusk.alpha = lit && !choosing ? 1 : 0 }
-        speaker.turn(on: lit, time: was == nil ? 0 : 0.5 * slow)
-        beat()
+        let choosing = w == .choosing
+        front.on = w == .hello || w == .waiting || w == .finding
         if choosing { choose() } else if let l = list { list = nil; leave(l) }
         say(w, moving: was != nil)
         if w.isLack { Touch.no() }
         if case .getting(let m) = w { get(m) }
         guard was != nil else { return }
-        UIAccessibility.post(notification: .screenChanged, argument: choosing ? list?.view : words?.first)
+        UIAccessibility.post(notification: .screenChanged, argument: choosing ? list?.view : words?.top ?? buttons?.top)
     }
-
-    private func beat() { speaker.beat(!model.calm && now?.isLack != true && now != .choosing) }
 
     private func fade(_ time: Double, after: Double = 0, _ f: @escaping () -> Void, done: @escaping () -> Void = {}) {
         UIView.animate(withDuration: time * slow, delay: after * slow, options: [.beginFromCurrentState, .allowUserInteraction], animations: f) { _ in done() }
@@ -93,36 +108,27 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
 
     private func say(_ w: Music.Welcome, moving: Bool) {
         if w == .hello { reason = model.trouble }
-        if let old = words { fade(moving ? 0.12 : 0) { old.alpha = 0 } done: { old.removeFromSuperview() } }
-        words = script(w)
-        if let words { scroll.addSubview(words) }
-        arrange(moving: moving)
-        guard let words else { return }
+        for old in [words, buttons].compactMap(\.self) { fade(moving ? 0.12 : 0) { old.alpha = 0 } done: { old.removeFromSuperview() } }
+        (words, buttons) = script(w)
+        for v in [words, buttons].compactMap(\.self) { scroll.addSubview(v) }
+        arrange()
         // Finding is often over before there's anything to read.
-        words.arrive(after: w == .finding ? 0.35 : now == nil || !moving ? 0.35 : 0.12)
+        words?.arrive(after: w == .finding || !moving ? 0.35 : 0.12)
+        if w == .hello, let b = buttons { b.rise(b.frame.height + view.bounds.height - b.frame.maxY) } else { buttons?.arrive(after: 0.12) }
     }
 
-    private func script(_ w: Music.Welcome) -> Words? {
-        func sorry(_ t: String, _ why: String, _ again: String) -> Words {
-            Words([.name(t, 28), .line(why, grey)], buttons: [.pill(again) { [weak self] in self?.again() }, .pill(Say.signOut, quiet: true) { Touch.tap(); model.signOut() }],
-                  foot: model.listing.who.isEmpty ? nil : Say.signedInAs(model.listing.who))
+    /// What's said, and the buttons at the bottom.
+    private func script(_ w: Music.Welcome) -> (Words?, Words?) {
+        func sorry(_ t: String, _ why: String, _ again: String) -> (Words?, Words?) {
+            (Words([.name(t, 28), .line(why, grey)], foot: model.listing.who.isEmpty ? nil : Say.signedInAs(model.listing.who)),
+             Words([], buttons: [.pill(again) { [weak self] in self?.again() }, .pill(Say.signOut, quiet: true) { Touch.tap(); model.signOut() }]))
         }
-        let soft = UIColor(white: 1, alpha: 0.8)
         switch w {
-        case .hello:
-            return Words([.name(Say.app, 44)] + (model.trouble.map { [.line($0, soft)] } ?? []), buttons: [.pill(Say.signIn) { [weak self] in
-                self?.thump(1.6)
-                model.signIn()
-            }])
-        case .waiting:
-            return Words([.name(Say.app, 44), .line(Say.finishOnPlex, soft)], buttons: [.pill(Say.cancel, quiet: true) { Touch.tap(); model.stopSigningIn() }])
-        case .finding: return Words([.line(Say.findingLibraries, soft)])
-        case .choosing: return nil
-        case .getting(let m):
-            let l = library(m)
-            return Words([.name(l?.title ?? "", 22), .count(l?.albums ?? 0, soft)])
-        case .none:
-            return sorry(Say.noLibraries, Say.noLibrariesWhy, Say.checkAgain)
+        case .hello: return (model.trouble.map { Words([.line($0, grey)]) }, Words([], buttons: [.pill(Say.signIn) { Touch.tap(); model.signIn() }]))
+        case .waiting: return (Words([.line(Say.finishOnPlex, grey)]), Words([], buttons: [.pill(Say.cancel, quiet: true) { Touch.tap(); model.stopSigningIn() }]))
+        case .finding: return (Words([.line(Say.findingLibraries, grey)]), nil)
+        case .choosing, .getting: return (nil, nil)
+        case .none: return sorry(Say.noLibraries, Say.noLibrariesWhy, Say.checkAgain)
         case .away(nil): return sorry(Say.cantReachPlex, Say.checkInternet, Say.tryAgain)
         case .away(let name?):
             let mine = model.listing.servers.contains { $0.name == name && $0.owned }
@@ -141,54 +147,24 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
         }
     }
 
-    /// The words sit under the speaker. When there are more of them the speaker gets smaller, and after that the page scrolls.
-    private func arrange(moving: Bool = false) {
+    /// The words sit under the name, or in the middle without it. With large text they push the buttons down, and after that the page scrolls.
+    private func arrange() {
         let all = view.bounds, h = all.height, safe = view.safeAreaInsets
         guard h > 0, let w = now else { return }
-        let was = host.layer.presentation()?.frame ?? host.frame
-        var top = 572 / 860 * h, tall = 0.0, end = h - safe.bottom - 12
-        if let words {
-            tall = words.sizeThatFits(CGSize(width: all.width - 64, height: .infinity)).height
-            if w.isLack { top = 516 / 860 * h }
-            if case .getting = w { end = 0.76 * h - 46 }
-            top = min(top, end - tall)
-        }
-        let roof = max(safe.top + 14, (w.isLack ? 82 : 92) / 860 * h), high = min((w.isLack ? Self.less : Self.full) * h, max(130, top - 8 - roof))
-        top = max(top, roof + high + 8)
-        words?.frame = CGRect(x: 32, y: top, width: all.width - 64, height: tall)
-        words?.layoutIfNeeded()
-        scroll.contentSize = CGSize(width: all.width, height: max(h, top + tall + safe.bottom + 12))
-        if !moving { scroll.contentOffset = .zero }
-        let to = CGRect(x: (all.width - high * Speaker.shape) / 2, y: roof, width: high * Speaker.shape, height: high), hidden = w == .choosing
-        guard moving, !model.calm else {
-            host.transform = .identity
-            host.frame = to
-            speaker.place(center: CGPoint(x: to.width / 2, y: high / 2), height: high)
-            return fade(moving ? 0.25 : 0) { self.host.alpha = hidden ? 0 : 1 }
-        }
-        if hidden {
-            return UIView.animate(withDuration: 0.4 * slow, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                self.host.alpha = 0
-                self.host.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-            }
-        }
-        UIView.performWithoutAnimation {
-            host.transform = .identity
-            host.frame = to
-            speaker.place(center: CGPoint(x: to.width / 2, y: high / 2), height: high)
-            if was.height > 0 { host.transform = CGAffineTransform(translationX: was.midX - to.midX, y: was.midY - to.midY).scaledBy(x: was.height / high, y: was.height / high) }
-        }
-        let a = UIViewPropertyAnimator(duration: 0.55 * slow, controlPoint1: CGPoint(x: 0.3, y: 0), controlPoint2: CGPoint(x: 0.1, y: 1)) { self.host.transform = .identity }
-        a.startAnimation()
-        fade(0.4) { self.host.alpha = 1 }
+        func tall(_ v: Words?) -> CGFloat { v?.sizeThatFits(CGSize(width: all.width - 64, height: .infinity)).height ?? 0 }
+        let said = tall(words), low = tall(buttons), named = w == .hello || w == .waiting || w == .finding, top = named ? h / 2 + 34 : max(safe.top + 24, (h - said) / 2 - 16)
+        words?.frame = CGRect(x: 32, y: top, width: all.width - 64, height: said)
+        let y = max(h - 64 - low, top + said + 24)
+        buttons?.frame = CGRect(x: 32, y: y, width: all.width - 64, height: low)
+        for v in [words, buttons] { v?.layoutIfNeeded() }
+        scroll.contentSize = CGSize(width: all.width, height: buttons == nil ? h : max(h, y + low + safe.bottom + 12))
+        scroll.contentOffset = .zero
     }
 
     func resized() {
         guard let w = now else { return }
+        if case .getting(let m) = w { return go(.getting(m)) }
         say(w, moving: false)
-        guard case .getting = w else { return }
-        if let b = button { offering?.cancel(); offer(after: b.alpha == 1 ? 0 : max(0, 5 - since.duration(to: .now) / .seconds(1))) }
-        clear()
     }
 
     func show(_ page: URL) {
@@ -224,164 +200,77 @@ final class WelcomeController: UIViewController, SFSafariViewControllerDelegate,
     }
 
     private func get(_ m: Shelfmark) {
-        growing = Task { await model.piles.grow(m, albums: library(m)?.albums ?? 0) }
-        if model.listing.servers.filter(\.reached).flatMap(\.libraries).count > 1 { offer(after: 5) }
-        clear()
-    }
-
-    /// Covers stay clear of it, so it has its place before it shows.
-    private func offer(after: Double) {
-        let b = UIButton.pill(Say.chooseAnother, quiet: true, small: true) { Touch.tap(); model.chooseAgain() }, size = b.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-        b.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: max(0.845 * view.bounds.height - size.height / 2, (words?.frame.maxY ?? 0) + 12), width: size.width, height: size.height)
-        b.alpha = 0
-        button?.removeFromSuperview()
-        button = b
-        scroll.addSubview(b)
+        filled = false
+        growing = Task { [weak self] in
+            let count = Task { await model.piles.count(m) }
+            defer { count.cancel() }
+            await self?.raise(m)
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+        }
         offering = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(after))
-            if !Task.isCancelled { self?.fade(0.4) { b.alpha = 1 } }
+            // Nothing is written over the wall unless it takes a while.
+            if !model.calm { try? await Task.sleep(for: .seconds(3 * slow)) }
+            guard !Task.isCancelled, let self else { return }
+            let w = Words([.count(library(m)?.albums ?? 0, .white)]), b = model.listing.servers.filter(\.reached).flatMap(\.libraries).count > 1 ? Words([], buttons: [.pill(Say.chooseAnother, quiet: true) { Touch.tap(); model.chooseAgain() }]) : nil
+            (words, buttons) = (w, b)
+            for v in [w, b].compactMap(\.self) { v.alpha = 0; scroll.addSubview(v) }
+            arrange()
+            w.frame.origin.y = (b?.frame.minY ?? view.bounds.height - 74) - w.frame.height - 16
+            shade.fade(from: 0, to: 1, 0.4)
+            fade(0.4) { w.alpha = 1 }
+            try? await Task.sleep(for: .seconds(2 * slow))
+            if !Task.isCancelled { fade(0.3) { b?.alpha = 1 } }
         }
     }
-    private weak var button: UIButton?
+
+    private func raise(_ m: Shelfmark) async {
+        guard !model.calm else { return }
+        // The name is gone before anything else comes.
+        let start = ContinuousClock.now, l = await model.piles.first(m), left = Duration.seconds(0.4 * slow) - start.duration(to: .now)
+        if left > .zero { try? await Task.sleep(for: left) }
+        guard !Task.isCancelled, view.bounds.width > 0 else { return }
+        let place = TileCell.places(view.safeAreaInsets.top), seats = l.filter { $0.place != nil }.map { ($0.id, place($0.place!)) }.filter { view.bounds.intersects($0.1) }
+        let w = Wall(view.bounds.size, side: TileCell.wide, step: TileCell.wide + 14, line: place(2).origin, seats: seats, rest: l.map(\.id))
+        wall = w
+        quietly { air.layer.addSublayer(w.layer) }
+        w.start()
+        await model.piles.fill(w, m, l)
+        filled = !Task.isCancelled
+    }
 
     private func clear() {
-        let l = Speaker.spots(wide: false), taken = [words?.inked, button?.frame].compactMap(\.self)
-        free = l.indices.filter { i in
-            let r = CGRect(x: l[i].x * view.bounds.width - Thrown.side / 2, y: l[i].y * view.bounds.height - Thrown.side / 2, width: Thrown.side, height: Thrown.side)
-            return !taken.contains { $0.intersects(r) }
-        }
-        for t in out where !free.contains(t.spot) { fade(0.2) { t.alpha = 0 } }
+        if shade.opacity > 0 { shade.fade(from: 1, to: 0, 0.2) }
+        guard let w = wall else { return }
+        wall = nil
+        w.layer.fade(from: 1, to: 0, 0.25)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25 * slow) { w.layer.removeFromSuperlayer() }
     }
 
-    private func toss() {
-        guard throwing == nil, !coming.isEmpty, !model.calm else { return }
-        throwing = Task { [weak self] in
-            if let s = self?.since { try? await Task.sleep(for: max(.zero, .seconds(0.42 * slow) - s.duration(to: .now))) }
-            while !Task.isCancelled, let self, !coming.isEmpty {
-                shoot(coming.removeFirst())
-                try? await Task.sleep(for: .seconds((out.count < 3 ? 0.26 : 0.15) * slow))
-            }
-            if !Task.isCancelled { self?.throwing = nil }
-        }
-    }
-
-    var mouth: CGPoint { host.convert(speaker.mouth, to: view) }
-
-    private func shoot(_ c: Piles.Card) {
-        guard !free.isEmpty else { return }
-        let spot = free[out.count % free.count], t = Thrown(c, spot), from = mouth, at = Speaker.spots(wide: false)[spot], lean = Piles.angle(c.lean + (out.count >= free.count ? 5 : 0)) * .pi / 180
-        speaker.thump(0.8)
-        Touch.soft()
-        for o in out { o.nudge(from: from) }
-        out.append(t)
-        UIView.performWithoutAnimation {
-            t.center = from
-            t.transform = CGAffineTransform(rotationAngle: -3 * lean).scaledBy(x: 0.14, y: 0.14)
-            t.alpha = 0
-            air.addSubview(t)
-        }
-        UIView.animate(withDuration: 0.11 * slow) { t.alpha = 1 }
-        let a = UIViewPropertyAnimator(duration: 0.62 * slow, controlPoint1: CGPoint(x: 0.22, y: 1.15), controlPoint2: CGPoint(x: 0.36, y: 1)) { [view = view!] in
-            t.center = CGPoint(x: at.x * view.bounds.width, y: at.y * view.bounds.height)
-            t.transform = CGAffineTransform(rotationAngle: lean)
-        }
-        a.startAnimation()
-    }
-
-    private func clearAir() {
-        coming = []
-        let gone = out
-        out = []
-        fade(0.2) { gone.forEach { $0.alpha = 0 } } done: { gone.forEach { $0.removeFromSuperview() } }
-        if let b = button { fade(0.2) { b.alpha = 0 } done: { b.removeFromSuperview() } }
-    }
-
-    /// Returns once enough covers are out, or there are no more to come.
+    /// The library is ready. Its covers get a moment to come up, unless you've touched the screen.
     func poured() async {
         guard !model.calm, view.window != nil, case .getting(let m)? = asked else { return }
-        let all = library(m)?.albums ?? 0, want = min(all > 3000 ? 24 : 12, all)
-        var count = out.count, quiet = ContinuousClock.now
-        while !skipped, asked == .getting(m), out.count < want {
-            if out.count != count || !coming.isEmpty { (count, quiet) = (out.count, .now) }
-            if quiet.duration(to: .now) > .seconds(1.6) { break }
-            try? await Task.sleep(for: .milliseconds(30))
-        }
-        if !skipped { try? await Task.sleep(for: .seconds(0.42 * slow)) }
+        let start = ContinuousClock.now
+        while !skipped, asked == .getting(m), !filled, start.duration(to: .now) < .seconds(4 * slow) { try? await Task.sleep(for: .milliseconds(30)) }
+        while !skipped, asked == .getting(m), let w = wall, w.covers > 0, CACurrentMediaTime() - w.latest < 1 * slow { try? await Task.sleep(for: .milliseconds(30)) }
     }
 
-    @objc private func tapped(_ g: UITapGestureRecognizer) {
-        guard let now, now != .choosing, !now.isLack else { return }
-        if case .getting = now { skipped = true }
-        if host.frame.contains(g.location(in: scroll)), !(scroll.hitTest(g.location(in: scroll), with: nil) is UIButton) { thump(1.5) }
-    }
+    @objc private func tapped() { if case .getting = now { skipped = true } }
 
-    private func thump(_ k: Double) {
+    func stop() { for t in [growing, offering] { t?.cancel() } }
+
+    /// Turns the wall round onto Home. Gives back which of the seats have a cover coming.
+    func land(_ seats: [Wall.Seat], card: CGRect?) -> Set<Int> {
         Touch.tap()
-        if !model.calm { speaker.thump(k) }
-    }
-
-    var covers: [Thrown] { out }
-
-    func stop() { for t in [throwing, growing, offering] { t?.cancel() } }
-
-    func burst() {
-        Touch.tap()
-        speaker.thump(1.8)
-        air.isHidden = true
-        fade(0.16) { self.words?.alpha = 0; self.button?.alpha = 0 }
-        UIView.animate(withDuration: 0.5 * slow, delay: 0.06 * slow, options: .curveEaseOut) { self.host.transform = CGAffineTransform(scaleX: 1.25, y: 1.25) }
-        UIView.animate(withDuration: 0.25 * slow, delay: 0.06 * slow) { self.host.alpha = 0 }
-        UIView.animate(withDuration: 0.5 * slow, delay: 0.06 * slow) { self.view.alpha = 0 }
+        fade(0.2) { self.scroll.alpha = 0 }
+        if shade.opacity > 0 { shade.fade(from: 1, to: 0, 0.3) }
+        guard let wall, wall.covers > 0 else { return [] }
+        view.backgroundColor = .clear
+        return wall.land(seats, card: card)
     }
 }
 
 private extension Music.Welcome {
     var isLack: Bool { switch self { case .none, .away: true; default: false } }
-}
-
-final class Thrown: UIView {
-    static let side: CGFloat = 81
-    let card: Piles.Card, spot: Int, picture = UIImageView()
-
-    init(_ c: Piles.Card, _ spot: Int) {
-        card = c
-        self.spot = spot
-        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        picture.image = UIImage(cgImage: c.image)
-        picture.contentMode = .scaleAspectFill
-        picture.frame = bounds
-        picture.layer.cornerRadius = 4.5
-        picture.layer.cornerCurve = .continuous
-        picture.layer.minificationFilter = .trilinear
-        picture.clipsToBounds = true
-        addSubview(picture)
-        layer.shadowOpacity = 0.5
-        layer.shadowRadius = 14
-        layer.shadowOffset = CGSize(width: 0, height: 8)
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 4.5).cgPath
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    func snapshot() -> UIView {
-        let v = UIImageView(image: picture.image), p = layer.presentation() ?? layer
-        v.contentMode = .scaleAspectFill
-        v.clipsToBounds = true
-        v.layer.cornerRadius = 4.5
-        v.bounds.size = bounds.size
-        v.center = p.position
-        v.transform = p.affineTransform()
-        return v
-    }
-
-    func nudge(from p: CGPoint) {
-        let x = center.x - p.x, y = center.y - p.y, far = max(1, hypot(x, y)), a = CAKeyframeAnimation(keyPath: "transform.translation")
-        a.values = [CGSize.zero, CGSize(width: x / far * 4, height: y / far * 4), CGSize.zero]
-        a.keyTimes = [0, 0.25, 1]
-        a.duration = 0.32 * slow
-        a.isAdditive = true
-        a.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
-        picture.layer.add(a, forKey: "nudge")
-    }
 }
 
 private final class Words: UIView {
@@ -391,6 +280,7 @@ private final class Words: UIView {
     init(_ parts: [Part], buttons: [UIButton] = [], foot: String? = nil) {
         super.init(frame: .zero)
         stack.axis = .vertical
+        stack.alignment = buttons.isEmpty ? .fill : .center
         for (i, p) in parts.enumerated() {
             let l: UILabel
             switch p {
@@ -407,7 +297,7 @@ private final class Words: UIView {
             if case .name(_, let size) = p { stack.setCustomSpacing(i == parts.count - 1 ? 0 : size < 25 ? 0 : 8, after: l) }
         }
         for (i, b) in buttons.enumerated() {
-            if let l = stack.arrangedSubviews.last { stack.setCustomSpacing(i == 0 ? 26 : 10, after: l) }
+            if let l = stack.arrangedSubviews.last { stack.setCustomSpacing(10, after: l) }
             stack.addArrangedSubview(b)
         }
         if let foot {
@@ -421,14 +311,7 @@ private final class Words: UIView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    var first: UIView? { stack.arrangedSubviews.first }
-    /// Where there's really something written, on screen.
-    var inked: CGRect? {
-        guard !stack.arrangedSubviews.isEmpty else { return nil }
-        let w = min(bounds.width, stack.arrangedSubviews.map { $0.sizeThatFits(CGSize(width: bounds.width, height: .infinity)).width }.max() ?? 0)
-        return CGRect(x: frame.midX - w / 2, y: frame.minY, width: w, height: frame.height)
-    }
-
+    var top: UIView? { stack.arrangedSubviews.first }
     override func sizeThatFits(_ s: CGSize) -> CGSize { stack.systemLayoutSizeFitting(CGSize(width: s.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel) }
     override func layoutSubviews() { super.layoutSubviews(); stack.frame = bounds }
 
@@ -438,6 +321,12 @@ private final class Words: UIView {
             v.layer.fade(from: 0, to: 1, model.calm ? 0.25 : 0.4, after: wait)
             if !model.calm { v.layer.glide("transform.translation.y", to: 0, 0.5, after: wait, from: 8, (0.2, 0.9, 0.3, 1)) }
         }
+    }
+
+    /// Comes up from under the screen once the name is there.
+    func rise(_ far: CGFloat) {
+        if model.calm { return layer.fade(from: 0, to: 1, 0.3, after: 1.2) }
+        layer.spring("transform.translation.y", far, 0, time: 0.9, bounce: 0.15, after: 1.2)
     }
 
     /// By itself, so counting doesn't touch the rest.
@@ -464,21 +353,21 @@ private final class Words: UIView {
 }
 
 private extension UIButton {
-    static func pill(_ t: String, quiet: Bool = false, small: Bool = false, _ act: @escaping () -> Void) -> UIButton {
+    static func pill(_ t: String, quiet: Bool = false, _ act: @escaping () -> Void) -> UIButton {
         var c = UIButton.Configuration.plain()
-        c.attributedTitle = AttributedString(t, attributes: AttributeContainer([.font: UIFont.round(small ? 16 : 17, .semibold)]))
+        c.attributedTitle = AttributedString(t, attributes: AttributeContainer([.font: UIFont.round(17, .semibold)]))
         c.titleAlignment = .center
         c.baseForegroundColor = quiet ? .white : .black
         c.background.backgroundColor = quiet ? UIColor(white: 1, alpha: 0.14) : .white
         c.cornerStyle = .capsule
-        c.contentInsets = small ? .init(top: 11, leading: 20, bottom: 11, trailing: 20) : .init(top: 16, leading: 24, bottom: 16, trailing: 24)
+        c.contentInsets = .init(top: 13, leading: 28, bottom: 13, trailing: 28)
         let b = UIButton(configuration: c, primaryAction: UIAction { _ in act() })
         b.configurationUpdateHandler = { b in
             UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
                 b.transform = b.isHighlighted && !model.calm ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
             }
         }
-        b.heightAnchor.constraint(greaterThanOrEqualToConstant: small ? 44 : 54).isActive = true
+        b.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         return b
     }
 }

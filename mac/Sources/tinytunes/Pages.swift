@@ -408,9 +408,20 @@ final class HomePage: Page {
         arrange()
     }
 
+    private static func side(_ high: CGFloat) -> CGFloat { min(148, max(112, ((high - 430) / 2).rounded())) }
+    /// Where the covers of its first two rows go, one from each in turn, before there's a page.
+    static func places(_ s: CGSize) -> (Int) -> CGRect {
+        let side = side(s.height), margin = (s.width * 0.05).rounded(), tall = side + Shelf.caption
+        return { n in
+            let i = CGFloat(n / 2)
+            if n % 2 == 1 { return CGRect(x: margin + i * (side + 20), y: 182 + tall + 68, width: side, height: side) }
+            return n == 0 ? CGRect(x: margin, y: 182, width: tall, height: tall) : CGRect(x: margin + side * 2 + 210 + (i - 1) * (side + 20), y: 182, width: side, height: side)
+        }
+    }
+
     override func arrange() {
         guard bounds.width > 0 else { return }
-        let side = min(148, max(112, ((bounds.height - 430) / 2).rounded())), margin = (bounds.width * 0.05).rounded()
+        let side = Self.side(bounds.height), margin = (bounds.width * 0.05).rounded()
         var y: CGFloat = 140, titles: [(name: String, list: Tab?, y: CGFloat)] = []
         for (rail, name, list) in [(again, Say.pickUpAgain, nil), (new, Say.newlyAdded, nil)] + rest.map({ ($0.rail, $0.list.name, $0.list) }) as [(Rail, String, Tab?)] {
             rail.isHidden = rail.shelf.entries.isEmpty
