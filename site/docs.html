@@ -32,6 +32,7 @@
     <li><a href="#similar">Similar songs</a></li>
     <li><a href="#playlists">Playlists</a></li>
     <li><a href="#liking">Liking songs</a></li>
+    <li><a href="#downloads">Downloads</a></li>
     <li><a href="#sonos">Sonos</a></li>
     <li><a href="#settings">Settings</a></li>
     <li><a href="#updates">Updates</a></li>
@@ -158,6 +159,23 @@
     <p>A like is five stars in Plex, so songs you’ve already given five stars are here too.</p>
   </section>
 
+  <section id="downloads">
+    <h2>Downloads</h2>
+    <p>Requires <a href="https://www.plex.tv/plans/" target="_blank" rel="noopener">Plex Pass</a>. The server has to allow downloads too.</p>
+    <p>Open an album or a playlist and click <b>Download</b>. The button fills as the songs arrive. Click it again for <b>Stop Downloading</b>, or <b>Remove Download</b> once it’s done.</p>
+    <figure class="clip">
+      <video src="clips/download.mp4" poster="pictures/download.webp" width="1712" height="1120" controls muted loop playsinline preload="none" aria-label="Clicking Download on Rhapsody in Blue. The button fills and counts to 7 of 7, each song lights up as it arrives, and then it says Downloaded."></video>
+      <button aria-label="Play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4.6v14.8c0 .9 1 1.4 1.7.9l11-7.4c.7-.4.7-1.4 0-1.8l-11-7.4C8 3.2 7 3.7 7 4.6z"/><path class="stop" d="M7.500 4h2A1.500 1.500 0 0 1 11 5.500v13A1.500 1.500 0 0 1 9.500 20h-2A1.500 1.500 0 0 1 6 18.500v-13A1.500 1.500 0 0 1 7.500 4zM14.500 4h2A1.500 1.500 0 0 1 18 5.500v13a1.500 1.500 0 0 1-1.500 1.500h-2a1.500 1.500 0 0 1-1.500-1.500v-13A1.500 1.500 0 0 1 14.500 4z"/></svg></button>
+    </figure>
+    <p>For one song, right-click it and choose <b>Download</b>. For an artist, right-click <b>Radio</b> on their page and choose <b>Download Radio</b>.</p>
+    <p>Everything you’ve downloaded is in <b>Downloaded</b> on Home, with the newest first.</p>
+    <figure><img src="pictures/downloaded.webp" width="2200" height="1440" loading="lazy" alt="Home with a Downloaded row under Pick up again: a playlist and four albums, and a Go Offline button at the right."></figure>
+    <h3>Going offline</h3>
+    <p>Click <b>Go Offline</b> beside Downloaded to see and play only what’s on this Mac. It stays that way until you click <b>Go Online</b>.</p>
+    <figure><img src="pictures/offline.webp" width="2200" height="1440" loading="lazy" alt="Home offline. Only downloaded music is left, and the button is white and says Go Online."></figure>
+    <p>If the connection drops, Monorail does this by itself and says <b>No connection</b>. The rest comes back when the connection does.</p>
+  </section>
+
   <section id="sonos">
     <h2>Sonos</h2>
     <p>If there are Sonos speakers on your network, a round button appears at the end of the bar. Click it and choose a room. The song carries on there from the same second.</p>
@@ -173,8 +191,9 @@
   <section id="settings">
     <h2>Settings</h2>
     <p>Press <kbd>⌘ ,</kbd> or choose <b>Settings</b> in the Monorail menu.</p>
-    <figure class="small"><img src="pictures/settings.webp" width="880" height="884" loading="lazy" alt="Settings: the library, the tabs, Popular songs, and Sign out."></figure>
+    <figure class="small"><img src="pictures/settings.webp" width="880" height="1210" loading="lazy" alt="Settings: the library, Downloads, the tabs, Popular songs, and Sign out."></figure>
     <ul>
+      <li><b>Downloads:</b> <b>Offline</b> is the same as Go Offline. <b>Remove all</b> takes every download off this Mac.</li>
       <li><b>Tabs:</b> click one to take it out of the bar. Its list moves to Home, under Newly added.</li>
       <li><b>Popular songs:</b> shows an artist’s best-known songs on their page, if you have more than one of their albums.</li>
       <li><b>Sign out:</b> removes everything Monorail saved on this Mac. Nothing on your server changes.</li>
