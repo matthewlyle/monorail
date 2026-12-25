@@ -55,6 +55,8 @@ final class ArtistPage: Page {
     private var backdrop: Backdrop?, hadMenu = false, logo: CGImage?, nameSize = CGSize.zero, settled = false, task: Task<Void, Never>?
     var came = false
     override var shelves: [Shelf] { [shelf] }
+    override var grid: Shelf? { shelf }
+    override var along: [NSView] { [head, foot] }
     override var inset: CGFloat { ArtistPlace.inset }
 
     private final class Clear: NSView {
@@ -392,11 +394,6 @@ final class ArtistPage: Page {
         guard let f = super.find(r) else { return nil }
         let at = place(f.shelf, f.at)
         return at.minY > inset && at.maxY < bounds.height - 60 ? f : nil
-    }
-
-    override func resize(_ least: CGFloat) {
-        shelf.shape = .grid(least)
-        arrange()
     }
 
     override func fadeHead() {

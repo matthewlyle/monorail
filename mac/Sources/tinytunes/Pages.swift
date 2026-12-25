@@ -96,7 +96,64 @@ class Page: NSScrollView {
     }
 
     var inset: CGFloat { 84 }
-    func resize(_ least: CGFloat) {}
+    /// The grid whose covers change size, on pages that have one.
+    var grid: Shelf? { nil }
+    /// What moves along when the page scrolls to keep your place.
+    var along: [NSView] { [head] }
+    private var pinch: (size: CGFloat, speed: CGFloat, at: CFTimeInterval)?
+
+    func resize(_ least: CGFloat) {
+        guard let grid else { return }
+        guard !model.calm, !isHiddenOrHasHiddenAncestor, window != nil, bounds.width > 0 else {
+            grid.shape = .grid(least)
+            return arrange()
+        }
+        let y = contentView.bounds.minY, was = along.map { $0.frame.minY - y }
+        grid.resize(least, height: bounds.height, scrolled: y) { by in
+            arrange()
+            scroll(to: y + by)
+            return contentView.bounds.minY - y
+        }
+        quietly {
+            for (v, old) in zip(along, was) {
+                let now = v.frame.minY - contentView.bounds.minY, l = v.layer!
+                if abs(old - now) > 0.5, min(old, now) < bounds.height, max(old, now) + v.frame.height > 0 { l.spring("position", CGPoint(x: l.position.x, y: l.position.y + old - now), l.position, time: 0.42) }
+            }
+        }
+        if pinch == nil { grid.release(grid.sizeNow.speed) }
+    }
+
+    /// The covers follow your fingers, and settle on the nearest size when you let go.
+    override func magnify(with e: NSEvent) {
+        guard let grid, !grid.entries.isEmpty else { return super.magnify(with: e) }
+        pinched(e.magnification, e.phase, at: e.timestamp)
+    }
+    func pinched(_ much: CGFloat, _ phase: NSEvent.Phase, at t: CFTimeInterval) {
+        guard let grid else { return }
+        if model.calm {
+            if phase == .began || pinch == nil { pinch = (0, 0, t) }
+            pinch!.size += much
+            if abs(pinch!.size) > 0.22 { model.zoom(pinch!.size > 0 ? 1 : -1); pinch!.size = 0 }
+            if phase == .ended || phase == .cancelled { pinch = nil }
+            return
+        }
+        if phase == .began || pinch == nil { pinch = (grid.sizeNow.at, 0, t) }
+        let sides = Model.sizes.map(grid.side), low = sides.first!, high = sides.last!
+        if much != 0 {
+            let was = pinch!.size, now = min(high * 1.5, max(low * 0.6, was * (1 + much))), dt = max(0.004, t - pinch!.at)
+            pinch = (now, pinch!.speed * 0.4 + (now - was) / dt * 0.6, t)
+        }
+        let s = pinch!.size, ends = phase == .ended || phase == .cancelled
+        // Past the largest and smallest, it gives a little.
+        let shown = s > high ? high + (s - high) * 0.25 : s < low ? low - (low - s) * 0.25 : s
+        grid.hold(shown)
+        let speed = t - pinch!.at > 0.08 ? 0 : pinch!.speed, want = ends ? shown + min(60, max(-60, speed * 0.12)) : shown
+        var i = Model.sizes.firstIndex(of: model.coverSize) ?? 2
+        while i > 0, want < sides[i - 1] + (sides[i] - sides[i - 1]) * (ends ? 0.5 : 0.7) || sides[i] == sides[i - 1] && want < sides[i] { i -= 1 }
+        while i < sides.count - 1, want > sides[i] + (sides[i + 1] - sides[i]) * (ends ? 0.5 : 0.8), sides[i + 1] > sides[i] || want > sides[i] { i += 1 }
+        if Model.sizes[i] != model.coverSize { model.zoom(to: Model.sizes[i]) }
+        if ends { pinch = nil; grid.release(speed) }
+    }
     func fadeHead() { NSAnimationContext.runAnimationGroup { $0.duration = 0.12 * slow; head.animator().alphaValue = 0 } }
     func moveUp() -> Bool { false }
     /// What can play has changed.
@@ -213,6 +270,7 @@ final class GridPage: Page {
     private let letter = CALayer(), mark = words(64, .bold, .white)
     private var last = (y: CGFloat(0), at: CFTimeInterval(0)), hide: DispatchWorkItem?
     override var shelves: [Shelf] { [shelf] }
+    override var grid: Shelf? { shelf }
     override var title: TitleFlight.Shown? { heading.back == nil ? title(heading.title, filter?.isOn == true ? filter?.left : heading.count) : nil }
 
     init(model: Model, heading: Heading, _ listing: PageList, list: Tab? = nil, filters: Bool = false) {
@@ -295,18 +353,6 @@ final class GridPage: Page {
     }
 
     private var needsRoom: Bool { heading.sorts && model.sorting || filter?.isOpen(model) == true || filter.map { $0.isOn && $0.left == 0 } == true || heading.none != nil }
-
-    override func resize(_ least: CGFloat) {
-        shelf.shape = .grid(least)
-        arrange()
-    }
-
-    private var pinch: CGFloat = 0
-    override func magnify(with e: NSEvent) {
-        if e.phase == .began { pinch = 0 }
-        pinch += e.magnification
-        if abs(pinch) > 0.22 { model.zoom(pinch > 0 ? 1 : -1); pinch = 0 }
-    }
 
     override func moved() {
         super.moved()
@@ -501,6 +547,22 @@ final class HomePage: Page {
         let margin = (bounds.width * 0.05).rounded(), arriving = arriving, model = model
         var y: CGFloat = 140, bare = true
         for (rail, name, list) in [(again, Say.pickUpAgain, nil), (saved, Say.downloaded, nil), (new, Say.newlyAdded, nil)] + rest.map({ ($0.rail, $0.list.name, $0.list) }) as [(Rail, String, Tab?)] {
+            if rail.shelf.entries.isEmpty {
+                let label = names[ObjectIdentifier(rail)]
+                if moving, !rail.isHidden {
+                    // Its covers fade before the row goes.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * slow) { [weak rail, weak label] in
+                        guard let rail, rail.shelf.entries.isEmpty else { return }
+                        rail.isHidden = true
+                        label?.isHidden = true
+                    }
+                } else {
+                    rail.isHidden = true
+                    label?.isHidden = true
+                }
+                continue
+            }
+            // Not before there's a name to show: one made empty and hidden never draws what it's given later.
             let label = names[ObjectIdentifier(rail)] ?? {
                 let v = NSHostingView(rootView: AnyView(EmptyView()))
                 v.sizingOptions = []
@@ -510,21 +572,16 @@ final class HomePage: Page {
                 paper.addSubview(v)
                 return v
             }()
-            if rail.shelf.entries.isEmpty {
-                if moving, !rail.isHidden {
-                    // Its covers fade before the row goes.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * slow) { [weak rail, weak label] in
-                        guard let rail, rail.shelf.entries.isEmpty else { return }
-                        rail.isHidden = true
-                        label?.isHidden = true
-                    }
-                } else { (rail.isHidden, label.isHidden) = (true, true) }
-                continue
-            }
             (rail.isHidden, label.isHidden, bare) = (false, false, false)
             rail.shelf.name = name
             label.rootView = AnyView(Group {
-                if let list { RowName(name: name) { model.go(to: list) } } else if rail === saved { SavedName() } else { Text(name).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).accessibilityAddTraits(.isHeader) }
+                if let list { RowName(name: name) { model.go(to: list) } } else {
+                    HStack(spacing: 9) {
+                        Text(name).font(.system(size: 22, weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
+                        if rail === saved { Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).accessibilityHidden(true) }
+                    }
+                    .foregroundStyle(.white)
+                }
             }
             .padding(.horizontal, margin).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34)
             .offset(y: arriving ? 8 : 0).opacity(arriving ? 0 : 1).animation(arriving ? nil : .smooth(duration: 0.36 * slow), value: arriving).environment(model))
@@ -535,37 +592,9 @@ final class HomePage: Page {
         let empty = bare && model.offline
         head.rootView = AnyView(ZStack(alignment: .topLeading) {
             HeadingView(heading: Heading(title: model.libraryName, none: empty ? Say.offlineAlbums : nil))
-            if empty, model.staysOffline { OfflinePill().frame(maxWidth: .infinity, maxHeight: .infinity).offset(y: 44) }
         }.environment(model))
         head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: empty ? bounds.height : 140)
         paper.setFrameSize(NSSize(width: bounds.width, height: max(bounds.height, y + 72)))
-    }
-}
-
-/// The name of the row with your downloads. The button beside it leaves only them.
-private struct SavedName: View {
-    @Environment(Model.self) private var model
-    var body: some View {
-        HStack(spacing: 9) {
-            Text(Say.downloaded).font(.system(size: 22, weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
-            Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).accessibilityHidden(true)
-            Spacer(minLength: 0)
-            // Without a connection there's nothing to choose.
-            if !model.offline || model.staysOffline { OfflinePill().padding(.vertical, -4) }
-        }
-        .foregroundStyle(.white).focusEffectDisabled()
-    }
-}
-
-private struct OfflinePill: View {
-    @Environment(Model.self) private var model
-    var body: some View {
-        let on = model.staysOffline
-        Button { model.staysOffline.toggle() } label: {
-            Text(on ? Say.goOnline : Say.goOffline).font(.system(size: 14, weight: .semibold, design: .rounded)).fixedSize().foregroundStyle(on ? .black : .white)
-                .padding(.horizontal, 13).frame(height: 30).background(.white.opacity(on ? 1 : 0.12), in: .capsule).contentShape(.capsule)
-        }
-        .buttonStyle(Dip(on ? .black : .white)).accessibilityHint(on ? "" : Say.offlineWhy)
     }
 }
 

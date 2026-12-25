@@ -24,7 +24,8 @@ final class Gather {
             host.addSublayer(layer)
             for l in [dark, wash] { l.frame = layer.bounds; layer.addSublayer(l) }
             dark.backgroundColor = CGColor(gray: 0, alpha: 0.88)
-            wash.contents = WashPicture.of(top.first?.album, colours)
+            // Black, like the page it leaves and the one it lands on.
+            wash.backgroundColor = CGColor(gray: 0, alpha: 1)
             dark.fade(from: 0, to: 1, 0.2)
             wash.fade(from: 0, to: 1, 0.6, after: 0.42)
 
@@ -74,12 +75,12 @@ final class Gather {
             layer.addSublayer(done)
 
             layer.addSublayer(words)
-            spell(title, y: box.maxY + (phone ? 24 : 28), width: size.width, big: phone ? 34 : 44, ink: colours.ink, scale: scale, after: there)
+            spell(title, y: box.maxY + (phone ? 24 : 28), width: size.width, big: phone ? 34 : 44, ink: .white, scale: scale, after: there)
             count.contentsScale = scale
             count.alignmentMode = .center
             count.font = Device.font(20)
             count.fontSize = 20
-            count.foregroundColor = Self.solid(colours.dim)
+            count.foregroundColor = CGColor(gray: 0.67, alpha: 1)
             count.actions = ["contents": NSNull(), "string": NSNull()]
             count.frame = CGRect(x: 0, y: box.maxY + (phone ? 72 : 86), width: size.width, height: 26)
             count.string = Say.songs(1)

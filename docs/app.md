@@ -59,7 +59,7 @@ About 930 of the 968 albums were added this year, nearly all in the last month, 
 - What you've chosen sits beside the title as white pills, and a click takes one off. Albums that stay slide to their new places. Play only plays what's shown. Filters are cleared when you quit.
 - Plex's many small genres are filed under a few large ones (`engine/src/genre.rs`). Lossless means every song on the album is.
 - A scrollbar shows on the right while a page scrolls, and you can drag it. On the Mac it's the system's own, wider when you point at it, and dragging it quickly brings up the large letter. A mouse gets the same one, not the wide bar that's always there. The iPhone has the system's too: hold it, then drag. Android draws its own, on pages at least three screens long.
-- Pinch, or Command-plus and Command-minus, changes the cover size, on every grid at once.
+- Pinch, or Command-plus and Command-minus, changes the cover size, on every grid at once. On the Mac each cover grows or shrinks where it is, while the one that belongs there next fades in over it, and a new column slides in from the side. A pinch follows your fingers and settles on the nearest size, and the row you were looking at stays put.
 
 ## Playlists
 
@@ -80,7 +80,7 @@ Built on 24 December 2026 from `mockups/playlists`, on all three.
 - **Save as Playlist** is at the top of the queue. It takes the song playing and everything you queued after it, not the similar ones.
 - **The first one.** With no playlists yet, the Playlists page is an empty cover of four slots with songs to pick beside it, or below it on a phone. A song you pick flies into its slot and leaves the list, and the others close the gap. Clicking one you picked sends it back where it came from. After four, the rest are in a small row under the cover. A search field finds any song, and the refresh button beside it, the queue's own, shows others.
 - After that, a **New Playlist** tile with four empty slots is always last on the page, and opens the same thing.
-- **Making one is a moment.** The page goes dark, its covers fly in and square up into its picture, its first cover's colours spread behind, the name arrives letter by letter and the songs count up. Then it flies to its tile, or into a message with Open when its tile isn't on this page. A click or a key skips it. With less movement on, there's only the message.
+- **Making one is a moment.** The page goes dark, its covers fly in and square up into its picture, the name arrives letter by letter and the songs count up. Then it flies to its tile, or into a message with Open when its tile isn't on this page. A click or a key skips it. With less movement on, there's only the message.
 - **Your own playlists** have a button with dots in Room: Rename and Delete Playlist, which asks first. On the Mac you drag songs into another order and right-click one to remove it. On the phones, Edit Songs shows a minus and a handle on each, until Done.
 - Smart playlists and Liked Songs have no dots and aren't offered when adding, because Plex or the app decides what's in them.
 - A change shows straight away. If Plex says no, it goes back and a message says so. Changes are sent one at a time, because Plex finds a song by its place in the playlist.
@@ -406,8 +406,8 @@ The rules are the iPhone's ([iphone.md](iphone.md#downloads)): what needs a Plex
 
 - The button is at the right end of the artist's line. It fills and counts "6 of 14", and then says "Downloaded", with a tick at first. A shine crosses the cover as it finishes. Pressing it again opens a menu under it.
 - Right-click a cover, a song or an artist's Radio button for the same things.
-- **Go Offline** is at the right end of the Downloaded row's name on Home. Offline, it's white and says "Go Online". The same switch is in Settings, for when nothing is downloaded yet. **Decided.**
-- Without a connection a small "Offline" shows at the top of the window. If the connection dropped by itself, it says "No connection", and there's no button, because there's nothing to choose.
+- **Offline** is a switch in Settings, as on the phones. There's no button for it on Home. **Decided.**
+- Without a connection a small "Offline" shows at the top of the window. If the connection dropped by itself, it says "No connection".
 - Rows on Home that have nothing left fade, and the ones under them slide up. The other pages close up as they do for a filter.
 - Songs that can't play are dimmed in an album and in the queue. Saving the queue and changing playlists wait for the connection.
 - The Mac has no mobile data to save, so it never waits for Wi-Fi.

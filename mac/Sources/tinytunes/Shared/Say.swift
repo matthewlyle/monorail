@@ -286,8 +286,6 @@ nonisolated enum Say {
     static let downloadsAndData = "Downloads and data"
     static let offline = "Offline"
     static let offlineWhy = "Only what you've downloaded"
-    static let goOffline = "Go Offline"
-    static let goOnline = "Go Online"
     static let noConnection = "No connection"
     static let smallerSongs = "Smaller songs on mobile data"
     static let downloadOnMobile = "Download on mobile data"

@@ -26,6 +26,7 @@ struct Chosen: View {
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
+        .frame(height: 48)
     }
 }
 
@@ -45,7 +46,9 @@ struct FilterButton: View {
                     .transition(.opacity.animation(.easeOut(duration: 0.1)))
             }
         }
-        .background { RoundedRectangle(cornerRadius: open ? 22 : 18).fill(on ? .white : Color(white: 0.11)) }
+        // White only once it's a button again, or the whole menu would flash on its way back.
+        .background { Circle().fill(.white).frame(width: 36, height: 36).opacity(on ? 1 : 0).animation(on ? .easeOut(duration: 0.14).delay(0.24) : nil, value: on).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
+        .background { RoundedRectangle(cornerRadius: open ? 22 : 18).fill(Color(white: 0.11)) }
         .clipShape(.rect(cornerRadius: open ? 22 : 18))
         .animation(.snappy46, value: open)
         .place(icon)

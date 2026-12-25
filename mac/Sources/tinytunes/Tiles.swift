@@ -59,8 +59,20 @@ final class Tile {
 
     var size: CGFloat { let l = entry?.look == .hero ? box : art; return (l.animation(forKey: "transform.scale") == nil ? l : l.presentation() ?? l).transform.m11 }
 
+    /// Draws the cover at another size, with its words following along under it.
+    func scale(_ k: CGFloat) {
+        for (l, key, v) in scaled(k) { l.removeAnimation(forKey: key); l.setValue(v, forKeyPath: key) }
+    }
+    func scale(from a: CGFloat, to b: CGFloat, velocity: CGFloat, time: Double) {
+        for (from, to) in zip(scaled(a), scaled(b)) { to.0.spring(to.1, from.2, to.2, time: time, velocity: velocity) }
+    }
+    private func scaled(_ k: CGFloat) -> [(CALayer, String, Any)] {
+        let w = box.bounds.width, x = w * (entry?.look == .face ? k : 1) / 2
+        return [(art, "transform.scale", k), (art, "position", CGPoint(x: w * k / 2, y: w * k / 2)), (title, "position", CGPoint(x: x, y: w * k + 19)), (sub, "position", CGPoint(x: x, y: w * k + 38.5))]
+    }
+
     func set(_ e: Entry, _ r: CGRect, _ model: Model) {
-        art.removeAnimation(forKey: "transform.scale")
+        for l in [art, title, sub] { l.removeAnimation(forKey: "transform.scale"); l.removeAnimation(forKey: "position") }
         art.transform = CATransform3DIdentity
         let wasHero = entry?.look == .hero
         if missing > 0 { missing = 0; dark.isHidden = true }
@@ -293,12 +305,12 @@ final class Shelf: NSView {
     }
 
     func arrange(width: CGFloat) -> CGSize {
+        zoom = nil
         margin = (width * 0.05).rounded()
         var size: CGSize
         switch shape {
         case .grid(let least):
-            columns = max(1, Int((width - 2 * margin + Self.gap) / (least + Self.gap)))
-            side = (width - 2 * margin - CGFloat(columns - 1) * Self.gap) / CGFloat(columns)
+            (columns, side) = across(least, width)
             size = CGSize(width: width, height: CGFloat((entries.count + columns - 1) / columns) * (side + Self.caption + Self.line))
         case .row(let s):
             side = s
@@ -312,6 +324,107 @@ final class Shelf: NSView {
             circle()
         }
         return size
+    }
+
+    /// How many covers fit across, and how large that makes them.
+    private func across(_ least: CGFloat, _ width: CGFloat) -> (Int, CGFloat) {
+        let m = (width * 0.05).rounded(), n = max(1, Int((width - 2 * m + Self.gap) / (least + Self.gap)))
+        return (n, (width - 2 * m - CGFloat(n - 1) * Self.gap) / CGFloat(n))
+    }
+    func side(_ least: CGFloat) -> CGFloat { across(least, bounds.width).1 }
+
+    /// Covers changing size. Every place in the grid grows or shrinks where it is, and the covers in it change as it goes.
+    private struct Zoom {
+        /// The covers that are leaving, and the places they're in.
+        var going: [(tile: Tile, row: Int, column: Int)] = []
+        /// One row stays where you were looking. `y` is where it was when this began.
+        var row = 0, y: CGFloat = 0, from: CGFloat = 0
+        var size = Motion()
+    }
+    private var zoom: Zoom?
+    private var held: (index: Int, scrolled: CGFloat)?
+    private var tall: CGFloat { side + Self.caption + Self.line }
+
+    /// How large the covers are at this moment, and how fast that's changing.
+    var sizeNow: (at: CGFloat, speed: CGFloat) { zoom?.size.value(CACurrentMediaTime()) ?? (side, 0) }
+
+    private func spot(_ row: Int, _ column: Int, _ s: CGFloat) -> CGPoint {
+        var y = CGFloat(row) * tall
+        if let z = zoom, s != side {
+            let rest = CGFloat(z.row) * tall, left = abs(z.from - side) < 0.01 ? 0 : (s - side) / (z.from - side)
+            y = rest + (z.y - rest) * left + CGFloat(row - z.row) * (s + Self.caption + Self.line)
+        }
+        return CGPoint(x: margin + CGFloat(column) * (s + Self.gap), y: y + lift(y))
+    }
+    private func middle(_ t: Tile, _ p: CGPoint) -> CGPoint { CGPoint(x: p.x + t.box.bounds.width / 2, y: p.y + t.box.bounds.height / 2) }
+    private var placed: [(tile: Tile, row: Int, column: Int)] { tiles.map { ($1, $0 / columns, $0 % columns) } + (zoom?.going ?? []) }
+
+    /// Lays the grid out for another size, but leaves it looking as it does now. `settle` lays out the page, and scrolls it by as much as it's given.
+    func resize(_ least: CGFloat, height: CGFloat, scrolled: CGFloat, settle: (CGFloat) -> CGFloat) {
+        let now = sizeNow.at, was = columns, (n, _) = across(least, bounds.width), top = frame.minY - scrolled
+        shape = .grid(least)
+        guard n != was, !entries.isEmpty, !gathering else { _ = settle(0); return }
+        if held?.scrolled != scrolled { held = (min(entries.count - 1, max(0, Int(((60 - top - side / 2) / tall).rounded(.up))) * was), scrolled) }
+        let i = held!.index, row = i / was, shift = i / n - row, here = spot(row, 0, now).y, rest = CGFloat(row) * tall
+        var old = placed.filter { p in !p.tile.box.isHidden }
+        let leftAlready = Set(leaving.map { ObjectIdentifier($0) })
+        quietly {
+            let before = tiles
+            tiles = [:]
+            for (j, t) in before where j < was && shift == 0 && row == 0 && j < n { tiles[j] = t }
+            let stay = Set(tiles.values.map { ObjectIdentifier($0) })
+            old.removeAll { stay.contains(ObjectIdentifier($0.tile)) }
+            zoom = nil
+            columns = n
+            let moved = settle(CGFloat(i / n) * (self.side(least) + Self.caption + Self.line) - rest)
+            held = (i, scrolled + moved)
+            zoom = Zoom(going: old.map { ($0.tile, $0.row + shift, $0.column) }, row: i / n, y: here + moved, from: now, size: Motion(from: now, to: now))
+            var full: Set<Int> = []
+            for (t, r, c) in zoom!.going where !leftAlready.contains(ObjectIdentifier(t)) {
+                let j = r * n + c, covered = c < n && r >= 0 && tiles[j] != nil
+                if covered { full.insert(j) }
+                t.box.zPosition = 0
+                t.fadeWords(from: 1, to: 0, 0.12)
+                // The old cover stays solid until the new one hides it, so the page never darkens.
+                leave(t, from: (t.box.presentation() ?? t.box).opacity, covered ? 0.1 : 0.2, after: covered ? 0.2 : 0.01)
+            }
+            for (j, t) in tiles where !stay.contains(ObjectIdentifier(t)) {
+                t.box.zPosition = 1
+                t.box.fade(from: 0, to: 1, full.contains(j) ? 0.2 : 0.26)
+                t.fadeWords(from: 0, to: 1, 0.2, after: 0.08)
+            }
+            circle()
+            if selected != nil { ring.fade(from: 0, to: 1, 0.2, after: 0.2) }
+        }
+        hold(now)
+    }
+
+    /// Draws every cover at a size between two of the grid's own, under your fingers.
+    func hold(_ s: CGFloat) {
+        if zoom == nil { zoom = Zoom(from: side) }
+        zoom!.size = Motion(from: s, to: s)
+        quietly {
+            for (t, r, c) in placed {
+                t.box.removeAnimation(forKey: "position")
+                t.box.position = middle(t, spot(r, c, s))
+                t.scale(s / t.box.bounds.width)
+            }
+        }
+    }
+
+    /// Carries on from there to the grid's own size.
+    func release(_ speed: CGFloat = 0) {
+        guard zoom != nil else { return }
+        let s = sizeNow.at, way = side - s, push = abs(way) < 0.5 ? 0 : min(30, max(-30, speed / way)), time = 0.42
+        quietly {
+            for (t, r, c) in placed {
+                let w = t.box.bounds.width
+                t.box.spring("position", middle(t, spot(r, c, s)), middle(t, spot(r, c, side)), time: time, velocity: push)
+                t.scale(from: s / w, to: side / w, velocity: push, time: time)
+            }
+        }
+        zoom!.size = Motion(from: s, to: side, speed: push * way, start: CACurrentMediaTime(), time: time)
+        CATransaction.flush()
     }
 
     func shows(_ e: [Entry]) -> Bool { e.count == entries.count && zip(e, entries).allSatisfy { $0.go == $1.go && $0.title == $1.title && $0.sub == $1.sub && $0.look == $1.look && $0.paused == $1.paused && $0.covers == $1.covers } }
@@ -444,6 +557,7 @@ final class Shelf: NSView {
             guard let self else { return }
             quietly { t.box.isHidden = true }
             leaving.removeAll { $0 === t }
+            zoom?.going.removeAll { $0.tile === t }
             spare.append(t)
         }
         t.box.fade(from: o, to: 0, time, after: after)
@@ -553,7 +667,8 @@ final class Shelf: NSView {
             t.box.zPosition = isTop ? 101 : CGFloat(100 - i)
             t.box.spring("transform", from, out ? CATransform3DIdentity : packed, time: 0.34)
             if !isTop, i > 2 { t.box.spring("opacity", t.box.animation(forKey: "opacity") == nil ? (out ? 0 : 1) : t.box.presentation()?.opacity ?? 0, out ? 1 : 0, time: out ? 0.22 : 0.18) }
-            t.fadeWords(from: out ? 0 : 1, to: out ? 1 : 0)
+            // By then the covers are far enough apart for their words not to cross.
+            t.fadeWords(from: out ? 0 : 1, to: out ? 1 : 0, after: out ? 0.3 : nil)
         }
         CATransaction.commit()
         CATransaction.flush()

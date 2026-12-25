@@ -134,8 +134,8 @@ final class KeepButton: UIButton {
             shown = i
             guard moving, new else {
                 icon.image = image
-                let f = { [self] in text.text = t }
-                if moving { UIView.transition(with: text, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction], animations: f) } else { f() }
+                // It changes at once. Blended, two counts are drawn over each other and neither can be read.
+                text.text = t
                 return setNeedsLayout()
             }
             let old: [UIView] = [icon, text]

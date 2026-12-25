@@ -526,8 +526,13 @@ import SwiftUI
 
     func zoom(_ by: Int) {
         guard tab != .home, !isOpen else { return }
-        let steps: [CGFloat] = [86, 104, 122, 150, 190, 240], i = steps.firstIndex(of: coverSize) ?? 2
-        coverSize = steps[min(max(i + by, 0), steps.count - 1)]
+        let i = Self.sizes.firstIndex(of: coverSize) ?? 2
+        zoom(to: Self.sizes[min(max(i + by, 0), Self.sizes.count - 1)])
+    }
+    static let sizes: [CGFloat] = [86, 104, 122, 150, 190, 240]
+    func zoom(to size: CGFloat) {
+        guard size != coverSize else { return }
+        coverSize = size
         settings.set(coverSize, forKey: "covers")
         view?.pages.resize(coverSize)
     }

@@ -726,7 +726,8 @@ final class QueueView: NSView {
     override func mouseDown(with e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil), s = open ? spot(at: p) : .none, queued = Set(model.queue.map(\.id))
         var ids: Set<Int> = [], cover: Int?
-        if case .song(let id) = s { ids = [id] }
+        // A song on its own under its cover takes the cover with it.
+        if case .song(let id) = s { ids = [id]; if let r = run(of: id), r.songs.count == 1 { cover = r.id } }
         if case .cover(let id) = s { ids = Set(run(of: id)?.songs ?? []); cover = id }
         pointer = p
         quietly { dip(knobUnder?.0) }
@@ -748,6 +749,7 @@ final class QueueView: NSView {
                 r.box.removeAnimation(forKey: "position.y")
                 quietly { r.box.backgroundColor = CGColor(gray: 0.23, alpha: 1); r.box.cornerRadius = 10; r.box.zPosition = 5 }
             }
+            if let c = d.cover { quietly { covers[c]?.layer.zPosition = 6 } }
             quietly { light() }
             creep = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.creepOn() } }
         }

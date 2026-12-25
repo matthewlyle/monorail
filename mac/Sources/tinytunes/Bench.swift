@@ -865,6 +865,24 @@ final class Bench: NSObject {
                 rest("end"); return NSApp.terminate(nil)
             }
             if only == "pages" { return await part13() }
+            @_optimize(none) @MainActor func part50() async {
+                m.go(to: .albums); await wait(700); let p = v.pages.current, s = p.shelves[0]; m.zoom(to: 190); await wait(900)
+                func first() -> Int { Int(max(0, p.contentView.bounds.minY - 140) / (s.rect(s.columns).minY)) }
+                check("larger settles \(s.stray == 0 ? "" : s.why)", s.stray == 0)
+                let was = s.sizeNow.at; m.zoom(-1); await ms(90); let mid = s.sizeNow.at; check("a step moves there (\(Int(was)), \(Int(mid)), \(Int(s.rect(0).width)))", mid < was - 1 && mid > s.rect(0).width + 1); await still("part-way"); await wait(900); check("and settles \(s.stray == 0 ? "" : s.why)", s.stray == 0)
+                for by in [-1, -1, 1, -1, 1, 1, 1, -1] { m.zoom(by); await ms(70) }; await wait(1100); check("quick steps settle \(s.stray == 0 ? "" : s.why)", s.stray == 0)
+                m.zoom(to: 150); await wait(900); p.scroll(to: 700); await wait(200); let top = first(); m.zoom(-1); await wait(900); m.zoom(1); await wait(900); check("there and back keeps your place (\(Int(p.contentView.bounds.minY)), row \(top) then \(first()))", abs(p.contentView.bounds.minY - 700) < 2 && s.stray == 0)
+                var t = CACurrentMediaTime(); let from = s.sizeNow.at; p.pinched(0, .began, at: t)
+                for i in 0..<30 { t += 0.008; p.pinched(-0.012, .changed, at: t); await ms(8); if i == 4 { check("the covers follow your fingers (\(Int(from)) to \(Int(s.sizeNow.at)))", s.sizeNow.at < from - 3) }; if i == 14 { await still("pinching") } }
+                p.pinched(0, .ended, at: t); await wait(1000); check("letting go settles on a size \(s.stray == 0 ? "" : s.why)", s.stray == 0 && Model.sizes.contains(m.coverSize) && m.coverSize < 150)
+                t += 2; p.pinched(0, .began, at: t); for _ in 0..<60 { t += 0.008; p.pinched(0.05, .changed, at: t); await ms(8) }; await still("too-large"); p.pinched(0, .ended, at: t); await wait(1000); check("past the largest, it comes back", m.coverSize == 240 && s.stray == 0)
+                m.zoom(-1); await ms(60); m.go(to: .artists); await wait(500); m.go(to: .albums); await wait(900); check("leaving part way is fine \(s.stray == 0 ? "" : s.why)", s.stray == 0)
+                m.zoom(-1); await ms(60); m.sort = .year; await wait(1100); check("so is sorting part way \(s.stray == 0 ? "" : s.why)", s.stray == 0); m.sort = .artist; await wait(700)
+                m.zoom(-1); await ms(60); m.go(s, 1); await wait(1000); m.close(); await wait(900); check("and opening an album \(s.stray == 0 ? "" : s.why)", s.stray == 0 && s.away == nil)
+                m.openArtist("Charli xcx"); await wait(1500); if let q = v.pages.current as? ArtistPage { m.zoom(1); await ms(90); await still("artist"); await wait(900); check("an artist's albums too \(q.shelf.stray == 0 ? "" : q.shelf.why)", q.shelf.stray == 0) }
+                rest("end"); return NSApp.terminate(nil)
+            }
+            if only == "covers" { return await part50() }
             @_optimize(none) @MainActor func part14() async {
                 m.go(to: .albums); await wait(500); open(3); await ms(20); await still("corner-1"); await ms(60); await still("corner-2"); await ms(900); await still("corner-3"); m.close(); await ms(900); m.go(to: .home); await wait(500); open(0); await ms(110); await still("hero-open"); await ms(900); m.close(); await ms(110); await still("hero-close"); await ms(900)
                 m.go(to: .playlists); await wait(500); open(1); await ms(110); await still("list-open"); await ms(900); m.play(4); await ms(110); await still("bar-shrinking"); await ms(900); m.skip(1); await ms(110); await still("song-change"); await ms(900)
@@ -1363,6 +1381,13 @@ final class Bench: NSObject {
                 let songs = m.songs(one); check("each song is on this Mac", songs.allSatisfy { d.file($0).map { FileManager.default.fileExists(atPath: $0.path) } == true }); check("its menu removes it", titles(m.keeping(one)) == [Say.removeDownload])
                 m.close(); await wait(700); m.go(to: .home); await wait(700); b.gaps = []
                 check("Home has it", rail(Say.downloaded)?.entries.map(\.go) == [.record(one)]); await still("home")
+                // Drawn by the row itself, so a title that's there but can't be seen counts as missing.
+                @MainActor func titled(_ n: String) -> Int {
+                    guard let r = rail(n)?.enclosingScrollView, let l = r.superview?.subviews.first(where: { $0 !== r && !$0.isHidden && $0.frame.height == 34 && abs($0.frame.maxY - r.frame.minY + 4) < 1 }), let i = l.bitmapImageRepForCachingDisplay(in: l.bounds) else { return -1 }
+                    l.cacheDisplay(in: l.bounds, to: i)
+                    return stride(from: 0, to: i.pixelsWide, by: 2).reduce(0) { a, x in a + (0..<i.pixelsHigh).count { (i.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.5 } }
+                }
+                let marks = [Say.pickUpAgain, Say.downloaded, Say.newlyAdded].map(titled); check("every row's name shows (\(marks))", marks.allSatisfy { $0 > 100 })
                 d.keep(two); await wait(150); await still("home-new"); check("the newest is first", rail(Say.downloaded)?.entries.map(\.go) == [.record(two), .record(one)])
                 await until(10) { d.progress(two) > 0.4 }; await still("home-half"); print("  words \(m.arriving(.record(two)))")
                 let single = m.songs(three)[1]; d.keep(single); await wait(500); await still("home-songs"); check("a single song has a tile", rail(Say.downloaded)?.entries.first?.go == .collection(.picked))
@@ -1384,7 +1409,7 @@ final class Bench: NSObject {
                 m.go(to: .artists); await wait(700); if !v.pages.current.shelves[0].entries.isEmpty { open(0); await wait(1200); await still("offline-artist"); m.back(); await wait(500) }
                 for c in "a" { press(String(c)) }; await wait(500); await still("offline-search"); check("search finds only what's here", !m.hits.isEmpty && m.hits.count < 40); m.endSearch(); await wait(400)
                 m.go(to: .home); await wait(700); let r = rail(Say.downloaded)!; m.go(r, 0); await wait(800); await still("songs"); check("the Songs page opens", v.pages.current is SongsPage)
-                m.back(); await wait(700); m.staysOffline = false; await wait(1000); check("Newly added is back", rail(Say.newlyAdded) != nil); await still("online")
+                m.back(); await wait(700); m.staysOffline = false; await wait(1000); check("Newly added is back, with its name", titled(Say.newlyAdded) > 100); await still("online")
                 m.pretend(.none); check("losing the connection counts too", await until(12) { m.offline && !m.staysOffline }); await wait(600); await still("no-connection"); m.pretend(.wifi); await until(3) { !m.offline }
                 SettingsWindow.show(m, quiet: true); await wait(900); let sw = SettingsWindow.open!; picture(sw, "\(mark)/settings.png"); check("Settings knows how much", sw.keys.used > 0); sw.keys.clearing = true; await wait(500); picture(sw, "\(mark)/settings-ask.png")
                 sw.keys.clear(m); await wait(500); picture(sw, "\(mark)/settings-none.png"); check("Remove all removes all", d.bytes == 0 && d.wants.isEmpty && rail(Say.downloaded) == nil); sw.close(); await wait(500); await still("home-none")
@@ -1408,11 +1433,6 @@ final class Bench: NSObject {
                 await tell("slow=1"); m.go(to: .albums); await wait(700); let g = v.pages.current.shelves[0], at = g.entries.firstIndex { $0.go == .record(one) }!
                 _ = v.pages.current.reveal(g, at); m.go(g, at); await wait(900); await click(967, 162); check("clicking Download starts it", d.state(one) != .none); await until(30) { d.state(one) == .done }; m.close(); await wait(600)
                 m.go(to: .home); await wait(800); await still("before")
-                let y = v.pages.current.place(v.pages.current.shelves.first { $0.name == Say.downloaded }!, 0).minY - 19
-                NSApp.postEvent(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 998, y: v.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false); await wait(40)
-                NSApp.postEvent(NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: 998, y: v.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
-                check("clicking Go Offline does", await until(2) { m.staysOffline }); for i in 0..<4 { await still("away\(i)") }; await wait(Int(900 * slow)); await still("away")
-                await click(998, v.pages.current.place(v.pages.current.shelves.first { $0.name == Say.downloaded }!, 0).minY - 19); check("and Go Online comes back", !m.staysOffline); for i in 0..<3 { await still("back\(i)") }; await wait(Int(900 * slow)); await still("back")
                 await tell("slow=0"); let artist = few[0].artist; m.download(radio: artist, shown: true); check("a radio comes too", await until(50) { d.state(radio: artist) == .done }); await wait(500); await still("radio")
                 m.staysOffline = true; await wait(600); m.startRadio(artist); await wait(700); check("and plays offline", m.player.song.map { m.canPlay($0.track) } == true); if m.player.playing { m.toggle() }; m.staysOffline = false
                 await tell("slow=1"); d.keep(long); await until(20) { d.progress(long) > 0.3 }; print("  quitting at \(Int(d.progress(long) * 100))%"); NSApp.terminate(nil)

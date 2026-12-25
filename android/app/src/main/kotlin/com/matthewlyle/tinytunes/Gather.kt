@@ -76,7 +76,7 @@ private class Letter0(val look: TextLayoutResult, val at: Offset, val wait: Floa
 @Composable private fun Gathered(x: Gathering) {
     val window = LocalWindowInfo.current.containerSize; val density = LocalDensity.current; val g = density.density; val w = window.width.toFloat(); val h = window.height.toFloat()
     val side = min(250 * g, w - 100 * g); val box = Rect(Offset((w - side) / 2, (h - side) * 0.35f), Size(side, side)); val one = x.top.size == 1
-    val c = music.colours(x.top.firstOrNull()); val wash = remember { music.art.wash(x.top.firstOrNull(), c) }
+    val c = music.colours(x.top.firstOrNull())
     fun part(i: Int, r: Rect) = if (one) r else Rect(Offset(r.left + i % 2 * r.width / 2, r.top + i / 2 * r.height / 2), Size(r.width / 2, r.height / 2))
     val cards = remember {
         (x.rest + x.top).mapIndexed { i, a ->
@@ -127,7 +127,7 @@ private class Letter0(val look: TextLayoutResult, val at: Offset, val wait: Floa
     BackHandler { skip = true }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { skip = true } }.clearAndSetSemantics { }) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.88f * dark.value * (1 - fade.value) }.background(Color.Black))
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = glow.value * (1 - fade.value) }.drawBehind { wash(wash) })
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = glow.value * (1 - fade.value) }.background(Color.Black))
         if (!leaving) for (k in cards) key(k) {
             Box(Modifier.graphicsLayer {
                 val p = k.go.value; val at = Offset(mix(k.start.x, k.to.center.x, p), mix(k.start.y, k.to.center.y, p))
@@ -142,8 +142,8 @@ private class Letter0(val look: TextLayoutResult, val at: Offset, val wait: Floa
         }
         val gone = { (1 - fade.value * 2.6f).coerceIn(0f, 1f) }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = gone() }.drawBehind {
-            for (l in letters) if (l.show.value > 0) withTransform({ translate(l.at.x, l.at.y + l.look.size.height * 0.4f * (1 - l.go.value)); val s = mix(0.8f, 1f, l.go.value); scale(s, s, Offset(l.look.size.width / 2f, l.look.size.height / 2f)) }) { drawText(l.look, c.ink, alpha = l.show.value) }
+            for (l in letters) if (l.show.value > 0) withTransform({ translate(l.at.x, l.at.y + l.look.size.height * 0.4f * (1 - l.go.value)); val s = mix(0.8f, 1f, l.go.value); scale(s, s, Offset(l.look.size.width / 2f, l.look.size.height / 2f)) }) { drawText(l.look, Color.White, alpha = l.show.value) }
         })
-        Words(Say.songs(n), round(20, digits = true, align = TextAlign.Center), c.dim, Modifier.graphicsLayer { translationY = box.bottom + 24 * g + (letters.firstOrNull()?.look?.size?.height ?: 0) + 6 * g; alpha = number.value * gone() }.fillMaxWidth())
+        Words(Say.songs(n), round(20, digits = true, align = TextAlign.Center), Color(0xFFABABAB), Modifier.graphicsLayer { translationY = box.bottom + 24 * g + (letters.firstOrNull()?.look?.size?.height ?: 0) + 6 * g; alpha = number.value * gone() }.fillMaxWidth())
     }
 }

@@ -47,7 +47,8 @@ struct DownloadButton: View {
     private func label(_ icon: String?, _ text: String) -> some View {
         HStack(spacing: 6) {
             if let icon { Image(systemName: icon).font(.system(size: 12, weight: .bold)).frame(width: 14).transition(.opacity) }
-            Text(text).font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit().fixedSize()
+            // It changes at once. Blended, two counts are drawn over each other and neither can be read.
+            Text(text).font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit().fixedSize().contentTransition(.identity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
