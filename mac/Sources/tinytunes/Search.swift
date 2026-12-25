@@ -81,7 +81,7 @@ private struct Results: View {
 
     private func help(_ h: Hit?) -> String {
         switch h?.kind {
-        case nil: Say.nothingInLibraryMatches
+        case nil: model.noHits
         case .artist, .collection: Say.returnOpens
         case .song: Say.returnPlays
         case .record, .playlist: Say.returnDoesAll

@@ -6,6 +6,8 @@ struct Heading {
     var count: Int? = nil
     var back: (() -> Void)? = nil
     var sorts = false
+    /// Words for an empty page.
+    var none: String?
     /// Which list it is, because each has an order of its own.
     var list: Tab?
 
@@ -97,6 +99,10 @@ class Page: NSScrollView {
     func resize(_ least: CGFloat) {}
     func fadeHead() { NSAnimationContext.runAnimationGroup { $0.duration = 0.12 * slow; head.animator().alphaValue = 0 } }
     func moveUp() -> Bool { false }
+    /// What can play has changed.
+    func regather(moving: Bool) {}
+    /// What's downloaded has changed.
+    func kept(moving: Bool) {}
 
     @objc func moved() {
         edge.show((contentView.bounds.minY - 6) / 34)
@@ -229,14 +235,23 @@ final class GridPage: Page {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func regather(moving: Bool) { show(moving: moving) }
+    /// The filter counts downloads, and the page can be showing only those.
+    override func kept(moving: Bool) {
+        guard let filter else { return }
+        if filter.downloaded { show(moving: moving) } else { _ = model.entries(listing, .artist, filter) }
+    }
+
     func show(moving: Bool = false) {
-        var l = model.entries(listing, list.map(model.order) ?? .artist, filter)
-        let was = (heading.count, isEmpty)
-        isEmpty = list == .playlists && l.isEmpty && !model.lists.library.albums.isEmpty
+        let offline = model.offline
+        var l = model.here(model.entries(listing, list.map(model.order) ?? .artist, filter))
+        let was = (heading.count, isEmpty, heading.none)
+        isEmpty = list == .playlists && l.isEmpty && !model.lists.library.albums.isEmpty && !offline
         heading.count = isEmpty ? nil : filter?.total ?? l.count
-        heading.sorts = list != nil && !isEmpty
-        if heading.count != was.0 || isEmpty != was.1 { top() }
-        if list == .playlists, !l.isEmpty { l.append(.new) }
+        heading.none = offline && l.isEmpty && filter?.isOn != true ? list.offline : nil
+        heading.sorts = list != nil && !isEmpty && heading.none == nil
+        if heading.count != was.0 || isEmpty != was.1 || heading.none != was.2 { top() }
+        if list == .playlists, !l.isEmpty, !offline { l.append(.new) }
         place(l, moving: moving)
         if isEmpty { start() } else if starter != nil { starter?.removeFromSuperview(); (starter, picking) = (nil, nil) }
     }
@@ -279,7 +294,7 @@ final class GridPage: Page {
         starter?.frame = CGRect(origin: .zero, size: bounds.size)
     }
 
-    private var needsRoom: Bool { heading.sorts && model.sorting || filter?.isOpen(model) == true || filter.map { $0.isOn && $0.left == 0 } == true }
+    private var needsRoom: Bool { heading.sorts && model.sorting || filter?.isOpen(model) == true || filter.map { $0.isOn && $0.left == 0 } == true || heading.none != nil }
 
     override func resize(_ least: CGFloat) {
         shelf.shape = .grid(least)
@@ -363,6 +378,14 @@ private final class Rail: NSScrollView {
     }
     required init?(coder: NSCoder) { fatalError() }
     @objc func moved() { shelf.fill(contentView.bounds) }
+    /// Sizes the row, and gives it its covers.
+    func lay(_ side: CGFloat, width: CGFloat) {
+        shelf.shape = .row(side)
+        let s = shelf.arrange(width: width)
+        frame.size = CGSize(width: width, height: s.height)
+        shelf.frame = CGRect(origin: .zero, size: s)
+        moved()
+    }
     private var sideways = false
     override func scrollWheel(with e: NSEvent) {
         if e.phase == .began || e.phase.isEmpty && e.momentumPhase.isEmpty { sideways = abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) }
@@ -371,19 +394,25 @@ private final class Rail: NSScrollView {
 }
 
 final class HomePage: Page {
-    private let again: Rail, new: Rail
+    private let again: Rail, saved: Rail, new: Rail
+    /// Each row's name is a view of its own, so it can move together with the row.
+    private var names: [ObjectIdentifier: NSHostingView<AnyView>] = [:]
     private var rest: [(list: Tab, rail: Rail)] = []
-    override var shelves: [Shelf] { dealt + rest.map(\.rail.shelf) }
+    override var shelves: [Shelf] { [again.shelf] + (saved.shelf.entries.isEmpty ? [] : [saved.shelf]) + [new.shelf] + rest.map(\.rail.shelf) }
     /// The rows whose covers fly in with a new library. The others fade in.
     var dealt: [Shelf] { [again.shelf, new.shelf] }
     override var title: TitleFlight.Shown? { title(model.libraryName, nil) }
 
     init(model: Model) {
         again = Rail(model: model)
+        saved = Rail(model: model)
         new = Rail(model: model)
         super.init(model: model)
-        paper.addSubview(again)
-        paper.addSubview(new)
+        saved.shelf.keeps = true
+        for r in [again, saved, new] {
+            r.wantsLayer = true
+            paper.addSubview(r)
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -391,17 +420,54 @@ final class HomePage: Page {
         didSet {
             guard arriving != oldValue else { return }
             arrange()
-            for r in rest { quietly { r.rail.layer!.fade(from: arriving ? 0 : r.rail.layer!.opacity, to: arriving ? 0 : 1, 0.36) } }
+            for r in rest + [(list: .home, rail: saved)] { quietly { r.rail.layer!.fade(from: arriving ? 0 : r.rail.layer!.opacity, to: arriving ? 0 : 1, 0.36) } }
         }
     }
 
-    func show(_ a: [Entry], _ n: [Entry], _ lists: [(Tab, [Entry])]) {
-        again.shelf.show(a)
-        new.shelf.show(n)
-        show(lists)
+    func show(_ a: [Entry], _ s: [Entry], _ n: [Entry], _ lists: [(Tab, [Entry])], moving: Bool = false) {
+        slide(moving) { put in
+            put(again, a)
+            put(saved, s)
+            put(new, n)
+            show(lists, put)
+        }
     }
 
-    func show(_ lists: [(Tab, [Entry])]) {
+    func show(saved l: [Entry], moving: Bool) { slide(moving) { put in put(saved, l) } }
+
+    func show(_ lists: [(Tab, [Entry])]) { slide(false) { put in show(lists, put) } }
+
+    /// Changes some rows. The rows under one that comes or goes slide to their new places.
+    private func slide(_ moving: Bool, _ change: ((Rail, [Entry]) -> Void) -> Void) {
+        let moving = moving && !isHiddenOrHasHiddenAncestor && window != nil && bounds.width > 0 && !arriving
+        guard moving else {
+            change { $0.shelf.show($1) }
+            return arrange()
+        }
+        let side = Self.side(bounds.height), all = [again, saved, new] + rest.map(\.rail)
+        let was = Dictionary(uniqueKeysWithValues: all.filter { !$0.isHidden }.map { r in (ObjectIdentifier(r), (row: Self.spot(r), name: names[ObjectIdentifier(r)].map(Self.spot))) })
+        quietly {
+            change { rail, l in
+                if rail.isHidden || !rail.shelf.shows(l) { rail.shelf.change(to: l, scrolled: 0, height: rail.bounds.height) { rail.lay(side, width: bounds.width) } }
+            }
+            place(moving: true)
+            for rail in [again, saved, new] + rest.map(\.rail) where !rail.isHidden {
+                let name = names[ObjectIdentifier(rail)]!.layer!, going = rail.shelf.entries.isEmpty
+                if going { name.fade(from: 1, to: 0, 0.2) }
+                guard let from = was[ObjectIdentifier(rail)] else {
+                    for l in [rail.layer!, name] { l.fade(from: 0, to: 1, 0.25, after: 0.1) }
+                    continue
+                }
+                if going || model.calm { continue }
+                for (l, y) in [(rail.layer!, from.row), (name, from.name ?? name.position)] where abs(y.y - l.position.y) > 0.5 { l.spring("position", y, l.position, time: 0.42) }
+            }
+        }
+        CATransaction.flush()
+    }
+
+    private static func spot(_ v: NSView) -> CGPoint { (v.layer!.presentation() ?? v.layer!).position }
+
+    private func show(_ lists: [(Tab, [Entry])], _ put: (Rail, [Entry]) -> Void) {
         for r in rest where !lists.contains(where: { $0.0 == r.list }) { r.rail.removeFromSuperview() }
         rest = lists.map { t, e in
             let rail = rest.first { $0.list == t }?.rail ?? Rail(model: model)
@@ -409,10 +475,9 @@ final class HomePage: Page {
                 rail.wantsLayer = true
                 paper.addSubview(rail)
             }
-            rail.shelf.show(e)
+            put(rail, e)
             return (t, rail)
         }
-        arrange()
     }
 
     private static func side(_ high: CGFloat) -> CGFloat { min(148, max(112, ((high - 430) / 2).rounded())) }
@@ -428,33 +493,79 @@ final class HomePage: Page {
 
     override func arrange() {
         guard bounds.width > 0 else { return }
-        let side = Self.side(bounds.height), margin = (bounds.width * 0.05).rounded()
-        var y: CGFloat = 140, titles: [(name: String, list: Tab?, y: CGFloat)] = []
-        for (rail, name, list) in [(again, Say.pickUpAgain, nil), (new, Say.newlyAdded, nil)] + rest.map({ ($0.rail, $0.list.name, $0.list) }) as [(Rail, String, Tab?)] {
-            rail.isHidden = rail.shelf.entries.isEmpty
-            if rail.isHidden { continue }
-            titles.append((name, list, y))
+        for rail in [again, saved, new] + rest.map(\.rail) { rail.lay(Self.side(bounds.height), width: bounds.width) }
+        place(moving: false)
+    }
+
+    private func place(moving: Bool) {
+        let margin = (bounds.width * 0.05).rounded(), arriving = arriving, model = model
+        var y: CGFloat = 140, bare = true
+        for (rail, name, list) in [(again, Say.pickUpAgain, nil), (saved, Say.downloaded, nil), (new, Say.newlyAdded, nil)] + rest.map({ ($0.rail, $0.list.name, $0.list) }) as [(Rail, String, Tab?)] {
+            let label = names[ObjectIdentifier(rail)] ?? {
+                let v = NSHostingView(rootView: AnyView(EmptyView()))
+                v.sizingOptions = []
+                v.safeAreaRegions = []
+                v.wantsLayer = true
+                names[ObjectIdentifier(rail)] = v
+                paper.addSubview(v)
+                return v
+            }()
+            if rail.shelf.entries.isEmpty {
+                if moving, !rail.isHidden {
+                    // Its covers fade before the row goes.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * slow) { [weak rail, weak label] in
+                        guard let rail, rail.shelf.entries.isEmpty else { return }
+                        rail.isHidden = true
+                        label?.isHidden = true
+                    }
+                } else { (rail.isHidden, label.isHidden) = (true, true) }
+                continue
+            }
+            (rail.isHidden, label.isHidden, bare) = (false, false, false)
             rail.shelf.name = name
-            rail.shelf.shape = .row(side)
-            let s = rail.shelf.arrange(width: bounds.width)
-            rail.frame = CGRect(x: 0, y: y + 34, width: bounds.width, height: s.height)
-            rail.shelf.frame = CGRect(origin: .zero, size: s)
-            rail.moved()
+            label.rootView = AnyView(Group {
+                if let list { RowName(name: name) { model.go(to: list) } } else if rail === saved { SavedName() } else { Text(name).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).accessibilityAddTraits(.isHeader) }
+            }
+            .padding(.horizontal, margin).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34)
+            .offset(y: arriving ? 8 : 0).opacity(arriving ? 0 : 1).animation(arriving ? nil : .smooth(duration: 0.36 * slow), value: arriving).environment(model))
+            label.frame = CGRect(x: 0, y: y - 4, width: bounds.width, height: 34)
+            rail.setFrameOrigin(CGPoint(x: 0, y: y + 34))
             y = rail.frame.maxY + 18
         }
-        let arriving = arriving, model = model
+        let empty = bare && model.offline
         head.rootView = AnyView(ZStack(alignment: .topLeading) {
-            HeadingView(heading: Heading(title: model.libraryName))
-            ForEach(titles, id: \.name) { t in
-                Group {
-                    if let l = t.list { RowName(name: t.name) { model.go(to: l) } } else { Text(t.name).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white).accessibilityAddTraits(.isHeader) }
-                }
-                .padding(.leading, margin).offset(y: t.y + (arriving ? 8 : 0))
-                .opacity(arriving ? 0 : 1).animation(arriving ? nil : .smooth(duration: 0.36 * slow), value: arriving)
-            }
+            HeadingView(heading: Heading(title: model.libraryName, none: empty ? Say.offlineAlbums : nil))
+            if empty, model.staysOffline { OfflinePill().frame(maxWidth: .infinity, maxHeight: .infinity).offset(y: 44) }
         }.environment(model))
-        head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: y)
+        head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: empty ? bounds.height : 140)
         paper.setFrameSize(NSSize(width: bounds.width, height: max(bounds.height, y + 72)))
+    }
+}
+
+/// The name of the row with your downloads. The button beside it leaves only them.
+private struct SavedName: View {
+    @Environment(Model.self) private var model
+    var body: some View {
+        HStack(spacing: 9) {
+            Text(Say.downloaded).font(.system(size: 22, weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
+            Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).accessibilityHidden(true)
+            Spacer(minLength: 0)
+            // Without a connection there's nothing to choose.
+            if !model.offline || model.staysOffline { OfflinePill().padding(.vertical, -4) }
+        }
+        .foregroundStyle(.white).focusEffectDisabled()
+    }
+}
+
+private struct OfflinePill: View {
+    @Environment(Model.self) private var model
+    var body: some View {
+        let on = model.staysOffline
+        Button { model.staysOffline.toggle() } label: {
+            Text(on ? Say.goOnline : Say.goOffline).font(.system(size: 14, weight: .semibold, design: .rounded)).fixedSize().foregroundStyle(on ? .black : .white)
+                .padding(.horizontal, 13).frame(height: 30).background(.white.opacity(on ? 1 : 0.12), in: .capsule).contentShape(.capsule)
+        }
+        .buttonStyle(Dip(on ? .black : .white)).accessibilityHint(on ? "" : Say.offlineWhy)
     }
 }
 
@@ -548,6 +659,15 @@ final class Pages: NSView {
         current.layer!.opacity = 1
     }
 
+    func regather(moving: Bool) { for case let p as Page in subviews { p.regather(moving: moving && p === current) } }
+
+    func kept() { for case let p as Page in subviews { p.kept(moving: p === current && !model.isOpen) } }
+
+    func pushSongs(back: @escaping () -> Void) {
+        let p = SongsPage(model: model, back: back)
+        push(p, from: nil) { p.settle() }
+    }
+
     func lists(_ t: Tab) -> [GridPage] { subviews.compactMap { $0 as? GridPage }.filter { $0.list == t } }
 
     func push(_ t: Tab, back: @escaping () -> Void) {
@@ -620,7 +740,7 @@ final class Pages: NSView {
     }
 }
 
-private struct HeadingView: View {
+struct HeadingView: View {
     @Environment(Model.self) private var model
     let heading: Heading
     var filter: Filter?
@@ -633,6 +753,9 @@ private struct HeadingView: View {
         ZStack(alignment: .topTrailing) {
             if heading.sorts && model.sorting || filter?.isOpen(model) == true {
                 Button { model.menu = nil } label: { Color.clear.contentShape(.rect) }.buttonStyle(Still()).accessibilityHidden(true)
+            }
+            if let none = heading.none {
+                Text(none).font(.system(size: 16, design: .rounded)).foregroundStyle(Color(white: 0.67)).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
             }
             if let filter, filter.isOn, filter.left == 0 {
                 VStack(spacing: 16) {
@@ -721,5 +844,17 @@ private struct MenuRow: View {
                 .font(.system(size: 16, design: .rounded)).padding(.horizontal, 14).frame(height: 40).background(.white.opacity(over ? 0.12 : 0), in: .rect(cornerRadius: 12)).contentShape(.rect)
         }
         .buttonStyle(Still()).onHover { over = $0 }.accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+private extension Tab? {
+    /// What a list says when nothing on it is downloaded.
+    var offline: String {
+        switch self {
+        case .artists: Say.offlineArtists
+        case .playlists: Say.offlinePlaylists
+        case .collections: Say.offlineCollections
+        default: Say.offlineAlbums
+        }
     }
 }

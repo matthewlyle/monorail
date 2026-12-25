@@ -1,8 +1,8 @@
+import Foundation
 import Observation
-import UIKit
 
-/// Albums, playlists, artist radios and single songs kept on this phone, with their songs' own files. Each library has its own folder, because servers reuse the same numbers.
-/// The engine says which songs are needed, and iOS does the fetching, so it carries on while the app is closed.
+/// Albums, playlists, artist radios and single songs kept on this device, with their songs' own files. Each library has its own folder, because servers reuse the same numbers.
+/// The engine says which songs are needed, and the system does the fetching, so it carries on while the app is closed.
 @Observable final class Downloads {
     /// Something you chose to keep.
     struct Want: Decodable, Hashable {
@@ -50,10 +50,13 @@ import UIKit
     private(set) var whole: Set<String> = []
     /// Songs that are here because something you chose needs them.
     private var kept: Set<String> = []
-    var roams = settings.bool(forKey: "mobileDownloads") { didSet { settings.set(roams, forKey: "mobileDownloads"); restart() } }
+    /// Only an iPhone has mobile data.
+    var roams = !Device.roams || settings.bool(forKey: "mobileDownloads") { didSet { settings.set(roams, forKey: "mobileDownloads"); restart() } }
     @ObservationIgnored var changed: () -> Void = {}
+    /// A song you picked by itself has arrived.
+    @ObservationIgnored var landed: (Track) -> Void = { _ in }
 
-    @ObservationIgnored private weak var owner: Model?
+    @ObservationIgnored private weak var owner: Portable?
     @ObservationIgnored private var songs: [Want: [Track]] = [:]
     /// Songs that come with something else you chose, so they can't be removed one at a time.
     @ObservationIgnored private var covered: Set<String> = []
@@ -64,21 +67,25 @@ import UIKit
     @ObservationIgnored private var shelf: Shelfmark?
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     @ObservationIgnored private var tries: [String: Int] = [:]
-    /// iOS has said what it was still fetching.
+    /// The system has said what it was still fetching.
     @ObservationIgnored private var ready = false
     @ObservationIgnored private var feeding = false
     @ObservationIgnored private let base = (ProcessInfo.processInfo.environment["TINYTUNES_FOLDER"].map { URL(filePath: $0) } ?? URL.applicationSupportDirectory.appending(path: "tinytunes")).appending(path: "songs")
     @ObservationIgnored private var catcher: Catcher!
     @ObservationIgnored private var session: URLSession!
 
-    func start(_ m: Model) {
+    func start(_ m: Portable) {
         owner = m
+        // Everything in it can be fetched again, so it stays out of backups.
+        var folder = base.deletingLastPathComponent(), v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        try? folder.setResourceValues(v)
         catcher = Catcher(base: base)
         catcher.moved = { [weak self] l in self?.moved(l) }
         catcher.ended = { [weak self] e in self?.ended(e) }
-        let c = URLSessionConfiguration.background(withIdentifier: "com.matthewlyle.tinytunes.songs")
+        let c = URLSessionConfiguration.background(withIdentifier: "com.matthewlyle.tinytunes.songs" + (testing ? ".test" : ""))
         c.httpMaximumConnectionsPerHost = 2
-        c.sessionSendsLaunchEvents = true
+        c.sessionSendsLaunchEvents = Device.roams
         c.httpAdditionalHeaders = ["X-Plex-Product": Say.app]
         session = URLSession(configuration: c, delegate: catcher, delegateQueue: nil)
         open()
@@ -279,7 +286,7 @@ import UIKit
         return "\(t.id)_\(t.part.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }).\(end.isEmpty ? "audio" : end)"
     }
 
-    /// Hands iOS the songs that are missing, a few at a time so nothing on screen waits.
+    /// Hands the system the songs that are missing, a few at a time so nothing on screen waits.
     private func feed() {
         guard ready, !feeding, owner?.staysOffline == false, owner?.mayDownload == true, let shelf, shelf == owner?.shelfmark, !full, tasks.count < 200 else { return }
         let l = songs(missing: min(12, 200 - tasks.count))
@@ -357,10 +364,7 @@ import UIKit
             tell("landed")
             if tight { tight = tell("swap") }
             if was != (some, whole) { changed() }
-            if let t = wants.first(where: { $0.song == id }).flatMap({ songs[$0]?.first }), !isCovered(t), UIApplication.shared.applicationState == .active {
-                Touch.done()
-                announce(Say.downloadedThing(t.title))
-            }
+            if let t = wants.first(where: { $0.song == id }).flatMap({ songs[$0]?.first }), !isCovered(t) { landed(t) }
         case .stopped: break
         case .full where mine:
             log.error("no space for a song")
@@ -382,7 +386,7 @@ import UIKit
     func woken(_ done: @escaping () -> Void) { catcher.woken(done) }
 }
 
-/// What a song on its way is, and where it goes. iOS gives this back after the app was closed.
+/// What a song on its way is, and where it goes. The system gives this back after the app was closed.
 nonisolated struct Tag: Sendable {
     let key: String, track: String, name: String
     init(key: String, track: String, name: String) { (self.key, self.track, self.name) = (key, track, name) }

@@ -87,33 +87,12 @@ final class TileCell: UICollectionViewCell {
     override func updateProperties() {
         super.updateProperties()
         guard keeps, let e = entry else { return }
-        let (left, words) = arriving(e.go), was = missing
+        let (left, words) = model.arriving(e.go), was = missing
         missing = left
         sub.text = words ?? e.sub
         accessibilityLabel = [e.title, e.sub, words].compactMap(\.self).joined(separator: ", ").replacingOccurrences(of: dot, with: ", ")
         lower()
         if was > 0, left == 0, !model.calm { box.layer.spring("transform.scale", 1.06, 1, time: 0.5, bounce: 0.4) }
-    }
-
-    private func arriving(_ g: Go) -> (Double, String?) {
-        let d = model.downloads
-        if case .artist(let a) = g { return left(d.state(radio: a), d.progress(radio: a)) }
-        guard case .record(let r) = g else {
-            let l = model.picked, here = l.count { d.mark($0) == .here }
-            return (0, here == l.count ? nil : Say.of(here, Say.songs(l.count)))
-        }
-        return left(d.state(r), d.progress(r))
-    }
-
-    private func left(_ s: Downloads.State, _ p: Double) -> (Double, String?) {
-        let left = max(0.001, 1 - p)
-        return switch s {
-        case .none, .done: (0, nil)
-        case .going(let n, let all): (left, Say.of(n, all))
-        case .waiting: (left, model.downloads.needsWiFi ? Say.waitingWiFi : Say.waiting)
-        case .stuck: (left, Say.couldntFinish)
-        case .full: (left, Say.noSpace)
-        }
     }
 
     private func lower() { dark.frame = CGRect(x: 0, y: 0, width: veil.bounds.width, height: veil.bounds.height * missing) }

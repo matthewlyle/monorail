@@ -204,10 +204,9 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 
 **Built 22 December 2026.** Matt has it working by voice on their iPhone. The simulator has no Siri to talk to, so changes here need trying on the phone.
 
-- Siri hands over the words and Monorail' own search finds the match, so any name in the library works. It understands artists, albums, songs, playlists, "radio", "by", and "play next" or "add to queue".
+- Siri hands over the words and Monorail's own search finds the match, so any name in the library works. It understands artists, albums, songs, playlists, "radio", "by", and "play next" or "add to queue".
 - It answers both of Apple's ways of asking: the standard one every music app has (`INPlayMediaIntent`), and the newer one in iOS 27. The first build only had the newer one, and on the iPhone Siri said Monorail didn't support "Play Mogwai radio in Monorail". Adding the standard one fixed it.
 - Monorail asks once whether Siri may be used. The standard way doesn't work without that.
-- Siri also knows the app as "Tiny Tunes", in two words.
 - No names are handed to iOS to learn. "Play Monorail" is the only fixed phrase, and the only one in the Shortcuts app. It carries on with what's paused, or with the first album on Home, at the song it was left at.
 - Without a connection it plays what's downloaded.
 - Monorail doesn't shuffle, so asking Siri to shuffle plays in order.
@@ -227,7 +226,7 @@ The large album on Home shows a pause sign, the time you stopped at and the song
 
 **Built 23 December 2026.** Searching from the Home Screen finds artists, albums, playlists and collections, with their pictures, and opens them in Monorail.
 
-- "Search in App" carries the words into Monorail' own search, which also has songs. Songs aren't in Spotlight itself, because more than 10,000 of them would crowd out the albums.
+- "Search in App" carries the words into Monorail's own search, which also has songs. Songs aren't in Spotlight itself, because more than 10,000 of them would crowd out the albums.
 - iOS decides where Monorail sits among the results. For a well-known name, the web and Apple's own results can come first.
 - iOS is told about the library a few seconds after Monorail opens, and after that only about what changed. Signing out, or changing library, clears it.
 - Photos of artists come over Wi-Fi only. Until then their newest album stands in.

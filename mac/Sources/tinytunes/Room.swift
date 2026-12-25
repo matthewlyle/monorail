@@ -52,13 +52,15 @@ private struct Songs: View {
                             Name(artist: artist, colours: c)
                             if let y = album.year { Text(dot + String(y)).accessibilityLabel(String(y)) }
                         } else { Text(record.isLiked ? Say.songs(model.lists.liked?.count ?? 0) : now.line).contentTransition(.numericText()) }
-                        if own, let p = model.playlist(record) { Spacer(minLength: 12); Dots(playlist: p, ink: c.ink).padding(.vertical, -6) }
+                        Spacer(minLength: 12)
+                        DownloadButton(record: record, colours: c).id(record.id).padding(.vertical, -6)
+                        if own, !model.offline, let p = model.playlist(record) { Dots(playlist: p, ink: c.ink).padding(.vertical, -6) }
                     }
                     .lineLimit(1).font(.system(size: 20, design: .rounded)).foregroundStyle(c.dim).padding(.top, 6).padding(.bottom, 18)
                     LazyVStack(spacing: 0) {
                         // The same song can be in a playlist twice, so its place is its identity.
                         ForEach(Array(zip(model.keys, model.tracks).enumerated()), id: \.element.0) { i, x in
-                            if own { row(x.1, i, c).modifier(Movable(hand: hand, key: x.0, at: i, ink: c.ink) { lift(x.0, i, $0) } dropped: { drop(x.1) }) } else { row(x.1, i, c) }
+                            if own, !model.offline { row(x.1, i, c).modifier(Movable(hand: hand, key: x.0, at: i, ink: c.ink) { lift(x.0, i, $0) } dropped: { drop(x.1) }) } else { row(x.1, i, c) }
                         }
                     }
                     if let day = record.kind == .album ? album.released : nil { Text(day).font(.system(size: 15, design: .rounded)).foregroundStyle(c.dim).padding(.top, 18) }
@@ -113,7 +115,7 @@ private struct Songs: View {
 
     private func row(_ t: Track, _ i: Int, _ c: Colours) -> Row {
         let cover = record.kind == .playlist ? model.lists.byID[t.album] : nil
-        return Row(track: t, number: i + 1, on: model.pick == i, colours: c, inLikes: record.isLiked, cover: cover, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) }, remove: model.isYours(record) ? { model.remove(song: i) } : nil)
+        return Row(track: t, number: i + 1, on: model.pick == i, colours: c, inLikes: record.isLiked, cover: cover, play: { model.play(i) }, add: { model.enqueue(song: i, next: $0) }, radio: { model.startRadio(t) }, remove: model.isYours(record) && !model.offline ? { model.remove(song: i) } : nil)
     }
 }
 
@@ -194,7 +196,7 @@ struct Row: View {
     @State var over = false
 
     var body: some View {
-        let liked = model.isLiked(track)
+        let liked = model.isLiked(track), mark = model.downloads.mark(track), can = model.canPlay(track)
         Button(action: play) {
             HStack(spacing: 14) {
                 if let cover {
@@ -205,32 +207,37 @@ struct Row: View {
                     }
                     .lineLimit(1)
                 } else {
-                    Text(number, format: .number).monospacedDigit().frame(width: 26, alignment: .trailing)
+                    Text(number, format: .number).monospacedDigit().scaleEffect(mark == .coming ? 0.4 : 1).opacity(mark == .coming ? 0 : 1)
+                        .overlay { if mark == .coming { Turning().transition(.opacity) } }
+                        .frame(width: 26, alignment: .trailing).animation(model.calm ? nil : .easeOut(duration: 0.22), value: mark == .coming)
                     Text(track.artist.map { track.title + dot + $0 } ?? track.title).fontWeight(on ? .semibold : .regular).lineLimit(1)
                 }
-                Spacer(minLength: inLikes ? 0 : 54)
+                Spacer(minLength: inLikes ? 0 : KeptMark.shows(track, model) ? 76 : 54)
                 if inLikes { Text(Liked.day(model.liked(track) ?? 0)).lineLimit(1).fixedSize().frame(minWidth: 68, alignment: .trailing).opacity(over ? 0 : 1) }
                 Text(clock(Double(track.ms) / 1000)).monospacedDigit().frame(minWidth: 40, alignment: .trailing)
             }
             .font(.system(size: 16, design: .rounded)).foregroundStyle(on || over ? colours.ink : colours.dim)
             .frame(height: cover == nil ? 34 : 54).contentShape(.rect)
             // One you stop liking stays until you leave, so a wrong click is easy to undo.
-            .opacity(inLikes && !liked && !over ? 0.45 : 1)
+            .opacity(!can ? 0.35 : inLikes && !liked && !over ? 0.45 : 1).animation(.easeOut(duration: 0.25), value: can)
+            .background { Landing(track: track, ink: colours.ink).padding(.leading, cover == nil ? 0 : -8).padding(.trailing, -8) }
         }
         .contextMenu {
             Button(Say.play, action: play)
             Button(Say.playNext) { add(true) }
             Button(Say.addToQueue) { add(false) }
-            AddMenu(model: model, songs: [track])
+            if !model.offline { AddMenu(model: model, songs: [track]) }
             Divider()
             Button(liked ? Say.unlike : Say.like) { model.like(track) }
             Button(Say.startRadio, action: radio)
             if let remove { Divider(); Button(Say.removeFromPlaylist, action: remove) }
+            KeepItems(l: model.keeping(track))
         }
         .buttonStyle(Still())
         .overlay(alignment: .trailing) {
             HStack(spacing: 0) {
-                if over {
+                KeptMark(track: track).foregroundStyle(on || over ? colours.ink : colours.dim).padding(.trailing, 8).opacity(can ? 1 : 0.35)
+                if over, can {
                     Button { add(false) } label: { Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(colours.ink).frame(width: 34, height: 34).contentShape(.rect) }
                         .buttonStyle(Dip(round: colours.ink)).help(Say.addToQueue).accessibilityLabel(Say.addSongToQueue(track.title))
                 }

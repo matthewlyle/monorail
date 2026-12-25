@@ -323,6 +323,29 @@ final class StageView: NSView {
         CATransaction.commit()
     }
 
+    /// Light passes over the cover once, when everything on it has been downloaded.
+    func shine() {
+        guard !model.calm, !box.isHidden, motion.to == 1 else { return }
+        let l = CAGradientLayer(), side = clip.bounds.width, a = CABasicAnimation(keyPath: "position.x")
+        l.colors = [0, 0.69, 0].map { CGColor(gray: 1, alpha: $0) }
+        l.locations = [0.42, 0.5, 0.58]
+        l.startPoint = CGPoint(x: 0, y: 0.27)
+        l.endPoint = CGPoint(x: 1, y: 0.73)
+        l.zPosition = 10
+        a.fromValue = -0.6 * side
+        a.toValue = 1.6 * side
+        a.duration = 0.9 * slow
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { l.removeFromSuperlayer() }
+        l.frame = clip.bounds.insetBy(dx: -0.4 * side, dy: -0.4 * side)
+        l.position.x = 1.6 * side
+        clip.addSublayer(l)
+        l.add(a, forKey: "shine")
+        CATransaction.commit()
+    }
+
     func recolour() {
         if let a = model.face, room.sublayers?.isEmpty != false { room.contents = WashPicture.of(a, model.colours(a)) }
     }

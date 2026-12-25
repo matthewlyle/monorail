@@ -10,7 +10,8 @@ struct Contents: View {
             case .ready:
                 Words(place: RoomPlace(s)).opacity(model.isOpen ? 1 : 0)
                     .animation(.easeOut(duration: (model.isOpen ? 0.16 : 0.08) * slow).delay(model.isOpen ? 0.08 * slow : 0), value: model.isOpen)
-                if model.lists.library.albums.isEmpty || model.trouble != nil && !model.isOpen { Note(size: s) }
+                if model.lists.library.albums.isEmpty || model.trouble != nil && !model.isOpen && !model.offline { Note(size: s) }
+                Away()
                 Bar()
                 SpeakerList()
             case .signedOut, .waiting, .choosing: EmptyView()
@@ -20,6 +21,23 @@ struct Contents: View {
         // The arrow keys have their own white ring.
         .focusEffectDisabled()
         .ignoresSafeArea().foregroundStyle(.white).preferredColorScheme(.dark)
+    }
+}
+
+/// Says there's no connection, or that you chose not to have one.
+private struct Away: View {
+    @Environment(Model.self) private var model
+    @State private var words = Say.offline
+    var body: some View {
+        let on = model.offline, now = model.staysOffline ? Say.offline : Say.noConnection
+        Text(on ? now : words).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(model.isOpen ? model.barInk.opacity(0.69) : Color(white: 0.67))
+            .frame(maxWidth: .infinity).frame(height: 18).padding(.top, 15).offset(y: on || model.calm ? 0 : -6).opacity(on ? 1 : 0)
+            .animation(.easeOut(duration: 0.25 * slow), value: on).allowsHitTesting(false).accessibilityHidden(!on)
+            .onChange(of: on, initial: true) { _, on in
+                guard on else { return }
+                words = now
+                announce(now)
+            }
     }
 }
 

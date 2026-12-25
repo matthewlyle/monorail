@@ -1338,6 +1338,86 @@ final class Bench: NSObject {
                 NSApp.terminate(nil)
             }
             if only == "hitch" { return await part42() }
+            /// Downloads, being offline and coming back, against the stand-in server.
+            @_optimize(none) @MainActor func part44() async {
+                // Pictures take long enough to hide what's really late, so the times come from a run without them.
+                let quick = ProcessInfo.processInfo.environment["TINYTUNES_SCENES"] == "none"
+                @MainActor func still(_ n: String) async { if !quick { picture(w, "\(mark)/\(n).png") }; await wait(100) }
+                let d = m.downloads, server = ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]!
+                @MainActor func tell(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: "\(server)/do?\(q)")!) }
+                @MainActor func rail(_ n: String) -> Shelf? { v.pages.current.shelves.first { !$0.entries.isEmpty && $0.name == n } }
+                @MainActor func titles(_ l: [Portable.Keeping]) -> [String] { l.map(\.name) }
+                @MainActor func press(_ c: String) { _ = m.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!) }
+                m.player.volume = 0; m.staysOffline = false; d.clear(); await tell("slow=1"); await until(5) { !m.isEmptyLibrary }; await wait(800)
+                check("no Downloaded row with nothing downloaded", rail(Say.downloaded) == nil)
+                let few = m.lists.library.albums.filter { $0.tracks > 5 && $0.tracks < 9 }, one = Lists.record(few[0]), two = Lists.record(few[1]), three = Lists.record(few[2])
+                m.start([one]); await wait(300); if m.player.playing { m.toggle() }
+                m.go(to: .albums); await wait(700)
+                let g = v.pages.current.shelves[0], at = g.entries.firstIndex { $0.go == .record(one) }!
+                _ = v.pages.current.reveal(g, at); m.go(g, at); await wait(900); await still("album")
+                check("nothing chosen yet", d.state(one) == .none && titles(m.keeping(one)) == [Say.download])
+                b.gaps = []; d.keep(one); await until(4) { if case .going(let n, _) = d.state(one) { n > 1 } else { false } }; await still("going")
+                check("its menu stops it", titles(m.keeping(one)) == [Say.stopDownloading])
+                check("all of it arrives", await until(40) { d.state(one) == .done }); await wait(350); await still("landed"); await wait(2400); await still("done")
+                print("  while downloading: late \(b.gaps.filter { $0 > b.due * 1.5 }.map { Int($0) })")
+                let songs = m.songs(one); check("each song is on this Mac", songs.allSatisfy { d.file($0).map { FileManager.default.fileExists(atPath: $0.path) } == true }); check("its menu removes it", titles(m.keeping(one)) == [Say.removeDownload])
+                m.close(); await wait(700); m.go(to: .home); await wait(700); b.gaps = []
+                check("Home has it", rail(Say.downloaded)?.entries.map(\.go) == [.record(one)]); await still("home")
+                d.keep(two); await wait(150); await still("home-new"); check("the newest is first", rail(Say.downloaded)?.entries.map(\.go) == [.record(two), .record(one)])
+                await until(10) { d.progress(two) > 0.4 }; await still("home-half"); print("  words \(m.arriving(.record(two)))")
+                let single = m.songs(three)[1]; d.keep(single); await wait(500); await still("home-songs"); check("a single song has a tile", rail(Say.downloaded)?.entries.first?.go == .collection(.picked))
+                await until(40) { d.state(two) == .done && d.mark(single) == .here }; await wait(800); await still("home-done"); print("  Home while downloading: late \(b.gaps.filter { $0 > b.due * 1.5 }.map { Int($0) })")
+                check("every tile is where it belongs", v.pages.current.shelves.allSatisfy { $0.stray == 0 })
+                let before = v.pages.current.shelves.filter { !$0.entries.isEmpty }.count
+                b.gaps = []; m.staysOffline = true; await wait(130); await still("offline-moving"); await wait(Int(900 * slow)); await still("offline")
+                print("  going offline: late \(b.gaps.filter { $0 > b.due * 1.5 }.map { Int($0) }), rows \(before) to \(v.pages.current.shelves.filter { !$0.entries.isEmpty }.count)")
+                check("Newly added has gone", rail(Say.newlyAdded) == nil); check("only what's here shows on Home", v.pages.current.shelves.allSatisfy { $0.entries.allSatisfy { m.can($0.go) } })
+                check("nothing strays", v.pages.current.shelves.allSatisfy { $0.stray == 0 })
+                v.pages.current.shelves.forEach { $0.selected = nil }; m.play(); await wait(600); check("Play on Home finds something that's here", m.player.song.map { m.canPlay($0.track) } == true); if m.player.playing { m.toggle() }; if m.isOpen { m.close(); await wait(600) }
+                m.go(to: .albums); await wait(800); check("Albums has only those three", v.pages.current.shelves[0].entries.count == 3); await still("offline-albums")
+                for t in m.tabs where t != .home && t != .albums { m.go(to: t); await wait(800); await still("offline-\(t)"); print("  \(t): \(v.pages.current.shelves[0].entries.count)") }
+                m.go(to: .albums); await wait(700); let s3 = v.pages.current.shelves[0], i3 = s3.entries.firstIndex { $0.go == .record(three) }!
+                open(i3); await wait(900); await still("offline-album"); check("a song that isn't here won't play", !m.canPlay(m.songs(three)[0]) && m.canPlay(single))
+                let was = m.player.song?.track.id; m.play(0); await wait(400); check("pressing it changes nothing", m.player.song?.track.id == was)
+                m.play(1); await wait(900); check("the one that's here plays", m.player.song?.track.id == single.id); if m.player.playing { m.toggle() }; m.close(); await wait(600)
+                m.showQueue(true); await wait(700); await still("offline-queue"); m.showQueue(false); await wait(500)
+                m.go(to: .artists); await wait(700); if !v.pages.current.shelves[0].entries.isEmpty { open(0); await wait(1200); await still("offline-artist"); m.back(); await wait(500) }
+                for c in "a" { press(String(c)) }; await wait(500); await still("offline-search"); check("search finds only what's here", !m.hits.isEmpty && m.hits.count < 40); m.endSearch(); await wait(400)
+                m.go(to: .home); await wait(700); let r = rail(Say.downloaded)!; m.go(r, 0); await wait(800); await still("songs"); check("the Songs page opens", v.pages.current is SongsPage)
+                m.back(); await wait(700); m.staysOffline = false; await wait(1000); check("Newly added is back", rail(Say.newlyAdded) != nil); await still("online")
+                m.pretend(.none); check("losing the connection counts too", await until(12) { m.offline && !m.staysOffline }); await wait(600); await still("no-connection"); m.pretend(.wifi); await until(3) { !m.offline }
+                SettingsWindow.show(m, quiet: true); await wait(900); let sw = SettingsWindow.open!; picture(sw, "\(mark)/settings.png"); check("Settings knows how much", sw.keys.used > 0); sw.keys.clearing = true; await wait(500); picture(sw, "\(mark)/settings-ask.png")
+                sw.keys.clear(m); await wait(500); picture(sw, "\(mark)/settings-none.png"); check("Remove all removes all", d.bytes == 0 && d.wants.isEmpty && rail(Say.downloaded) == nil); sw.close(); await wait(500); await still("home-none")
+                check("and every file", songs.allSatisfy { d.file($0) == nil }); check("nothing strays after", v.pages.current.shelves.allSatisfy { $0.stray == 0 })
+                m.staysOffline = true; await wait(800); await still("offline-nothing"); m.staysOffline = false; await wait(600)
+                await tell("noparts=1"); d.keep(three); check("a song that won't come says so", await until(20) { d.state(three) == .stuck }); await tell("noparts=0"); d.retry(); check("trying again works", await until(40) { d.state(three) == .done })
+                let pl = m.lists.library.playlists.first { $0.count > 3 && $0.count < 30 }.map { m.lists.record($0) }; await tell("slow=0"); if let pl { d.keep(pl); check("a playlist comes too", await until(40) { d.state(pl) == .done }) }
+                d.clear(); await wait(400); NSApp.terminate(nil)
+            }
+            if only == "downloads" { return await part44() }
+            /// Real clicks on the download buttons, a downloaded radio, and quitting part of the way through. Run it a second time to see the rest arrive.
+            @_optimize(none) @MainActor func part45() async {
+                let d = m.downloads, server = ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"]!
+                @MainActor func tell(_ q: String) async { _ = try? await URLSession.shared.data(from: URL(string: "\(server)/do?\(q)")!) }
+                m.player.volume = 0; await until(5) { !m.isEmptyLibrary }; await wait(600)
+                let l = m.lists.library.albums, few = l.filter { $0.tracks > 5 && $0.tracks < 9 }, one = Lists.record(few[0]), long = Lists.record(l.first { $0.tracks > 14 && $0.tracks < 20 }!)
+                if d.state(long) != .none {
+                    print("  back with \(Int(d.progress(long) * 100))%, \(d.state(long))"); check("the rest arrives after opening the app again", await until(40) { d.state(long) == .done })
+                    check("the radio is still here", m.saved.contains { if case .artist = $0.go { true } else { false } }); d.clear(); await wait(400); return NSApp.terminate(nil)
+                }
+                await tell("slow=1"); m.go(to: .albums); await wait(700); let g = v.pages.current.shelves[0], at = g.entries.firstIndex { $0.go == .record(one) }!
+                _ = v.pages.current.reveal(g, at); m.go(g, at); await wait(900); await click(967, 162); check("clicking Download starts it", d.state(one) != .none); await until(30) { d.state(one) == .done }; m.close(); await wait(600)
+                m.go(to: .home); await wait(800); await still("before")
+                let y = v.pages.current.place(v.pages.current.shelves.first { $0.name == Say.downloaded }!, 0).minY - 19
+                NSApp.postEvent(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 998, y: v.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false); await wait(40)
+                NSApp.postEvent(NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: 998, y: v.bounds.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+                check("clicking Go Offline does", await until(2) { m.staysOffline }); for i in 0..<4 { await still("away\(i)") }; await wait(Int(900 * slow)); await still("away")
+                await click(998, v.pages.current.place(v.pages.current.shelves.first { $0.name == Say.downloaded }!, 0).minY - 19); check("and Go Online comes back", !m.staysOffline); for i in 0..<3 { await still("back\(i)") }; await wait(Int(900 * slow)); await still("back")
+                await tell("slow=0"); let artist = few[0].artist; m.download(radio: artist, shown: true); check("a radio comes too", await until(50) { d.state(radio: artist) == .done }); await wait(500); await still("radio")
+                m.staysOffline = true; await wait(600); m.startRadio(artist); await wait(700); check("and plays offline", m.player.song.map { m.canPlay($0.track) } == true); if m.player.playing { m.toggle() }; m.staysOffline = false
+                await tell("slow=1"); d.keep(long); await until(20) { d.progress(long) > 0.3 }; print("  quitting at \(Int(d.progress(long) * 100))%"); NSApp.terminate(nil)
+            }
+            if only == "downloads-by-hand" { return await part45() }
             /// What VoiceOver would find on each screen, read the way it reads it.
             @_optimize(none) @MainActor func part43() async {
                 setvbuf(stdout, nil, _IOLBF, 0)

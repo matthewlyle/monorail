@@ -3,6 +3,16 @@ import AppKit
 final class Tile {
     let box = CALayer()
     private let art = CALayer(), title = words(15, .semibold, .white), sub = words(14, .regular, NSColor(white: 0.67, alpha: 1)), note = words(16, .regular, .white)
+    /// Darkens the part of a cover that isn't here yet.
+    private lazy var dark: CALayer = {
+        let l = CALayer()
+        l.backgroundColor = CGColor(gray: 0, alpha: 0.72)
+        l.anchorPoint = .zero
+        l.zPosition = 10
+        art.addSublayer(l)
+        return l
+    }()
+    private(set) var missing = 0.0
     private var covers: [CoverBox] = []
     private(set) var entry: Entry?
 
@@ -53,6 +63,7 @@ final class Tile {
         art.removeAnimation(forKey: "transform.scale")
         art.transform = CATransform3DIdentity
         let wasHero = entry?.look == .hero
+        if missing > 0 { missing = 0; dark.isHidden = true }
         entry = e
         box.frame = r
         let n = e.look == .mosaic ? (e.covers.count < 4 ? 1 : 4) : e.look == .stack ? min(3, e.covers.count) : 1
@@ -121,6 +132,28 @@ final class Tile {
         note.string = e.note
         note.isHidden = !hero
         fade(1)
+    }
+
+    /// How far its download is, and the words for that. Nil words are its usual ones.
+    func arriving(_ left: Double, _ words: String?, calm: Bool, moving: Bool) {
+        guard let entry else { return }
+        let was = missing, words = words ?? entry.sub, side = art.bounds.width
+        missing = left
+        if sub.string as? String != words { quietly { sub.string = words } }
+        guard was != left else { return }
+        quietly {
+            dark.isHidden = left == 0
+            let from = (dark.presentation() ?? dark).bounds.height
+            dark.position = .zero
+            dark.bounds = CGRect(x: 0, y: 0, width: side, height: side * left)
+            if was > 0, left > 0, moving {
+                let a = CABasicAnimation(keyPath: "bounds.size.height")
+                a.fromValue = from
+                a.duration = 0.4 * slow
+                dark.add(a, forKey: "fill")
+            }
+            if was > 0, left == 0, moving, !calm { art.spring("transform.scale", 1.06, 1, time: 0.5, bounce: 0.4) }
+        }
     }
 
     var front: (contents: Any?, colour: CGColor?)? { covers.first.map { ($0.layer.contents, $0.layer.backgroundColor) } }
@@ -198,6 +231,8 @@ final class Shelf: NSView {
     private let ring = CALayer()
     private var side: CGFloat = 150, margin: CGFloat = 40, pressed: Int?, dipped: Tile?
     private(set) var entries: [Entry] = [], columns = 1
+    /// Downloads, whose covers show how much of them is here.
+    var keeps = false
     var shape: Shape
     var away: Int? { didSet { quietly { for (i, t) in tiles { t.away(i == away) } } } }
     var selected: Int? { didSet { quietly { circle() } } }
@@ -277,6 +312,20 @@ final class Shelf: NSView {
             circle()
         }
         return size
+    }
+
+    func shows(_ e: [Entry]) -> Bool { e.count == entries.count && zip(e, entries).allSatisfy { $0.go == $1.go && $0.title == $1.title && $0.sub == $1.sub && $0.look == $1.look && $0.paused == $1.paused && $0.covers == $1.covers } }
+
+    private var watch = 0, asked = false
+    /// Draws how far each download is, now and whenever that changes.
+    private func follow(moving: Bool) {
+        watch += 1
+        let mine = watch
+        withObservationTracking {
+            for t in tiles.values { if let e = t.entry { let (left, words) = model.arriving(e.go); t.arriving(left, words, calm: model.calm, moving: moving) } }
+        } onChange: { [weak self] in
+            DispatchQueue.main.async { if let self, self.watch == mine { self.follow(moving: true) } }
+        }
     }
 
     func show(_ e: [Entry]) {
@@ -445,6 +494,13 @@ final class Shelf: NSView {
         if kept.contains(ObjectIdentifier(t)), let was = t.entry, was.go == e.go, was.sub == e.sub, was.look == e.look, t.box.bounds.size == r.size { t.box.frame = r } else { t.set(e, r, model) }
         t.away(i == away)
         if flying { t.hideFront() }
+        guard keeps else { return }
+        let (left, words) = model.arriving(e.go)
+        t.arriving(left, words, calm: model.calm, moving: false)
+        // Once for all the tiles put in place together.
+        if asked { return }
+        asked = true
+        DispatchQueue.main.async { [weak self] in self?.asked = false; self?.follow(moving: false) }
     }
 
     private func drop(_ i: Int) {
@@ -524,7 +580,7 @@ final class Shelf: NSView {
     override func mouseUp(with e: NSEvent) {
         dip(nil)
         if let i = pressed, i == hit(e) {
-            if e.modifierFlags.contains(.shift) { model.enqueue(self, i) } else if e.modifierFlags.contains(.command) { model.start(entries[i].go) } else { model.go(self, i) }
+            if e.modifierFlags.contains(.shift) { model.enqueue(self, i) } else if e.modifierFlags.contains(.command) { model.start(self, i) } else { model.go(self, i) }
         }
         pressed = nil
     }
@@ -536,17 +592,24 @@ final class Shelf: NSView {
     private func menu(at i: Int) -> NSMenu? {
         let m = NSMenu(), go = entries[i].go
         if go == .new { return nil }
-        m.addItem(Choice.item(Say.play) { [model] in model.start(go) })
+        m.addItem(Choice.item(Say.play) { [model, unowned self] in model.start(self, i) })
         m.addItem(Choice.item(Say.playNext) { [model, unowned self] in model.enqueue(self, i, next: true) })
         m.addItem(Choice.item(Say.addToQueue) { [model, unowned self] in model.enqueue(self, i) })
         if case .record(let r) = go {
-            if r.kind == .album { m.addItem(model.addItem(model.songs(r))) }
-            if let p = model.playlist(r), p.yours {
+            if r.kind == .album, !model.offline { m.addItem(model.addItem(model.songs(r))) }
+            if let p = model.playlist(r), p.yours, !model.offline {
                 m.addItem(.separator())
                 m.addItem(Choice.item(Say.renameMenu) { [model] in model.question = .rename(p) })
                 m.addItem(Choice.item(Say.deletePlaylistMenu) { [model] in model.question = .delete(p) })
             }
         }
+        let l: [Portable.Keeping] = switch go {
+        case .record(let r): model.keeping(r)
+        case .artist(let a) where keeps: model.keeping(radio: a, tile: true)
+        default: []
+        }
+        if !l.isEmpty { m.addItem(.separator()) }
+        for k in l { m.addItem(Choice.item(k.name, k.act)) }
         return m
     }
 
@@ -559,7 +622,7 @@ final class Shelf: NSView {
         var all: [Go: Spoken] = [:]
         let l = entries.enumerated().map { i, e in
             let s = spoken[e.go] ?? Spoken(self)
-            s.label = { e.spoken }
+            s.label = { [weak self] in self?.keeps == true ? self!.model.arriving(e.go).1.map { "\(e.spoken), \($0)" } ?? e.spoken : e.spoken }
             s.place = { [weak self] in if let self, entries.indices.contains(i) { window?.convertToScreen(convert(rect(i), to: nil)) ?? .zero } else { .zero } }
             s.act = { [weak self] in if let self { model.view?.pages.current.pick(self, i); model.go(self, i) } }
             s.pick = { [weak self] in if let self { model.view?.pages.current.pick(self, i) } }

@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import SwiftUI
 
-@Observable final class Model: Music {
+@Observable final class Model: Portable {
     private(set) var shown: Record?
     private(set) var isOpen = false
     /// The record the words are about. It follows `shown` a moment later, while the words are hidden.
@@ -66,7 +66,43 @@ import SwiftUI
         orders = Dictionary(uniqueKeysWithValues: [Tab.artists, .playlists, .collections].map { t in (t, settings.string(forKey: "\(t)Sort").flatMap(Sort.init) ?? (t == .playlists ? .played : .artist)) })
         coverSize = settings.object(forKey: "covers") as? CGFloat ?? 122
         super.init()
+        downloads.changed = { [weak self] in self?.kept() }
+        downloads.landed = { t in announce(Say.downloadedThing(t.title)) }
     }
+
+    /// Something was downloaded or taken away. Home shows it, and without a connection so does every list.
+    private func kept() {
+        guard stage == .ready, !making else { return }
+        if offline { return regather() }
+        home?.show(saved: saved, moving: !isOpen)
+        view?.pages.kept()
+        findOrigin()
+    }
+
+    override func shifted() {
+        super.shifted()
+        regather()
+        queueChanged()
+    }
+
+    /// Lists show only what can play, so they change when the connection does.
+    private func regather() {
+        guard stage == .ready, let v = view else { return }
+        if menu != nil { menu = nil }
+        showHome(moving: !isOpen)
+        v.pages.regather(moving: !isOpen)
+        if searching { find(query) }
+        findOrigin()
+    }
+
+    /// The tile an open album came from may have moved.
+    private func findOrigin() {
+        guard isOpen, let r = shown, origin != nil else { return }
+        origin = view?.pages.current.find(r)
+        if let n = origin { n.shelf.away = n.at }
+    }
+
+    private var home: HomePage? { view?.pages.tabs[.home] as? HomePage }
 
     override func staged() {
         view?.queue.isHidden = stage != .ready
@@ -93,6 +129,7 @@ import SwiftUI
     override func signedIn() { NSApp.activate() }
     override func filled() { if !isOpen, shown == nil { fill() } }
     override func likesChanged() {
+        super.likesChanged()
         relist()
     }
 
@@ -102,7 +139,7 @@ import SwiftUI
         leaveMissingTab()
         let top = (v.pages.current as? GridPage).map { $0.list == .playlists && $0.contentView.bounds.minY < 1 } == true
         show(.playlists, moving: top && !isOpen && !making)
-        if !tabs.contains(.playlists) { (v.pages.tabs[.home] as? HomePage)?.show(rows) }
+        if !tabs.contains(.playlists) { home?.show(rows) }
         // The first one or the last moves every other playlist along by a place.
         guard isOpen, let r = shown, let o = origin else { return }
         origin = v.pages.current.find(r)
@@ -114,6 +151,7 @@ import SwiftUI
 
     override func playlistsChanged(_ id: String?, settled: Bool) {
         guard !making else { return }
+        super.playlistsChanged(id, settled: settled)
         relist()
         guard isOpen, let r = shown, r.kind == .playlist, !r.isLiked, id == nil || id == r.id else { return }
         guard playlist(r) != nil else {
@@ -288,7 +326,7 @@ import SwiftUI
         piles.flying = Set([shelfmark, s].compactMap(\.self))
     }
 
-    override func renamed() { (view?.pages.tabs[.home] as? HomePage)?.arrange() }
+    override func renamed() { home?.arrange() }
 
     override func settled() async {
         await welcomeView?.finished()
@@ -297,6 +335,7 @@ import SwiftUI
     }
 
     override func switched() {
+        super.switched()
         words?.cancel()
         (shown, reading, face, tracks, pick) = (nil, nil, nil, [], 0)
         (isOpen, hushed, queueOpen, searching, query, hits) = (false, false, false, false, "", [])
@@ -374,7 +413,7 @@ import SwiftUI
         (NSApp.delegate as? Delegate)?.retab()
         guard let v = view else { return }
         leaveMissingTab()
-        (v.pages.tabs[.home] as? HomePage)?.show(rows)
+        home?.show(rows)
         v.pages.warm()
     }
 
@@ -396,16 +435,16 @@ import SwiftUI
     }
 
     /// Home changes when you go to it, and after the library was read again. It doesn't follow each song, so nothing moves under your pointer.
-    private func showHome() {
+    private func showHome(moving: Bool = false) {
         let now: [String: Any] = player.song.map { ["playing": $0.album.id] } ?? [:]
-        guard let p = view?.pages.tabs[.home] as? HomePage, let h: HomeList = try? engine.now("home", now) else { return }
+        guard let p = home, let h: HomeList = try? engine.now("home", now) else { return }
         let l = lists.home(h)
-        p.show(l.again, l.new, rows)
+        p.show(here(l.again).enumerated().map { $0 == 0 ? $1.hero : $1 }, saved, offline ? [] : l.new, rows, moving: moving)
     }
 
     private var rows: [(Tab, [Entry])] {
         filledTabs.filter { !tabs.contains($0) }.map { t in
-            (t, Array(entries(t.listing!, t == .albums ? sort : .played).prefix(20)) + (t == .playlists ? [.new] : []))
+            (t, Array(here(entries(t.listing!, t == .albums ? sort : .played)).prefix(20)) + (t == .playlists && !offline ? [.new] : []))
         }
     }
 
@@ -443,7 +482,9 @@ import SwiftUI
             let plate = e.look == .hero ? p.convert(s.rect(i), from: s) : nil
             open(r, first: e.picture, from: p.picture(s, i), plate: plate, radius: e.look == .hero ? 16 : coverCorner)
             s.away = i
+        case .collection(.picked): v.pages.pushSongs { [weak self] in self?.back() }
         case .collection(let c): push(c, from: (s, i))
+        case .artist(let a) where s.keeps: play(radio: a)
         case .artist(let a) where e.look == .face:
             let p = v.pages.current
             guard let f = p.face(a) else { return push(artist: a, from: nil) }
@@ -610,12 +651,32 @@ import SwiftUI
         guard let r = shown, !tracks.isEmpty else { return }
         // A song is started by its place, so the change before has to be done first.
         if isEditing { return soon { [self] in await edited(); if shown == r { play(i) } } }
-        let i = min(max(0, i ?? pick), tracks.count - 1), (from, at) = place(tracks[i], i, in: r)
+        var at = min(max(0, i ?? pick), tracks.count - 1)
+        if !canPlay(tracks[at]) {
+            guard i == nil, let j = tracks[at...].firstIndex(where: canPlay) ?? tracks.firstIndex(where: canPlay) else { return announce(Say.notDownloaded) }
+            at = j
+        }
+        play(tracks[at], at: at, in: r)
+    }
+
+    private func play(_ t: Track, at i: Int, in r: Record) {
+        let (from, at) = place(t, i, in: r)
         if from != r { nowRecord = r }
         begin([from], at: at)
     }
 
     private func playPage() { start(view?.pages.current.shelves.first?.entries.compactMap(\.covers.first).map { Lists.record($0) } ?? []) }
+
+    override func start(_ g: Go) {
+        guard g == .collection(.picked) else { return super.start(g) }
+        if let t = picked.first(where: canPlay) { play(t, among: picked) }
+    }
+
+    /// Plays everything a tile stands for. An artist among your downloads is a radio.
+    func start(_ s: Shelf, _ i: Int) {
+        guard s.entries.indices.contains(i) else { return }
+        if s.keeps, case .artist(let a) = s.entries[i].go { play(radio: a) } else { start(s.entries[i].go) }
+    }
 
     func enqueue(_ t: Track, next: Bool = false) { if let p = pick(t) { add([p], next: next, from: nil) } }
 
@@ -661,7 +722,12 @@ import SwiftUI
 
     func enqueue(_ s: Shelf, _ i: Int, next: Bool = false) {
         guard let page = view?.pages.current, s.entries.indices.contains(i) else { return }
-        add(records(s.entries[i].go).map { Portion(record: $0) }, next: next, from: page.place(s, i))
+        let l: [Portion] = switch s.entries[i].go {
+        case .collection(.picked): picked.compactMap(pick)
+        case .artist(let a) where s.keeps: downloads.songs(radio: a).compactMap(pick)
+        case let g: records(g).map { Portion(record: $0) }
+        }
+        add(l, next: next, from: page.place(s, i))
     }
 
     func enqueue(song i: Int, next: Bool = false) {
@@ -702,7 +768,7 @@ import SwiftUI
             return true
         }
         if m == .command, e.keyCode == 36, !room, !queueOpen {
-            for s in page.shelves { if let i = s.selected { start(s.entries[i].go) } }
+            for s in page.shelves { if let i = s.selected { start(s, i) } }
             return true
         }
         // Command with the plain = key, so making covers larger doesn't need Shift.
@@ -781,7 +847,8 @@ import SwiftUI
 
     private func find(_ text: String) {
         guard text.contains(where: { !$0.isWhitespace }) else { return endSearch() }
-        hits = (try? engine.now("search", ["text": text, "limit": SearchPlace(size: size).rows])) ?? []
+        let most = SearchPlace(size: size).rows, l: [Hit] = (try? engine.now("search", ["text": text, "limit": offline ? 200 : most])) ?? []
+        hits = Array(l.filter(can).prefix(most))
         query = text
         chosen = 0
         tell()
@@ -794,7 +861,19 @@ import SwiftUI
     }
 
     /// The keys that search aren't typed into a text field, so VoiceOver hears of what's found only from here.
-    private func tell() { announce(hits.indices.contains(chosen) ? hits[chosen].spoken(lists) : Say.nothingInLibraryMatches) }
+    private func tell() { announce(hits.indices.contains(chosen) ? hits[chosen].spoken(lists) : noHits) }
+    var noHits: String { offline ? Say.nothingDownloadedMatches : Say.nothingInLibraryMatches }
+
+    private func can(_ h: Hit) -> Bool {
+        guard offline else { return true }
+        return switch h.kind {
+        case .artist: can(.artist(h.source))
+        case .record: downloads.some.contains(h.album)
+        case .song: lists.byID[h.album].map { songs(Lists.record($0)) }.map { $0.indices.contains(h.n) && canPlay($0[h.n]) } ?? false
+        case .playlist: lists.library.playlists.first { $0.id == h.source }.map { can(lists.record($0)) } ?? false
+        case .collection: lists.library.collections.first { $0.id == h.source }.map { can(.collection($0)) } ?? false
+        }
+    }
 
     func endSearch() {
         guard searching else { return }

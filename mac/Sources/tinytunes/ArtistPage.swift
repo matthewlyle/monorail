@@ -161,6 +161,9 @@ final class ArtistPage: Page {
         }
     }
 
+    override func regather(moving: Bool) { if settled { sift() } else { shelf.show(entries); arrange() } }
+    override func kept(moving: Bool) { if words.filter.downloaded { sift() } }
+
     private var entries: [Entry] { model.entries(.by(name), self.words.sort, self.words.filter) }
 
     func show() {
@@ -293,8 +296,8 @@ final class ArtistPage: Page {
 
     override func arrange() {
         guard bounds.width > 0 else { return }
-        words.place = ArtistPlace(bounds.size, logo: logo.map { CGSize(width: $0.width, height: $0.height) }, name: nameSize, lines: words.lines, open: words.open, songs: model.showsPopular ? words.artist?.top.count ?? 0 : 0, bare: words.artist?.hasPicture == false)
-        let s = shelf.arrange(width: bounds.width), near = words.artist?.similar.isEmpty == false ? 42 + ArtistFoot.side + 9 + 20 + 26 : CGFloat(0)
+        words.place = ArtistPlace(bounds.size, logo: logo.map { CGSize(width: $0.width, height: $0.height) }, name: nameSize, lines: words.lines, open: words.open, songs: words.artist.map { model.popular($0).count } ?? 0, bare: words.artist?.hasPicture == false)
+        let s = shelf.arrange(width: bounds.width), near = words.artist.map { !model.similar($0).isEmpty } == true ? 42 + ArtistFoot.side + 9 + 20 + 26 : CGFloat(0)
         let menu = words.hasMenu(model), none = shelf.entries.isEmpty
         head.frame = CGRect(x: 0, y: 0, width: bounds.width, height: menu ? place.top + bounds.height : place.top + (none ? 200 : 0))
         shelf.frame = CGRect(x: 0, y: place.top, width: bounds.width, height: s.height)
@@ -452,10 +455,11 @@ private struct ArtistLead: View {
                             Label(Say.play, systemImage: "play.fill").labelStyle(Snug()).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(.black).padding(.leading, 18).padding(.trailing, 22).frame(height: 44).background(.white, in: .capsule)
                         }
                         .buttonStyle(Dip(.black))
-                        Button { model.startRadio(a.name) } label: {
+                        if !model.offline || !model.downloads.ready(radio: a.name).isEmpty { Button { model.startRadio(a.name) } label: {
                             Label(Say.radio, systemImage: "dot.radiowaves.left.and.right").labelStyle(Snug()).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(.white).padding(.leading, 17).padding(.trailing, 21).frame(height: 44).background(.white.opacity(0.14), in: .capsule)
                         }
                         .buttonStyle(Dip(.white)).accessibilityHint(Say.playsRadio)
+                        .contextMenu { ForEach(model.keeping(radio: a.name), id: \.name) { k in Button(k.name, action: k.act) } } }
                     }
                     .frame(maxWidth: .infinity).padding(.top, 20)
                     Records(words: words).padding(.top, 34)
@@ -516,13 +520,15 @@ private struct Bio: View {
     }
 }
 
-private struct SongRow: View {
+struct SongRow: View {
     @Environment(Model.self) private var model
-    let track: Track, album: Album
+    let track: Track, album: Album, play: () -> Void
     @State private var over = false
     var body: some View {
+        let can = model.canPlay(track), coming = model.downloads.mark(track) == .coming
         Button {
-            NSEvent.modifierFlags.contains(.shift) ? model.enqueue(track) : model.play(track)
+            if !can { return announce(Say.notDownloaded) }
+            NSEvent.modifierFlags.contains(.shift) ? model.enqueue(track) : play()
         } label: {
             HStack(spacing: 12) {
                 Cover(album: album).frame(width: 44, height: 44).clipShape(.rect(cornerRadius: coverCorner))
@@ -531,21 +537,29 @@ private struct SongRow: View {
                     Text(album.title).font(.system(size: 14, design: .rounded)).foregroundStyle(Color(white: 0.67)).frame(height: 19)
                 }
                 .lineLimit(1)
-                Spacer(minLength: over || model.isLiked(track) ? 34 : 0)
+                Spacer(minLength: (over || model.isLiked(track) ? 34 : 0) + (coming || KeptMark.shows(track, model) ? 22 : 0))
             }
+            .opacity(can ? 1 : 0.35).background { Landing(track: track, ink: .white).padding(.horizontal, -8) }
             .padding(.horizontal, 8).frame(height: ArtistPlace.song).background(.white.opacity(over ? 0.1 : 0), in: .rect(cornerRadius: 10)).contentShape(.rect)
         }
         .buttonStyle(Still())
-        .overlay(alignment: .trailing) { if over || model.isLiked(track) { HeartButton(track: track, ink: .white).padding(.trailing, 4) } }
+        .overlay(alignment: .trailing) {
+            HStack(spacing: 0) {
+                if coming { Turning() } else { KeptMark(track: track) }
+                if over || model.isLiked(track) { HeartButton(track: track, ink: .white) }
+            }
+            .foregroundStyle(Color(white: 0.67)).padding(.trailing, over || model.isLiked(track) ? 4 : 14)
+        }
         .onHover { over = $0 }.animation(.easeOut(duration: 0.12), value: over)
         .contextMenu {
-            Button(Say.play) { model.play(track) }
+            Button(Say.play, action: play)
             Button(Say.playNext) { model.enqueue(track, next: true) }
             Button(Say.addToQueue) { model.enqueue(track) }
-            AddMenu(model: model, songs: [track])
+            if !model.offline { AddMenu(model: model, songs: [track]) }
             Divider()
             Button(model.isLiked(track) ? Say.unlike : Say.like) { model.like(track) }
-            Button(Say.startRadio) { model.startRadio(track) }
+            if !model.offline { Button(Say.startRadio) { model.startRadio(track) } }
+            KeepItems(l: model.keeping(track))
         }
         .accessibilityLabel("\(track.title), \(album.title)").accessibilityHint(Say.playsIt)
     }
@@ -563,13 +577,14 @@ private struct ArtistFoot: View {
                 if p.popular > 0 {
                     Section(title: Say.popular)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24), count: p.columns), spacing: 0) {
-                        ForEach(a.top) { t in if let album = model.lists.byID[t.album] { SongRow(track: t, album: album) } }
+                        ForEach(model.popular(a)) { t in if let album = model.lists.byID[t.album] { SongRow(track: t, album: album) { model.play(t) } } }
                     }
                     .padding(.horizontal, -8).padding(.bottom, Self.apart)
                 }
-                if !a.similar.isEmpty {
+                let near = model.similar(a)
+                if !near.isEmpty {
                     Section(title: Say.similarArtists)
-                    HStack(alignment: .top, spacing: Self.gap) { ForEach(a.similar.prefix(fit), id: \.name) { Face(words: words, near: $0) } }
+                    HStack(alignment: .top, spacing: Self.gap) { ForEach(near.prefix(fit), id: \.name) { Face(words: words, near: $0) } }
                 }
             }
             .padding(.horizontal, p.margin).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).focusEffectDisabled()
@@ -598,4 +613,10 @@ private struct ArtistFoot: View {
             }
         }
     }
+}
+
+extension Model {
+    /// Without a connection, only what can play.
+    func popular(_ a: Artist) -> [Track] { showsPopular ? a.top.filter(canPlay) : [] }
+    func similar(_ a: Artist) -> [Artist.Near] { a.similar.filter { can(.artist($0.name)) } }
 }

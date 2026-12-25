@@ -16,9 +16,9 @@ final class Choice: NSObject {
 /// One dark shape. Closed, it's the button in the corner, with just an icon. Open, it's a list of songs: the last few played, the one playing, what's next, then a radio or something similar.
 final class QueueView: NSView {
     private enum Part { case played, now, next, after }
-    private struct Line { let song: Queued, part: Part, y, height: CGFloat, head: Bool }
+    private struct Line { let song: Queued, part: Part, y, height: CGFloat, head: Bool, can: Bool }
     /// Songs in a row from one album share a cover, which stays in view while they scroll past.
-    private struct Run { let id: Int, album: Album, part: Part, y: CGFloat; var end: CGFloat, songs: [Int] }
+    private struct Run { let id: Int, album: Album, part: Part, y: CGFloat; var end: CGFloat, songs: [Int], can: Bool }
     private enum Spot: Equatable { case song(Int), cover(Int), refresh, similar, close, save, none }
 
     private final class Row {
@@ -122,7 +122,7 @@ final class QueueView: NSView {
     private var crossPlace: CGRect { CGRect(x: panel.width - 50, y: 10, width: 40, height: 40) }
     private var texts: [CALayer] { [list, head, until, empty, cross, save] }
     private static let saveWide: CGFloat = 132
-    private var canSave: Bool { !model.queued.isEmpty }
+    private var canSave: Bool { !model.queued.isEmpty && !model.offline }
     private var savePlace: CGRect { CGRect(x: panel.width - 24 - Self.saveWide, y: 54, width: Self.saveWide, height: 30) }
     private var limit: CGFloat { max(rest, hold, tall + Self.foot + Self.inset - port.height) }
 
@@ -136,12 +136,13 @@ final class QueueView: NSView {
         // What was just played from this same album needs no cover of its own: the playing song has it, right below.
         let own = now.map { n in model.played.reversed().prefix { $0.album.id == n.album.id }.count } ?? 0
         func put(_ q: Queued, _ p: Part, joins: Bool, plain: Bool = false) {
-            let same = joins && runs.last?.album.id == q.album.id, h: CGFloat = same || plain ? 36 : 56
+            let same = joins && runs.last?.album.id == q.album.id, h: CGFloat = same || plain ? 36 : 56, can = p == .now || p == .played || model.canPlay(q.track)
             if !same, !plain, !lines.isEmpty, p == .after ? lines.last?.part == p && model.radio == nil : true { y += lines.last!.height == 36 && lines.last!.part == .played ? 6 : 14 }
-            lines.append(Line(song: q, part: p, y: y, height: h, head: h == 56))
-            if h == 56 { runs.append(Run(id: q.id, album: q.album, part: p, y: y, end: y + h, songs: [q.id])) } else if same {
+            lines.append(Line(song: q, part: p, y: y, height: h, head: h == 56, can: can))
+            if h == 56 { runs.append(Run(id: q.id, album: q.album, part: p, y: y, end: y + h, songs: [q.id], can: can)) } else if same {
                 runs[runs.count - 1].end = y + h
                 runs[runs.count - 1].songs.append(q.id)
+                if can { runs[runs.count - 1].can = true }
             }
             y += h
         }
@@ -252,7 +253,7 @@ final class QueueView: NSView {
             keep.insert(id)
             let r = rows[id] ?? { let r = Row(l.song); rail.addSublayer(r.box); rows[id] = r; return r }()
             r.lay(l, wide, times[id] ?? "")
-            r.box.opacity = strength(l.part)
+            r.box.opacity = strength(l.part) * (l.can ? 1 : 0.45)
             if !dragged.contains(id) { r.box.position = CGPoint(x: Self.edge, y: l.y) }
             r.box.zPosition = dragged.contains(id) ? 5 : 1
         }
@@ -267,7 +268,7 @@ final class QueueView: NSView {
                 return c
             }()
             c.show(r.album, model)
-            c.layer.opacity = strength(r.part)
+            c.layer.opacity = strength(r.part) * (r.can ? 1 : 0.45)
             if press?.moved != true || press?.cover != r.id { c.layer.position = CGPoint(x: Self.edge + 12 + Self.side / 2, y: coverY(r) + Self.side / 2) }
             c.layer.zPosition = press?.moved == true && press?.cover == r.id ? 6 : 2
         }

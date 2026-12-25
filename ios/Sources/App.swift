@@ -1,10 +1,6 @@
 import CoreSpotlight
 import Intents
-import OSLog
 import SwiftUI
-
-/// Timings and error codes only. Never addresses, keys or titles.
-nonisolated let log = Logger(subsystem: "com.matthewlyle.tinytunes", category: "phone")
 
 let model = Model()
 

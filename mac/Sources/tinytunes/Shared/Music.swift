@@ -1,10 +1,16 @@
 import Network
 import Observation
+import os
 import SwiftUI
+
+/// Timings and error codes only. Never addresses, keys or titles.
+nonisolated let log = Logger(subsystem: "com.matthewlyle.tinytunes", category: "app")
+/// Checks run against a pretend server.
+nonisolated let testing = ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"] != nil
 
 /// What's remembered between launches. Checks start clean and never touch the real app's.
 let settings: UserDefaults = {
-    guard ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"] != nil, let t = UserDefaults(suiteName: "tinytunes-test") else { return .standard }
+    guard testing, let t = UserDefaults(suiteName: "tinytunes-test") else { return .standard }
     t.removePersistentDomain(forName: "tinytunes-test")
     return t
 }()
@@ -372,7 +378,6 @@ let settings: UserDefaults = {
 
     func colours(_ a: Album) -> Colours { palettes[a.id] ?? .plain }
 
-    @ObservationIgnored private let testing = ProcessInfo.processInfo.environment["TINYTUNES_TEST_SERVER"] != nil
 
     @ObservationIgnored private let paths = NWPathMonitor()
 

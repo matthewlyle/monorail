@@ -271,7 +271,7 @@ A proposal. Move anything between the columns.
 
 | | First version | Later |
 |---|---|---|
-| **Mac** | Now Playing in Control Center, media keys, AirPods controls, AirPlay, keyboard shortcuts, normal window and full screen behavior, Reduce Motion, VoiceOver | Menu bar mini player, Dock menu, widgets, Shortcuts and Siri, Spotlight search for your albums |
+| **Mac** | Now Playing in Control Center, media keys, AirPods controls, AirPlay, downloads, keyboard shortcuts, normal window and full screen behavior, Reduce Motion, VoiceOver | Menu bar mini player, Dock menu, widgets, Shortcuts and Siri, Spotlight search for your albums |
 | **iPhone** | Background playback, Lock Screen and Dynamic Island controls, AirPods controls, AirPlay, downloads, haptics, Reduce Motion, VoiceOver, larger text | Widgets, a Control Center button, Shortcuts and Siri, Spotlight search, CarPlay |
 | **iPad** | Everything on iPhone, plus resizable windows, keyboard shortcuts and pointer support | The same as iPhone |
 
@@ -336,7 +336,7 @@ The first time anyone sees the app. Built on 24 December 2026 from `mockups/welc
 
 A small window from the Monorail menu, or with ⌘ and comma. Built on 22 December 2026 from `mockups/settings`, and made tidier the day after from `mockups/settings-tidy` ("One row"), because the list of libraries had taken it over. **Decided.**
 
-- It opens on one row for the library in use, then the tabs, then what to show, then your email address with Sign out. Phones also have downloads and data.
+- It opens on one row for the library in use, then Downloads, the tabs, what to show, and your email address with Sign out. On phones, Downloads is a page of its own with data.
 - "Show" has one switch, Popular songs, which starts on. **Decided.**
 - Clicking the library opens the list right under it, on the same page, and the window or sheet grows to fit. Clicking it again folds the list away, and so does the left arrow when the ring is in the list. It's never taller than the app's window, and a long page scrolls. Settings always opens with the list folded. **Decided** on 24 December 2026, instead of a page of its own.
 - On the iPhone, Settings rises from the bottom like any other sheet. **Decided** on 24 December 2026: growing out of the gear, it had too far to go.
@@ -400,6 +400,19 @@ Measured on Matt's Mac on 21 December 2026, against a stand-in server on the sam
 | Asking for a song to it playing | 45 to 65 ms |
 | Late frames in a normal scroll | 1 to 3 of about 275 the first time, none after that |
 
+## Downloads on the Mac
+
+The rules are the iPhone's ([iphone.md](iphone.md#downloads)): what needs a Plex Pass, which songs are fetched, and what shows without a connection. Built on 25 December 2026 from `mockups/mac-downloads`. What's different here:
+
+- The button is at the right end of the artist's line. It fills and counts "6 of 14", and then says "Downloaded", with a tick at first. A shine crosses the cover as it finishes. Pressing it again opens a menu under it.
+- Right-click a cover, a song or an artist's Radio button for the same things.
+- **Go Offline** is at the right end of the Downloaded row's name on Home. Offline, it's white and says "Go Online". The same switch is in Settings, for when nothing is downloaded yet. **Decided.**
+- Without a connection a small "Offline" shows at the top of the window. If the connection dropped by itself, it says "No connection", and there's no button, because there's nothing to choose.
+- Rows on Home that have nothing left fade, and the ones under them slide up. The other pages close up as they do for a filter.
+- Songs that can't play are dimmed in an album and in the queue. Saving the queue and changing playlists wait for the connection.
+- The Mac has no mobile data to save, so it never waits for Wi-Fi.
+- Settings says how much is downloaded, and Remove all asks first.
+
 ## Telling Plex what you've played
 
 - A song counts once you're nine tenths of the way through it, the same as in Plex's own apps. Jumping there while paused doesn't count.
@@ -414,8 +427,8 @@ Measured on Matt's Mac on 21 December 2026, against a stand-in server on the sam
 
 ## What the Mac and iPhone apps share
 
-- `mac/Sources/tinytunes/Shared` holds everything that no screen decides: the engine, account, tiles, player, speakers, colours and movement. The queue, similar albums, radio, sorting, filters and download rules are in the engine, for Android too.
-- `Music` is the heart of it. Each app has its own `Model` on top, which fills in the few functions under "What each app does".
+- `mac/Sources/tinytunes/Shared` holds everything that no screen decides: the engine, account, tiles, player, speakers, downloads, colours and movement. The queue, similar albums, radio, sorting, filters and download rules are in the engine, for Android too.
+- `Music` is the heart of it, and `Portable` adds downloads and being offline. Each app has its own `Model` on top, which fills in the few functions under "What each app does".
 - Nothing in there may use AppKit. What differs between devices is in `Device.swift`. `tools/check_shared.sh` checks that it all still compiles for iPhone.
 
 ## After the first version

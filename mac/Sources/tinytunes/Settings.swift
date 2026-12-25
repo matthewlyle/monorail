@@ -54,7 +54,7 @@ final class SettingsWindow: NSWindow {
         case 123, 124: keys.move(e.keyCode == 124 ? 1 : -1, model)
         case 48: keys.move(e.modifierFlags.contains(.shift) ? -1 : 1, model)
         case 36, 76, 49: if !e.isARepeat { keys.press(model) }
-        case 53: if keys.asking { keys.asking = false; keys.at = .out } else { close() }
+        case 53: if keys.asking { keys.asking = false; keys.at = .out } else if keys.clearing { keys.clearing = false; keys.at = .clear } else { close() }
         default: break
         }
     }
@@ -113,9 +113,13 @@ final class SettingsWindow: NSWindow {
 }
 
 @Observable final class Keys {
-    enum Spot: Hashable { case open, library(Shelfmark), tab(Tab), popular, restart, cancel, out }
+    enum Spot: Hashable { case open, library(Shelfmark), offline, keep, clear, tab(Tab), popular, restart, cancel, out }
     var at: Spot?
     var asking = false
+    /// It asks before it removes every download.
+    var clearing = false
+    /// How much room downloads take.
+    var used = 0
     /// The list of libraries is open under the one in use.
     var choosing = false
     /// The welcome has only the list.
@@ -136,9 +140,10 @@ final class SettingsWindow: NSWindow {
 
     func move(_ by: Int, _ model: Model, down: Bool = false) {
         var tabs = model.filledTabs.dropFirst().map(Spot.tab)
+        // Up and down go past the tabs, which are side by side.
         if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
         let libraries = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } }
-        let all = only ? libraries : [.open] + (choosing ? libraries : []) + tabs + [.popular] + (model.updates.isReady ? [.restart] : []) + (asking ? [.cancel, .out] : [.out])
+        let all = only ? libraries : [.open] + (choosing ? libraries : []) + [.offline] + (used == 0 ? [] : clearing ? [.keep, .clear] : [.clear]) + tabs + [.popular] + (model.updates.isReady ? [.restart] : []) + (asking ? [.cancel, .out] : [.out])
         guard let i = at.flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
         at = all[min(max(0, i + by), all.count - 1)]
     }
@@ -147,6 +152,12 @@ final class SettingsWindow: NSWindow {
         switch at {
         case .open: turn(!choosing)
         case .library(let m): model.change(to: m)
+        case .offline: model.staysOffline.toggle()
+        case .keep: (clearing, at) = (false, .clear)
+        case .clear:
+            let was = clearing
+            clear(model)
+            at = was ? .offline : .keep
         case .tab(let t): model.choose(t)
         case .popular: model.showsPopular.toggle()
         case .restart: model.updates.restart()
@@ -158,6 +169,12 @@ final class SettingsWindow: NSWindow {
             if !was { at = .cancel }
         case nil: break
         }
+    }
+
+    func clear(_ model: Model) {
+        guard clearing else { return clearing = true }
+        model.downloads.clear()
+        (clearing, used) = (false, 0)
     }
 
     func signOut(_ model: Model) {
@@ -180,11 +197,14 @@ private struct SettingsPage: View {
             guard let m = model.heading, let n = l.servers.first(where: { $0.id == m.server })?.libraries.first(where: { $0.section == m.section })?.albums else { return }
             await model.piles.grow(m, albums: n)
         }
+        .task(id: model.downloads.bytes) { keys.used = await model.downloads.measure() }
         .frame(width: 440, alignment: .top).frame(maxHeight: .infinity, alignment: .top).clipped()
         .onChange(of: keys.tall, initial: true) { SettingsWindow.open?.fit(keys.tall) }
         .foregroundStyle(.white).background(.black).preferredColorScheme(.dark).focusEffectDisabled()
         .animation(model.calm ? .easeOut(duration: 0.15) : .snappy(duration: 0.32 * slow), value: keys.choosing)
         .animation(model.calm ? nil : .snappy(duration: 0.25), value: keys.asking)
+        .animation(model.calm ? nil : .snappy(duration: 0.25), value: keys.clearing)
+        .animation(model.calm ? nil : .snappy(duration: 0.25), value: keys.used > 0)
     }
 }
 
@@ -200,6 +220,15 @@ private struct Choices: View {
             // The list is gone before what's under it can be read through it.
             if keys.choosing { Libraries().transition(model.calm ? .opacity : .asymmetric(insertion: .offset(y: -24).combined(with: .opacity.animation(.easeOut(duration: 0.2 * slow).delay(0.05 * slow))), removal: .offset(y: -24).combined(with: .opacity.animation(.easeOut(duration: 0.09 * slow))))) }
             else if let r = model.refusal { Text(r).font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 10) }
+            GroupName(Say.downloads).padding(.top, 8)
+            VStack(spacing: 0) {
+                Showing(name: Say.offline, why: Say.offlineWhy, spot: .offline, on: Bindable(model).staysOffline).id(Keys.Spot.offline)
+                if keys.used > 0 {
+                    Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
+                    kept.id(Keys.Spot.clear)
+                }
+            }
+            .background(Color(white: 0.11), in: .rect(cornerRadius: 14))
             GroupName(Say.tabs).padding(.top, 8)
             TabPicker().id(Below.tabs)
             GroupName(Say.show).padding(.top, 8)
@@ -221,7 +250,7 @@ private struct Choices: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(asking ? Say.signOutQuestion : who.isEmpty ? Say.signedIn : who).font(rowFont).lineLimit(1).truncationMode(.middle)
-                    if asking { Text(Say.signOutWhy).font(quietFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
+                    if asking { Text(keys.used > 0 ? Say.signOutWhyDownloads : Say.signOutWhy).font(quietFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if asking { Button(Say.cancel) { keys.asking = false }.buttonStyle(PillLook(on: false)).overlay { Ring(on: keys.at == .cancel, in: .capsule) } }
@@ -242,6 +271,7 @@ private struct Choices: View {
                 case .library(let m): reader.scrollTo(m)
                 case .tab: reader.scrollTo(Below.tabs)
                 case .cancel: reader.scrollTo(Keys.Spot.out)
+                case .keep: reader.scrollTo(Keys.Spot.clear)
                 default: reader.scrollTo(at)
                 }
             }
@@ -250,6 +280,28 @@ private struct Choices: View {
         }
     }
     private enum Below { case tabs }
+
+    private var removes: some View { Button(Say.removeAll) { keys.clear(model) }.buttonStyle(PillLook(on: keys.clearing)).overlay { Ring(on: keys.at == .clear, in: .capsule) } }
+
+    private var kept: some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(keys.clearing ? Say.removeAllQuestion : Say.isDownloaded(Int64(keys.used).formatted(.byteCount(style: .file)))).font(rowFont).monospacedDigit()
+                    if keys.clearing { Text(Say.removeAllWhy).font(quietFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !keys.clearing { removes }
+            }
+            if keys.clearing {
+                HStack(spacing: 10) {
+                    Button(Say.cancel) { keys.clearing = false }.buttonStyle(PillLook(on: false)).overlay { Ring(on: keys.at == .keep, in: .capsule) }
+                    removes
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 58)
+    }
 
     private var current: some View {
         let mark = keys.choosing ? model.shelfmark : model.heading ?? model.shelfmark, s = model.listing.servers.first { $0.id == mark?.server }, l = s?.libraries.first { $0.section == mark?.section }

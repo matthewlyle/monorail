@@ -358,6 +358,7 @@ final class RadioKeepButton: UIButton {
         menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] f in f(self?.artist.map { Model.keeping(radio: $0, tile: true) } ?? []) }])
         addAction(UIAction { [weak self] _ in
             guard let a = self?.artist, model.downloads.state(radio: a) == .none else { return }
+            Touch.tap()
             model.download(radio: a, shown: true)
         }, for: .touchUpInside)
         configurationUpdateHandler = { [weak self] b in spring(b.isHighlighted ? 0.12 : 0.34, 0.2) { self?.disc.transform = b.isHighlighted ? CGAffineTransform(scaleX: 0.86, y: 0.86) : .identity } }

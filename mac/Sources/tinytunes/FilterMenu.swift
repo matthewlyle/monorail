@@ -72,6 +72,7 @@ struct FilterButton: View {
             part(Say.onlyShow) {
                 Pick(name: Say.notPlayed, count: filter.unplayedCount, total: filter.total, on: filter.unplayed) { filter.toggleUnplayed() }
                 Pick(name: Say.lossless, count: filter.losslessCount, total: filter.total, on: filter.lossless) { filter.toggleLossless() }
+                if !model.offline, filter.downloaded || !model.downloaded.isEmpty { Pick(name: Say.downloaded, count: filter.downloadedCount, total: filter.total, on: filter.downloaded) { filter.toggleDownloaded() } }
             }
             HStack {
                 Text(Say.pickAsMany).font(.system(size: 15, design: .rounded)).foregroundStyle(Color(white: 0.67))

@@ -30,6 +30,8 @@ struct Entry {
     var note: String { paused.map { Say.pausedAt($0) } ?? "" }
     var from: Double { if case .record(let r) = go { r.from } else { 0 } }
     var photo: String? = nil
+    /// The first of what you can pick up again is shown large.
+    var hero: Entry { Entry(go: go, title: title, sub: sub, covers: covers, look: .hero, mark: mark, paused: paused, photo: photo) }
 
     static let new = Entry(go: .new, title: Say.newPlaylist, sub: Say.pickSongs, covers: [], look: .blank)
 }

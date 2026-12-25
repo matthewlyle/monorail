@@ -5,7 +5,10 @@ import SwiftUI
 enum Device {
     #if os(macOS)
     static let name = "Mac", icon = "laptopcomputer"
+    /// Whether it has mobile data, and how many seconds without a connection count as none. A Mac takes a few to find its Wi-Fi after sleeping.
+    static let roams = false, wait = 4.0
     #else
+    static let roams = true, wait = 1.0
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
     static let name = isPad ? "iPad" : "iPhone", icon = isPad ? "ipad" : "iphone"
     #endif
