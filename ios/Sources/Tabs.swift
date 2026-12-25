@@ -272,6 +272,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
 final class Bar: UIView {
     let cover = CoverView()
     private let words = UIView(), title = label(.round(15, .semibold, upTo: 23)), artist = label(.round(14, upTo: 17), UIColor(white: 0.77, alpha: 1)), play = UIButton(type: .system), ahead = UIButton(type: .system)
+    private let pull = UIPanGestureRecognizer()
     private var id: Int?
 
     init() {
@@ -288,6 +289,9 @@ final class Bar: UIView {
         ahead.addAction(UIAction { _ in Touch.tap(); model.skip(1) }, for: .touchUpInside)
         for v in [cover, words, play, ahead] { addSubview(v) }
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(open)))
+        addGestureRecognizer(pull)
+        pull.addTarget(self, action: #selector(pulled))
+        words.accessibilityCustomActions = [UIAccessibilityCustomAction(name: Say.stop) { [weak self] _ in self?.sink(); return true }]
         words.isAccessibilityElement = true
         words.accessibilityTraits = .button
         words.accessibilityHint = Say.opensAlbum
@@ -295,6 +299,44 @@ final class Bar: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func open() { model.openPlaying() }
+
+    /// Apple's glass around it, which moves with it.
+    private var glass: UIView {
+        var v: UIView = self
+        while let s = v.superview, s.bounds.height < 110 { v = s }
+        return v
+    }
+
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard g === pull else { return super.gestureRecognizerShouldBegin(g) }
+        let v = pull.velocity(in: nil)
+        return v.y > abs(v.x)
+    }
+
+    @objc private func pulled() {
+        let y = max(0, pull.translation(in: nil).y)
+        switch pull.state {
+        case .changed: lower(y)
+        case .ended where y > 34 || y > 8 && pull.velocity(in: nil).y > 500: sink()
+        case .ended, .cancelled, .failed: spring(0.4, 0.2) { self.lower(0) }
+        default: break
+        }
+    }
+
+    private func lower(_ y: CGFloat) {
+        glass.transform = model.calm || y == 0 ? .identity : CGAffineTransform(translationX: 0, y: y)
+        glass.alpha = 1 - min(1, y / 90)
+    }
+
+    private func sink() {
+        Touch.tap()
+        let g = glass
+        UIView.animate(withDuration: 0.16 * slow, delay: 0, options: .curveEaseIn) { self.lower(96) } completion: { _ in
+            model.putAway()
+            // The same bar is used the next time something plays.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { g.transform = .identity; g.alpha = 1 }
+        }
+    }
     override func accessibilityActivate() -> Bool { model.openPlaying(); return true }
 
     override func updateProperties() {

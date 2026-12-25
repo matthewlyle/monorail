@@ -66,7 +66,7 @@ class Player(private val m: Music) {
 
     private var song: Queued? = null
     private var noted = 0.0
-    private var told = false
+    var told = false; private set
     /** This time through this song. Going back to one starts another. */
     private var turn = 0L
     /** Where each song's own clock starts, for one the server makes smaller as it goes. It can only be played through, so jumping asks for it again. */
@@ -136,6 +136,13 @@ class Player(private val m: Music) {
         exo.play()
         report()
         dress(q)
+    }
+
+    /** Goes on with a song that was put away. `told` is whether it already counted as played. */
+    fun bringBack(q: Queued, at: Double, told: Boolean, on: Boolean) {
+        play(q, from = at)
+        this.told = told
+        if (!on) pause()
     }
 
     private fun load(q: Queued, at: Double) {

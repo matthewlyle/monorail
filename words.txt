@@ -59,6 +59,7 @@ moveDown = Move Down
 tryAgain = Try again
 tryAgainMenu = Try Again
 stop = Stop
+stoppedPlaying = Stopped playing
 
 [Welcome]
 signIn = Sign in with Plex

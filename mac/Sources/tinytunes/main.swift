@@ -54,6 +54,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             i.title = model.player.song.map { model.isLiked($0.track) } == true ? Say.unlike : Say.like
             return model.player.song != nil
         }
+        if i.action == #selector(putAway) { return model.player.song != nil }
         if i.action == #selector(checkForUpdates) { i.isHidden = !model.updates.canCheck; return true }
         return i.action != #selector(showSettings(_:)) || model.stage == .ready
     }
@@ -67,6 +68,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc func tab(_ i: NSMenuItem) { Tab(rawValue: i.tag).map(model.go(to:)) }
+    @objc func putAway() { model.sink() }
     @objc func like() { model.likePlaying() }
     @objc func larger() { model.zoom(1) }
     @objc func smaller() { model.zoom(-1) }
@@ -87,7 +89,7 @@ func menu() -> NSMenu {
     }
     add(Say.app, [(Say.aboutApp, #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), (Say.checkForUpdates, #selector(Delegate.checkForUpdates), ""), (Say.settingsMenu, #selector(Delegate.showSettings(_:)), ","), (Say.hideApp, #selector(NSApplication.hide(_:)), "h"), (Say.quitApp, #selector(NSApplication.terminate(_:)), "q")])
     add(Say.viewMenu, Tab.allCases.map { ($0.name, #selector(Delegate.tab(_:)), "") } + [(Say.largerCovers, #selector(Delegate.larger), "+"), (Say.smallerCovers, #selector(Delegate.smaller), "-")])
-    add(Say.songMenu, [(Say.like, #selector(Delegate.like), "l")])
+    add(Say.songMenu, [(Say.like, #selector(Delegate.like), "l"), (Say.stop, #selector(Delegate.putAway), ".")])
     add(Say.windowMenu, [(Say.close, #selector(NSWindow.performClose(_:)), "w"), (Say.minimize, #selector(NSWindow.performMiniaturize(_:)), "m"), (Say.zoom, #selector(NSWindow.performZoom(_:)), "")])
     return bar
 }

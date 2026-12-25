@@ -56,6 +56,7 @@ nonisolated enum Say {
     static let tryAgain = "Try again"
     static let tryAgainMenu = "Try Again"
     static let stop = "Stop"
+    static let stoppedPlaying = "Stopped playing"
 
     // Welcome
     static let signIn = "Sign in with Plex"

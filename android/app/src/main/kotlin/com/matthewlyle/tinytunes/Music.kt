@@ -632,6 +632,13 @@ class Music(val app: Application) {
     }
 
     fun toggle() { if (song == null) tell("start") else player.toggle() }
+    /** Stops the music and empties the queue. What it returns puts all of it back, at the same second. */
+    fun putAway(): () -> Unit {
+        val had = song != null; val at = player.seconds; val told = player.told; val on = player.playing
+        tell("put_away", quiet = true)
+        player.stop()
+        return { tell("bring_back", quiet = true); val q = song; if (had && q != null) { player.bringBack(q, at, told, on); player.prepare() } }
+    }
     fun next() { if (song != null && tell("next")?.now == null) player.stop() }
     fun previous() {
         if (player.seconds > 3 || tell("previous")?.play == null) player.seek(0.0)

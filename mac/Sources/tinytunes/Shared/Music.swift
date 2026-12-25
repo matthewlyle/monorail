@@ -766,6 +766,19 @@ let settings: UserDefaults = {
         player.prepare()
     }
 
+    /// Stops the music and empties the queue. Undo puts all of it back, at the same second.
+    func putAway() {
+        guard let s = player.song ?? queue.first else { return }
+        let had = player.song != nil, at = player.seconds, told = player.told, on = player.playing
+        tell("put_away")
+        player.putAway()
+        say(Notice(text: Say.stoppedPlaying, covers: [s.album], button: Say.undo) { [weak self] in
+            guard let self, let d = tell("bring_back") else { return }
+            if had, let q = d.now.flatMap({ self.items[$0] }) { withAnimation(.snappy46) { self.player.bringBack(q, at: at, told: told, playing: on) } }
+            changed()
+        })
+    }
+
     func skip(_ by: Int) { withAnimation(.snappy46) { player.skip(by) } }
 
     func toggle() {

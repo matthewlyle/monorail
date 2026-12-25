@@ -55,7 +55,7 @@ White is still the only highlight. Material You, which colours apps from your wa
 
 | Screen | Same as iPhone | Android's | Why |
 |---|---|---|---|
-| **Bar** | Floats. All five tabs, each as wide as its word needs, a round search button, the small player above. It shrinks as you scroll and takes the player in beside it. | Solid dark grey, not glass. **Decided.** The highlight is a pill behind the icon, and it slides between tabs. | Glass is Apple's look. A solid floating pill is what Google's newest apps use, and it costs nothing while scrolling. |
+| **Bar** | Floats. All five tabs, each as wide as its word needs, a round search button, the small player above. It shrinks as you scroll and takes the player in beside it. Pull the player down to stop, with Undo, as on the iPhone. | Solid dark grey, not glass. **Decided.** The highlight is a pill behind the icon, and it slides between tabs. | Glass is Apple's look. A solid floating pill is what Google's newest apps use, and it costs nothing while scrolling. |
 | **Home, Albums and the other lists** | Everything: rows, titles, counts, pinching for two to four across, which follows your fingers as on the iPhone. | The edges stretch when you pull past the end. | Android's own habit. |
 | **Room** | Layout, colours, glow, swiping to the next album, one Play button until it plays. | Back from the edge closes it too, with the cover following your finger to its place in the grid. The AirPlay button becomes Android's list of outputs. | Swiping down stays, because it's ours. Back is what an Android hand tries first. |
 | **Queue** | The black shape, times, covers once per album, dragging, the switch and refresh. | Back shrinks it into its button. | |

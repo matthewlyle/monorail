@@ -20,7 +20,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 ## Screens
 
-**The bar.** Apple's own tab bar, in glass, with Home, up to three tabs you choose and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there.
+**The bar.** Apple's own tab bar, in glass, with Home, up to three tabs you choose and a round search button beside them. **Decided.** The playing record sits above it in its own glass shape: cover, song, artist, play or pause. Scrolling down shrinks the bar and brings the record in beside it. With nothing playing, that shape isn't there. Pull it down to stop: it drops away, the queue empties, and Undo at the top brings all of it back at the same second. VoiceOver has Stop as an action.
 
 **Tabs.** Black, with the same lists, order and titles as the Mac. Covers sit three across to start with. Pinch for two or four. The grid grows and shrinks with your fingers, one grid takes over from the other quickly with a tick you can feel, it gives a little at two and at four, and it settles on the nearest when you let go. With no connection, a small grey "Offline" sits under the camera cutout. Tapping the tab you're on goes to its top.
 

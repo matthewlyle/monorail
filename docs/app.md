@@ -28,6 +28,7 @@ Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue
 - The playing album sits to the right of the tabs in its own glass shape: small cover, song, artist, play or pause. Click it to open Room.
 - The Sonos control is a round glass button at the end of the bar. It opens a list of speakers. **Decided.** In Room it stays, next to the tab button.
 - With nothing playing, that shape isn't there. It grows out of the bar when music starts.
+- Pull it down, or swipe down on it with two fingers, to stop. Command-period and Stop in the Song menu do the same. It drops out of the window, the music stops and the queue empties. "Stopped playing" shows for 5 seconds, and its Undo brings back the song at the same second and the whole queue, paused if it was paused. A short pull springs back.
 - In Room, for the album that's playing, the bar shrinks to one round button showing the tab you came from. The small cover has become Room's cover, so it isn't shown twice.
 - Command and a number switches tabs, counting from the left. The View menu also opens lists without a tab. Plain letters always search.
 - Each tab remembers where you scrolled. Clicking the tab you're on goes back to its top, or closes an open collection or artist first.

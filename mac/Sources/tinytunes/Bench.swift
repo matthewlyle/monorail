@@ -490,6 +490,39 @@ final class Bench: NSObject {
                 rest("end"); return NSApp.terminate(nil)
             }
             if only == "qslow" { return await part9() }
+            @_optimize(none) @MainActor func partAway() async {
+                /// Two fingers going down a trackpad, one step at a time.
+                func fingers(_ steps: [CGFloat], at p: CGPoint, lift: Bool = true) async {
+                    let natural = NSEvent(cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)!)!.isDirectionInvertedFromDevice
+                    for (i, y) in ([2] + steps + (lift ? [0] : [])).enumerated() {
+                        let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(natural ? y : -y), wheel2: 0, wheel3: 0)!
+                        e.setIntegerValueField(.scrollWheelEventScrollPhase, value: i == 0 ? 1 : i == steps.count + 1 ? 4 : 2)
+                        e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                        let o = w.convertPoint(toScreen: NSPoint(x: p.x, y: v.bounds.height - p.y))
+                        e.location = CGPoint(x: o.x, y: NSScreen.screens[0].frame.height - o.y)
+                        m.scrolled(NSEvent(cgEvent: e)!, at: p); await wait(16)
+                    }
+                }
+                m.go(to: .albums); await wait(500); open(2); await wait(700); m.play(2); await wait(900); m.close(); await wait(700)
+                await until(4) { !m.after.isEmpty }; m.player.seek(20); await wait(700)
+                let song = m.player.song!, next = names(), later = m.after.map(\.track.title), pill = mid(m.bar.pillFrame)
+                await pull(pill, CGPoint(x: pill.x, y: pill.y + 20)); check("a small pull springs back", m.player.song?.id == song.id && m.sunk == 0 && !m.isOpen && m.bar.pill)
+                await pull(pill, CGPoint(x: pill.x, y: pill.y - 60)); check("a pull up does nothing", m.player.playing && m.sunk == 0 && !m.isOpen)
+                await pull(pill, CGPoint(x: pill.x, y: pill.y + 60)); check("pulled down, it stops and the bar goes", m.player.song == nil && !m.player.playing && m.queue.isEmpty && m.after.isEmpty && !m.bar.pill)
+                check("it says so, with Undo", m.said?.text == "Stopped playing" && m.said?.button == "Undo"); await still("stopped")
+                m.said?.act(); m.said = nil; await wait(900)
+                check("Undo has the same song at \(Int(m.player.seconds)) s, playing", m.player.song?.id == song.id && m.player.playing && m.player.seconds >= 20 && m.player.seconds < 26)
+                check("and the same queue", names() == next && m.after.map(\.track.title) == later && m.bar.pill); await still("back")
+                m.toggle(); await wait(300); await fingers([12, 12, 14, 14, 14], at: pill); await wait(500); check("two fingers down stop it too", m.player.song == nil && !m.bar.pill)
+                m.said?.act(); await wait(900); let at = m.player.seconds; await wait(500); check("paused before, it comes back paused", m.player.song?.id == song.id && !m.player.playing && m.player.seconds == at && !m.player.isHere)
+                await fingers([8, 8, 8], at: pill, lift: false); check("the bar follows two fingers", abs(m.sunk - 26) < 4); await fingers([-4], at: pill); await wait(500); check("a small swipe springs back", m.player.song != nil && m.sunk == 0)
+                await fingers([20, 20, 20], at: CGPoint(x: 200, y: 200)); check("a swipe on the page isn't one", m.player.song != nil)
+                m.sink(); await wait(500); open(6); await wait(700); m.play(); await wait(900); check("other music starts as ever", m.player.playing && m.bar.small && m.sunk == 0)
+                m.close(); await ms(700); m.pull(30); await still("sink-0"); m.sink(); for i in 1...3 { await still("sink-\(i)") }; await ms(500); await still("sink-4"); m.said?.act(); for i in 5...8 { await still("sink-\(i)") }; await ms(900); await still("sink-9"); m.openPlaying(); await ms(900)
+                m.sink(); await wait(500); check("it works on the album's own page", m.player.song == nil && m.isOpen && m.sinking == nil); await still("page")
+                rest("end"); return NSApp.terminate(nil)
+            }
+            if only == "away" { return await partAway() }
             @_optimize(none) @MainActor func part10() async {
                 let t = CACurrentMediaTime(); check("with the server off, it says so", await until(20) { m.trouble == "Can't reach your Plex server." }); print("  after \(Int((CACurrentMediaTime() - t) * 1000)) ms"); check("and keeps the records and the sign-in", m.stage == .ready && m.lists.library.albums.count > 900)
                 check("no speakers, no button", !m.bar.speakers); await still("off"); rest("end"); return NSApp.terminate(nil)

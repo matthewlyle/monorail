@@ -185,6 +185,28 @@ import SwiftUI
         }
     }
 
+    /// Stops, and remembers how far the song got.
+    func putAway() {
+        note()
+        stop()
+    }
+
+    /// Goes on with a song that was put away. `told` is whether it already counted as played.
+    func bringBack(_ s: Queued, at: Double, told: Bool, playing on: Bool) {
+        if room != nil, !on {
+            song = s
+            seconds = at
+            noted = at
+            cold = true
+            publish()
+            changed()
+        } else {
+            play(s, from: at)
+            if !on { toggle() }
+        }
+        self.told = told
+    }
+
     func stop() {
         settle()
         if room != nil { drop(room!) } else { leave() }

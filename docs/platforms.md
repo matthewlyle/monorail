@@ -42,6 +42,7 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | Similar songs when the queue ends | Yes | Yes | Yes |
 | Radio | Yes | Yes | Yes |
 | Picking up a song where it stopped | Yes | Yes | Yes |
+| Pulling the playing song down out of the bar to stop, with Undo | Yes | Yes | Yes |
 | Sonos, one room or several | Yes | Yes | Later |
 | AirPlay | Later | Yes | No: Android has its own list of outputs |
 | **Plex** | | | |

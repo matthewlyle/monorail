@@ -58,6 +58,9 @@ pub(crate) enum Act {
     /// A room that was left playing, with the numbers it knows its songs by.
     Restore { played: Vec<Line>, now: Line, queue: Vec<Line>, after: Vec<Line>, radio: Option<Radio>, tuned: bool },
     Clear,
+    /// Empties everything, and holds on to it for `BringBack`.
+    PutAway,
+    BringBack,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +99,7 @@ pub(crate) struct Desk {
     version: u64,
     songs: Option<HashSet<String>>,
     albums: Option<HashSet<String>>,
+    away: Option<Box<Desk>>,
 }
 
 impl Desk {
@@ -432,9 +436,18 @@ impl Desk {
                 (self.radio, self.tuned) = (radio, tuned);
                 if self.radio.is_some() { self.start_over() } else if !self.after.is_empty() { self.seed = self.last_album() }
             },
-            Act::Clear => *self = Desk {
-                similar: self.similar, songs: self.songs.take(), albums: self.albums.take(),
-                count: self.count, told: self.told, version: self.version, turn: self.turn + 1, tuned: true, ..Default::default()
+            Act::Clear => { self.empty(); }
+            Act::PutAway => if self.now.is_some() || !self.queue.is_empty() {
+                let was = self.empty();
+                self.away = Some(Box::new(was));
+            },
+            Act::BringBack => if let Some(was) = self.away.take() {
+                let new = self.empty();
+                *self = Desk { similar: new.similar, songs: new.songs, albums: new.albums, count: new.count, told: new.told, version: new.version, turn: self.turn, ..*was };
+                // An answer that was on its way when it was put away is ignored, so it's asked for again.
+                (self.tuning, self.want, self.again, self.turning) = (false, false, false, false);
+                if self.after.is_empty() { self.seed = None }
+                self.changed = self.played.iter().chain(&self.now).chain(&self.queue).chain(&self.after).map(|q| q.id).collect();
             },
             Act::Refresh => self.refresh(),
             Act::Toggle => {
@@ -447,6 +460,15 @@ impl Desk {
         v["look"] = json!(self.want && self.turn != before);
         if play { v["play"] = json!({ "forward": forward, "same": same }) }
         v
+    }
+
+    /// Leaves only what outlasts a queue, and returns what was there.
+    fn empty(&mut self) -> Desk {
+        let new = Desk {
+            similar: self.similar, songs: self.songs.clone(), albums: self.albums.clone(),
+            count: self.count, told: self.told, version: self.version, turn: self.turn + 1, tuned: true, ..Default::default()
+        };
+        std::mem::replace(self, new)
     }
 
     fn refresh(&mut self) {
@@ -576,6 +598,34 @@ mod tests {
         let id = t.id("3-1");
         t.act(Act::Jump { id });
         assert_eq!(t.show(), "0-0 | 3-1 | 3-2 3-3 | ");
+    }
+
+    #[test]
+    fn what_was_put_away_comes_back_as_it_was() {
+        let mut t = T::new();
+        t.begin("0", 0);
+        t.act(Act::Next);
+        t.d.follow(&t.l, Some("3".into()));
+        let was = t.show();
+        let v = t.act(Act::PutAway);
+        assert_eq!((t.show().as_str(), v["now"].is_null(), v.get("play").is_none()), (" |  |  | ", true, true));
+        let v = t.act(Act::BringBack);
+        assert_eq!((t.show(), v["items"].as_array().unwrap().len()), (was.clone(), 8));
+        assert_eq!(v["look"], json!(false));
+        t.act(Act::BringBack);
+        assert_eq!(t.show(), was);
+        t.act(Act::PutAway);
+        t.act(Act::Clear);
+        t.act(Act::BringBack);
+        assert_eq!(t.show(), " |  |  | ");
+    }
+
+    #[test]
+    fn bringing_back_asks_again_for_what_never_came() {
+        let mut t = T::new();
+        t.begin("0", 0);
+        t.act(Act::PutAway);
+        assert_eq!(t.act(Act::BringBack)["look"], json!(true));
     }
 
     #[test]

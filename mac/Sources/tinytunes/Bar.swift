@@ -27,7 +27,7 @@ struct Bar: View {
         GlassEffectContainer(spacing: 6) {
             HStack(spacing: BarPlace.gap) {
                 Tabs(small: place.small)
-                if place.pill, let s = p.song {
+                if place.pill, let s = p.song ?? model.sinking {
                     Playing(song: s).transition(.scale(scale: 0.5, anchor: .leading).combined(with: .opacity))
                 }
                 if place.speakers { SpeakerButton().transition(.scale(scale: 0.5).combined(with: .opacity)) }
@@ -101,5 +101,8 @@ private struct Playing: View {
         }
         .padding(.leading, 10).padding(.trailing, 8).frame(width: model.bar.pillWide, height: BarPlace.tall)
         .glassEffect(.regular.tint(model.barInk == .white ? Color(white: 0.1, opacity: 0.55) : Color(white: 1, opacity: 0.5)).interactive(), in: .capsule)
+        .offset(y: model.calm ? 0 : model.sunk).opacity(1 - min(1, model.sunk / 90))
+        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).onChanged { model.pull($0.translation.height) }.onEnded { model.letGo($0.velocity.height) })
+        .accessibilityAction(named: Say.stop) { model.sink() }
     }
 }

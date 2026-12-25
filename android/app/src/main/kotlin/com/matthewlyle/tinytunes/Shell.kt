@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -247,10 +249,16 @@ private val shadow = Shadow(18.dp, Color.Black, offset = DpOffset(0.dp, 6.dp), a
 }
 
 @Composable private fun Small(d: Deck, slim: () -> Float) {
-    val q = music.song ?: music.queue.firstOrNull() ?: return; val on = music.player.playing
+    val now = music.song ?: music.queue.firstOrNull(); var last by remember { mutableStateOf(now) }; if (now != null) last = now
+    val q = last ?: return; val on = music.player.playing
+    val drop = remember { Animatable(0f) }; val far = with(LocalDensity.current) { 96.dp.toPx() }
+    LaunchedEffect(now == null) { if (now != null) drop.to(0f, spring(0.36f, 0.16f)) else drop.to(far, tween(160)) }
+    val pull = androidx.compose.foundation.gestures.rememberDraggableState { y -> d.motion.launch { drop.snapTo((drop.value + y).coerceAtLeast(0f)) } }
     val pop = remember { Animatable(1f) }
     LaunchedEffect(d.landed) { if (d.landed > 0 && !calm) { pop.snapTo(1.28f); pop.to(1f, spring(0.5f, 0.35f)) } }
-    Row(Modifier.fillMaxSize().press(small = 0.98f, hint = Say.openAlbum) { d.openPlaying() }.semantics(mergeDescendants = true) { contentDescription = "${q.track.title}, ${q.artist}" }.dropShadow(CircleShape, shadow).clip(CircleShape).background(raised).padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxSize().graphicsLayer { if (!calm) translationY = drop.value; alpha = 1 - (drop.value / far).coerceIn(0f, 1f) }
+        .draggable(pull, androidx.compose.foundation.gestures.Orientation.Vertical, enabled = now != null, onDragStopped = { v -> if (drop.value > far * 0.36f || drop.value > far * 0.09f && v > far * 5) d.putAway() else d.motion.launch { drop.to(0f, spring(0.36f, 0.16f)) } })
+        .press(small = 0.98f, hint = Say.openAlbum) { d.openPlaying() }.semantics(mergeDescendants = true) { contentDescription = "${q.track.title}, ${q.artist}"; customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(Say.stop) { d.putAway(); true }) }.dropShadow(CircleShape, shadow).clip(CircleShape).background(raised).padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.spot(Spots.BAR)) { CoverArt(q.album, Modifier.size(38.dp), shape = RoundedCornerShape(8.dp)) }
         AnimatedContent(q, Modifier.weight(1f).padding(start = 11.dp, end = 4.dp), { fadeIn(tween(200)) togetherWith fadeOut(tween(160)) }, contentKey = { it.id }, label = "song") { s ->
             Column { Words(s.track.title, round(15, 600)); Words(s.artist, round(14), Color(0xFFC4C4C4)) }

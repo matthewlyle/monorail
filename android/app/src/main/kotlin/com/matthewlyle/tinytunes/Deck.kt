@@ -307,6 +307,12 @@ class Deck(val motion: CoroutineScope) {
         n.enter(spot)
         room = n
     }
+    fun putAway() {
+        val q = music.song ?: music.queue.firstOrNull() ?: return
+        Touch.tap()
+        val back = music.putAway()
+        say(Said(Say.stoppedPlaying, listOf(q.album), Say.undo, back))
+    }
     fun openPlaying() { val r = (music.song ?: music.queue.firstOrNull())?.record ?: return; open(r, null, Spots.BAR) }
     fun openArtist(name: String) {
         if (music.library.albums.none { it.artist == name }) return

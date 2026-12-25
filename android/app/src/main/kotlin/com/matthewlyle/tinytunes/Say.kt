@@ -57,6 +57,7 @@ object Say {
     const val tryAgain = "Try again"
     const val tryAgainMenu = "Try Again"
     const val stop = "Stop"
+    const val stoppedPlaying = "Stopped playing"
 
     // Welcome
     const val signIn = "Sign in with Plex"

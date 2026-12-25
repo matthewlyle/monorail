@@ -352,7 +352,7 @@ import SwiftUI
 
     var bar: BarPlace {
         let here = isOpen && player.song != nil && player.song?.record == shown
-        return BarPlace(size: size, count: tabs.count, pill: player.song != nil && !here, small: here, speakers: !speakers.rooms.isEmpty)
+        return BarPlace(size: size, count: tabs.count, pill: (player.song ?? sinking) != nil && !here, small: here, speakers: !speakers.rooms.isEmpty)
     }
 
     func fill() {
@@ -832,8 +832,40 @@ import SwiftUI
         read(after: 0.11)
     }
 
+    /// How far the playing song has been pulled down out of the bar.
+    private(set) var sunk: CGFloat = 0
+    /// Already stopped, and still on its way out of sight.
+    private(set) var sinking: Queued?
+    @ObservationIgnored private var pulling = false
+
+    func pull(_ y: CGFloat) { if sinking == nil { sunk = max(0, y) } }
+    func letGo(_ speed: CGFloat = 0) {
+        guard sinking == nil else { return }
+        if sunk > 34 || sunk > 8 && speed > 500 { sink() } else { withAnimation(.snappy46) { sunk = 0 } }
+    }
+    func sink() {
+        guard let s = player.song, sinking == nil else { return }
+        if bar.pill { sinking = s }
+        putAway()
+        guard sinking != nil else { return }
+        withAnimation(.easeIn(duration: 0.16 * slow)) { sunk = 96 } completion: { [self] in
+            sinking = nil
+            sunk = 0
+        }
+    }
+
     @ObservationIgnored private var swipe: CGFloat?
-    func scrolled(_ e: NSEvent) {
+    func scrolled(_ e: NSEvent) { scrolled(e, at: CGPoint(x: e.locationInWindow.x, y: size.height - e.locationInWindow.y)) }
+    func scrolled(_ e: NSEvent, at p: CGPoint) {
+        // Down is where the fingers go, whichever way the page would scroll.
+        let y = e.isDirectionInvertedFromDevice ? e.scrollingDeltaY : -e.scrollingDeltaY
+        if e.phase == .began { pulling = stage == .ready && bar.pill && !queueOpen && !searching && question == nil && bar.pillFrame.contains(p) && abs(e.scrollingDeltaY) >= abs(e.scrollingDeltaX) }
+        if pulling {
+            guard e.momentumPhase.isEmpty else { return }
+            pull(sunk + y)
+            if e.phase == .ended || e.phase == .cancelled { pulling = false; letGo() } else if sunk > 64 { pulling = false; sink() }
+            return
+        }
         if e.phase == .began { swipe = !queueOpen && !searching && (isOpen || view?.pages.isDeep == true) && abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) ? 0 : nil }
         guard let s = swipe, e.momentumPhase.isEmpty else { return }
         swipe = s + e.scrollingDeltaX
