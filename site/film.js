@@ -36,3 +36,12 @@ addEventListener('keydown', e => {
 
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) film.play().catch(() => {});
 show();
+
+const get = document.querySelector('.get');
+get.querySelector('.pill').onclick = () => {
+  get.classList.remove('got');
+  get.offsetWidth; // Without this a second click doesn't start it again.
+  get.classList.add('got');
+};
+// The ring is the last to finish.
+get.addEventListener('animationend', e => { if (e.animationName === 'ring') get.classList.remove('got'); });

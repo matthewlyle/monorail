@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monorail</title>
 <meta name="description" content="A simple third-party music player for a Plex server.">
+<meta name="color-scheme" content="dark">
+<!-- Here and not in site.css, or the page starts white and its links fade in from blue. -->
+<style>html { background: #000; } a { color: #ababab; } a[aria-current] { color: #fff; }</style>
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -26,7 +29,9 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 4.5v15c0 .7-.8 1-1.3.6L5.8 16H3.5C2.7 16 2 15.3 2 14.5v-5C2 8.700 2.700 8 3.500 8h2.300l4.400-4.100c.5-.4 1.300-.1 1.300.6z"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="on" d="M15 8.800a4.500 4.500 0 0 1 0 6.400M18 6a8.500 8.500 0 0 1 0 12"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></g></svg>
     </button>
   </div>
-  <a class="pill" href="https://github.com/matthewlyle/monorail/releases/latest/download/Monorail.dmg">Download for Mac</a>
+  <div class="get">
+    <a class="pill" href="https://github.com/matthewlyle/monorail/releases/latest/download/Monorail.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="arrow" d="M12 4v11M7 10.500l5 5 5-5"/><path d="M5 20h14"/></svg>Download for Mac</a>
+  </div>
   <p class="quiet">Needs macOS 26 and Apple silicon.</p>
 </main>
 <script src="film.js"></script>

@@ -25,10 +25,11 @@ a { color: inherit; }
 .controls button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; cursor: pointer; display: grid; place-items: center; transition: background .15s, transform .15s var(--ease); }
 .controls svg { width: 22px; height: 22px; fill: currentColor; }
 .controls button[aria-pressed="true"] .off, .controls button[aria-pressed="false"] .on { display: none; }
-.home .pill { margin-top: 18px; }
+.get { margin-top: 18px; }
 .home p { font-size: 15px; text-align: center; }
-.pill { padding: 0 22px; height: 44px; border-radius: 22px; background: #fff; color: #000; font-weight: 600; text-decoration: none; display: grid; place-items: center; transition: transform .15s var(--ease); }
-.controls button:active, .pill:active { transform: scale(.94); }
+.pill { padding: 0 22px; height: 44px; border-radius: 22px; background: #fff; color: #000; font-weight: 600; text-decoration: none; display: flex; align-items: center; gap: 8px; transition: transform .15s var(--ease); }
+.pill svg { width: 20px; height: 20px; margin-left: -4px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.controls button:active { transform: scale(.94); }
 .time { flex: 1; min-width: 0; height: 44px; margin: 0 8px; appearance: none; background: none; cursor: pointer; --at: 0%; border-radius: 6px; }
 .time::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(to right, #fff var(--at), rgb(255 255 255 / .24) var(--at)); transition: height .2s var(--ease); }
 .time::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(to right, #fff var(--at), rgb(255 255 255 / .24) var(--at)); }
@@ -36,8 +37,27 @@ a { color: inherit; }
 .time::-webkit-slider-thumb { appearance: none; width: 12px; height: 100%; opacity: 0; }
 .time::-moz-range-thumb { width: 12px; border: 0; opacity: 0; }
 
+/* The download button glows hot under the pointer, and flares when you click. */
+.get { position: relative; isolation: isolate; }
+.get::before { content: ""; position: absolute; z-index: -1; inset: -10px -14px; border-radius: 40px; background: linear-gradient(100deg, #7a2cff, #ff2d78 32%, #ff6a3d 62%, #ffb199); filter: blur(20px); opacity: 0; transform: scale(.9); transition: opacity .3s ease, transform .5s var(--ease); pointer-events: none; }
+.pill { position: relative; }
+.pill:active { transform: scale(.96); }
+.pill svg { overflow: hidden; }
+.pill .arrow { transition: transform .15s var(--ease); }
+.pill::after { content: ""; position: absolute; inset: 0; border: 2px solid #fff; border-radius: inherit; opacity: 0; pointer-events: none; }
+.get:has(:focus-visible)::before { opacity: 1; transform: none; }
+.got::before { animation: flare .7s var(--ease) .1s; }
+.got .pill { animation: gulp .5s var(--ease) .12s; }
+.got .pill::after { animation: ring .6s cubic-bezier(.19, 1, .22, 1) .16s; }
+.got .arrow { animation: drop .5s cubic-bezier(.645, .045, .355, 1) .1s; }
+@keyframes flare { 30% { opacity: 1; transform: scale(1.18, 1.5); } }
+@keyframes gulp { 35% { transform: scale(1.05, 1.08); } 65% { transform: scale(.985); } }
+@keyframes ring { from { opacity: .7; } to { opacity: 0; transform: scale(1.2, 1.75); } }
+@keyframes drop { 49% { transform: translateY(24px); } 50% { transform: translateY(-20px); } }
+
 /* Docs */
 .docs { display: grid; grid-template-columns: 216px minmax(0, 860px); gap: 72px; justify-content: center; padding: 0 40px; }
+.menu, .scrim { display: none; }
 .side { position: sticky; top: 64px; height: calc(100svh - 64px); overflow-y: auto; padding: 24px 0 40px; scrollbar-width: none; }
 .name { display: inline-block; padding: 0 14px; margin-bottom: 22px; font-size: 24px; font-weight: 700; letter-spacing: -.01em; text-decoration: none; border-radius: 8px; }
 .side ul { list-style: none; padding: 0; }
@@ -55,11 +75,17 @@ main li { padding-left: 4px; margin-top: 8px; }
 main li::marker { color: var(--quiet); font-variant-numeric: tabular-nums; }
 figure { margin: 26px 0; }
 figure img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px rgb(255 255 255 / .13); }
+.clip { position: relative; }
+.clip video { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 0 0 1px rgb(255 255 255 / .13); cursor: pointer; }
+.clip button { position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgb(44 44 44 / .9); color: #fff; cursor: pointer; display: grid; place-items: center; transition: transform .15s var(--ease); }
+.clip button:active { transform: scale(.94); }
+.clip svg { width: 18px; height: 18px; fill: currentColor; }
+.clip [aria-label="Play"] .stop, .clip [aria-label="Pause"] .go { display: none; }
 figure.small img { width: min(100%, 440px); }
 figcaption { margin-top: 10px; font-size: 15px; color: var(--quiet); }
 kbd { font: inherit; font-size: .88em; font-weight: 600; padding: 2px 8px; border-radius: 7px; background: var(--panel); white-space: nowrap; }
 .keys { max-width: 640px; }
-main .keys + p { margin-top: 20px; }
+main :is(ul, ol, .keys) + p { margin-top: 20px; }
 .keys div { display: grid; grid-template-columns: 190px 1fr; gap: 16px; padding: 10px 0; border-top: 1px solid rgb(255 255 255 / .13); }
 .keys div:first-child { border: 0; }
 .keys dd { margin: 0; }
@@ -67,19 +93,37 @@ main .keys + p { margin-top: 20px; }
 
 @media (hover: hover) {
   .controls button:hover { background: rgb(255 255 255 / .14); }
+  .get:has(.pill:hover)::before { opacity: 1; transform: none; }
+  .pill:hover .arrow { transform: translateY(1.5px); }
   .side li a:hover, .top a:hover { color: #fff; }
 }
 @media (max-width: 900px) {
-  .top { position: static; height: 56px; padding: 0 12px; }
+  .top { height: 56px; padding: 0 12px; gap: 8px; }
   .docs { display: block; padding: 0 20px; }
-  .side { top: 0; z-index: 1; height: auto; margin: 0 -20px; padding: 10px 20px; background: #000; display: flex; align-items: center; gap: 6px; overflow-x: auto; }
-  .name { margin: 0; padding: 0 8px 0 0; font-size: 19px; }
-  .side ul { display: flex; }
-  .side li a { white-space: nowrap; }
+  .side { position: fixed; z-index: 3; inset: 6px auto auto 8px; width: min(100vw - 16px, 340px); height: auto; padding: 0; overflow: hidden; border-radius: 22px; background: var(--panel); transform-origin: 0 0; clip-path: inset(0 calc(100% - 184px) calc(100% - 44px) 0 round 14px); }
+  .menu { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 14px 0 10px; border: 0; background: none; color: #fff; font: inherit; font-weight: 600; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .menu:focus-visible { outline-offset: -4px; border-radius: 14px; }
+  .menu svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; transition: scale .15s var(--ease); }
+  .menu:active svg { scale: .86; }
+  .menu path { transform-box: fill-box; transform-origin: center; }
+  .all { position: absolute; left: 44px; color: var(--quiet); opacity: 0; }
+  .here { transform-origin: 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 26px; pointer-events: none; }
+  .side .name { display: none; }
+  .side ul { max-height: calc(100svh - 58px); padding: 4px 8px 8px; overflow-y: auto; overscroll-behavior: contain; visibility: hidden; }
+  .side li a { padding: 8px 14px; font-size: 19px; line-height: 29px; border-radius: 14px; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .scrim { display: block; position: fixed; z-index: 2; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+  .scrim.on { pointer-events: auto; }
   main { padding-top: 28px; }
   section { padding-bottom: 64px; scroll-margin-top: 76px; }
   h2 { font-size: 32px; }
   .keys div { grid-template-columns: 128px 1fr; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition: none !important; animation: none !important; }
+}
+@media (max-width: 900px) and (scripting: none) {
+  .menu { display: none; }
+  .side { position: static; width: auto; clip-path: none; }
+  .side ul { max-height: none; visibility: visible; }
+}
