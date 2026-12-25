@@ -21,11 +21,9 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate, UINavigationCo
         find = UISearchTab { _ in UINavigationController(rootViewController: SearchPage()) }
         super.init(nibName: nil, bundle: nil)
         let gear = UIButton.round("gearshape.fill", Say.settings)
-        gear.addAction(UIAction { [weak self, weak gear] _ in
+        gear.addAction(UIAction { [weak self] _ in
             model.list()
-            let s = SettingsSheet()
-            if !model.calm, let gear { s.grow(from: gear) }
-            self?.present(s, animated: true)
+            self?.present(SettingsSheet(), animated: true)
         }, for: .touchUpInside)
         pages[0].buttons = [gear]
         pages[0].heading = model.libraryName

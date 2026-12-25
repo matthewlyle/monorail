@@ -34,7 +34,7 @@ import SwiftUI
     private(set) var total = 0
 
     static func decade(_ a: Album) -> Int { (a.year ?? 0) / 10 * 10 }
-    static func name(_ d: Int) -> String { d >= 2000 ? "\(d)s" : "\(d % 100)s" }
+    static func name(_ d: Int) -> String { (1930..<2000).contains(d) ? "\(d % 100)s" : "\(d)s" }
 
     var asked: [String: Any] { ["genres": Array(genres), "decades": Array(decades), "unplayed": unplayed, "lossless": lossless, "downloaded": downloaded] }
 

@@ -19,7 +19,7 @@ Android has only been checked in a simulator with a pretend server, by the sessi
 | No music libraries, or Plex or a server that can't be reached | Yes | Yes | Yes |
 | Home, Albums, Artists, Playlists, Collections | Yes | Yes | Yes |
 | Choosing which tabs show | Yes | Yes | Yes |
-| Settings opens on one row for the library, with the list a page in | Yes | Yes | Yes |
+| Settings opens on one row for the library, and the list opens under it | Yes | Yes | Yes |
 | Changing library, with the covers dealt out | Yes | Yes | Yes |
 | Search | Yes | Yes | Yes |
 | Sorting | Yes | Yes | Yes |

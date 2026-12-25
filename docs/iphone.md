@@ -72,7 +72,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 **Opening an artist** from a round photo, or from their name in Room, is a fade, as on the Mac. The page you're on fades out where it is, their picture fades in, soft at first, and the words come just after. From Room, Room itself fades away over their page. Going back is a plain fade, and swiping back is Apple's slide, which follows your finger. **Decided** 22 December 2026, after trying the round photo growing into the picture. A pile of covers still grows open. Without a photo, the page starts with the colours of the artist's newest album, never black.
 
-**Settings** opens from a round button at the top of Home, which grows into a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's. **Made tidier on 23 December 2026:** the list of libraries had taken it over, so it's now one row that opens a page of its own.
+**Settings** opens from a round button at the top of Home. It rises from the bottom as a sheet as tall as what's in it. **Built 22 December 2026,** after the Mac's. **Made tidier on 23 December 2026:** the list of libraries had taken it over, so it's now one row. The list opens under it, on the same page, since 24 December 2026.
 
 - The first page has the library in use with its covers, then "Downloads and data", the tabs as one row of four small tiles, "Show" with a switch for popular songs, and your email address with "Sign out". It always opens here.
 - "Downloads and data" has Offline, the switches for smaller songs and for downloading on mobile data, and how much is downloaded, with "Remove all".

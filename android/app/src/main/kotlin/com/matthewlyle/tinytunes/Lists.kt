@@ -19,7 +19,7 @@ data class Filter(val genres: Set<String> = emptySet(), val decades: Set<Int> = 
     val isOn get() = genres.isNotEmpty() || decades.isNotEmpty() || downloaded || unplayed || lossless
     val names get() = genres.toList() + decades.map(::decade) + listOfNotNull(Say.downloaded.takeIf { downloaded }, Say.notPlayed.takeIf { unplayed }, Say.lossless.takeIf { lossless })
 }
-fun decade(d: Int) = if (d >= 2000) "${d}s" else "${d % 100}s"
+fun decade(d: Int) = if (d in 1930..1999) "${d % 100}s" else "${d}s"
 
 object Lists {
     private val month = DateTimeFormatter.ofPattern("MMMM yyyy")

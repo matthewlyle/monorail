@@ -25,7 +25,7 @@ final class WelcomeView: NSView {
         self.model = model
         page = NSHostingView(rootView: AnyView(EmptyView()))
         super.init(frame: .zero)
-        keys.choosing = true
+        (keys.choosing, keys.only) = (true, true)
         wantsLayer = true
         layer!.backgroundColor = .black
         for v in [below, page, above] {

@@ -1,18 +1,11 @@
 import SwiftUI
 
-/// Settings, and the list of libraries one page in. A sheet as tall as the page you're on.
-final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
-    enum Part { case first, library }
-    @Observable final class State {
-        var part = Part.first
-        var low: CGFloat = 0
-        /// Goes up when the list is about to come in, so it can find the library in use.
-        var opened = 0
-    }
+/// Settings. A sheet as tall as what's in it.
+final class SettingsSheet: UIViewController {
+    @Observable final class State { var low: CGFloat = 0 }
 
     private let state = State()
-    private var pages: [Part: UIViewController] = [:], tall: [Part: CGFloat] = [:], most = CGFloat.infinity
-    private var part: Part { state.part }
+    private var page: UIViewController!, tall: CGFloat = 420, most = CGFloat.infinity
 
     init() {
         super.init(nibName: nil, bundle: nil)
@@ -21,7 +14,7 @@ final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
         s.detents = [.custom(identifier: .init("fit")) { [weak self] c in
             guard let self else { return 420 }
             most = c.maximumDetentValue
-            return min(tall[part] ?? 420, most)
+            return min(tall, most)
         }]
         s.prefersGrabberVisible = true
     }
@@ -30,184 +23,103 @@ final class SettingsSheet: UIViewController, UIGestureRecognizerDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(white: 0.08, alpha: 1)
-        add(.first, SettingsPage(state: state, grew: { [weak self] in self?.fit($0, .first) }, close: { [weak self] in self?.dismiss(animated: true) }, open: { [weak self] in self?.enter() }))
-        add(.library, LibraryPage(state: state, grew: { [weak self] in self?.fit($0, .library) }, back: { [weak self] in self?.go(.first) }))
-        let g = UIPanGestureRecognizer(target: self, action: #selector(pulled))
-        g.delegate = self
-        view.addGestureRecognizer(g)
-    }
-
-    private func add(_ p: Part, _ page: some View) {
-        let c = UIHostingController(rootView: page)
-        c.safeAreaRegions = []
-        c.view.backgroundColor = .clear
-        addChild(c)
-        view.addSubview(c.view)
-        c.didMove(toParent: self)
-        pages[p] = c
+        page = UIHostingController(rootView: SettingsPage(state: state, grew: { [weak self] in self?.fit($0) }, close: { [weak self] in self?.dismiss(animated: true) }))
+        (page as? UIHostingController<SettingsPage>)?.safeAreaRegions = []
+        page.view.backgroundColor = .clear
+        addChild(page)
+        view.addSubview(page.view)
+        page.didMove(toParent: self)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let low = view.safeAreaInsets.bottom
         if state.low != low { state.low = low }
-        // Each page keeps its own height, so nothing in it moves while the sheet grows or shrinks around it.
+        // The page keeps its own height, so nothing in it moves while the sheet grows or shrinks around it.
         UIView.performWithoutAnimation {
-            for (p, c) in pages {
-                let s = CGSize(width: view.bounds.width, height: min(tall[p] ?? 420, most) + low)
-                if c.view.bounds.size != s {
-                    c.view.bounds.size = s
-                    c.view.layoutIfNeeded()
-                }
-                c.view.center = CGPoint(x: s.width / 2, y: s.height / 2)
-            }
+            let r = CGRect(x: 0, y: 0, width: view.bounds.width, height: min(tall, most) + low)
+            guard page.view.frame != r else { return }
+            page.view.frame = r
+            page.view.layoutIfNeeded()
         }
-        if pulling == nil { place(part == .library ? 1 : 0) }
     }
 
     override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); model.piles.clear() }
 
-    private func fit(_ h: CGFloat, _ p: Part) {
-        guard abs(h - (tall[p] ?? 420)) > 0.5 else { return }
-        tall[p] = h
+    private func fit(_ h: CGFloat) {
+        guard abs(h - tall) > 0.5 else { return }
+        tall = h
         view.setNeedsLayout()
-        if p == part { resize() }
-    }
-
-    private func resize(_ also: @escaping () -> Void = {}) {
         guard let s = sheetPresentationController else { return }
-        if view.window == nil || model.calm { s.invalidateDetents(); also() } else { s.animateChanges { s.invalidateDetents(); also() } }
-    }
-
-    /// It grows out of the button that opens it. On the list, a swipe to the right goes back a page and doesn't close it.
-    func grow(from v: UIView) {
-        let o = Transition.ZoomOptions()
-        o.interactiveDismissShouldBegin = { [weak self] c in self?.part != .library || c.velocity.dy > abs(c.velocity.dx) }
-        preferredTransition = .zoom(options: o) { [weak v] _ in v }
-    }
-
-    private func place(_ t: CGFloat) {
-        let w = view.bounds.width
-        for (p, c) in pages {
-            let x = p == .first ? -0.3 * w * t : w * (1 - t)
-            c.view.transform = model.calm ? .identity : CGAffineTransform(translationX: x, y: 0)
-            c.view.alpha = p == .first ? 1 - t : t
-            c.view.isUserInteractionEnabled = p == part
-            c.view.accessibilityElementsHidden = p != part
-        }
-    }
-
-    private func enter() {
-        state.opened += 1
-        DispatchQueue.main.async { self.go(.library) }
-    }
-
-    private func go(_ p: Part) {
-        pulling = nil
-        state.part = p
-        let t: CGFloat = p == .library ? 1 : 0
-        resize { if !model.calm { self.place(t) } }
-        if model.calm { UIView.animate(withDuration: 0.2) { self.place(t) } }
-    }
-
-    override func accessibilityPerformEscape() -> Bool {
-        if part == .library { go(.first) } else { dismiss(animated: true) }
-        return true
-    }
-
-    private var pulling: CGFloat?
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        guard part == .library, let v = (g as? UIPanGestureRecognizer)?.velocity(in: view) else { return false }
-        return v.x > abs(v.y)
-    }
-    @objc private func pulled(_ g: UIPanGestureRecognizer) {
-        let w = max(1, view.bounds.width), x = max(0, g.translation(in: view).x)
-        switch g.state {
-        case .began,
-             .changed where pulling != nil:
-            pulling = min(1, x / w)
-            place(1 - pulling!)
-        case .ended where pulling != nil: go(x + g.velocity(in: view).x * 0.2 > w / 2 ? .first : .library)
-        case .cancelled where pulling != nil: go(.library)
-        default: break
-        }
-    }
-}
-
-private struct SheetPage<Content: View>: View {
-    let state: SettingsSheet.State, part: SettingsSheet.Part, grew: (CGFloat) -> Void, leave: () -> Void
-    @ViewBuilder let content: Content
-    @AccessibilityFocusState private var heard: Bool
-
-    var body: some View {
-        let list = part == .library
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                if list { round("chevron.left", Say.back) }
-                Text(list ? Say.library : Say.settings).font(.system(size: Type.points(22), weight: .bold, design: .rounded))
-                    .accessibilityAddTraits(.isHeader).accessibilityFocused($heard)
-                Spacer(minLength: 0)
-                if !list { round("xmark", Say.close) }
-            }
-            .padding(.leading, list ? 20 : 34).padding(.trailing, 20).padding(.top, 22).padding(.bottom, 4)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(.horizontal, 20).padding(.bottom, 24)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0 + 26 + max(44, Type.tall(27, 22))) }
-                    .padding(.bottom, state.low)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .foregroundStyle(.white)
-        .task(id: state.part) {
-            // The first time is the sheet opening, which VoiceOver follows by itself.
-            guard state.opened > 0, state.part == part else { return }
-            try? await Task.sleep(for: .milliseconds(450))
-            if !Task.isCancelled { heard = true }
-        }
-    }
-
-    private func round(_ icon: String, _ name: String) -> some View {
-        Button(action: leave) { Image(systemName: icon).font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(.circle) }
-            .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(name)
+        if view.window == nil || model.calm { s.invalidateDetents() } else { s.animateChanges { s.invalidateDetents() } }
     }
 }
 
 private struct SettingsPage: View {
-    let state: SettingsSheet.State, grew: (CGFloat) -> Void, close: () -> Void, open: () -> Void
+    let state: SettingsSheet.State, grew: (CGFloat) -> Void, close: () -> Void
+    @State private var choosing = false
     @State private var asking = false
     @State private var clearing = false
     /// What downloads take up, in every library.
     @State private var used = 0
 
     var body: some View {
-        SheetPage(state: state, part: .first, grew: grew, leave: close) {
-            InUse(open: open).background(panel).clipShape(.rect(cornerRadius: 18)).padding(.top, 14)
-            GroupName(name: Say.downloadsAndData).padding(.top, 4)
+        let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
+        ScrollViewReader { reader in
             VStack(spacing: 0) {
-                choice(Say.offline, Say.offlineWhy, Bindable(model).staysOffline)
-                line
-                choice(Say.smallerSongs, nil, Bindable(model).savesData)
-                line
-                choice(Say.downloadOnMobile, nil, Bindable(model.downloads).roams)
-                if used > 0 {
-                    line
-                    kept
+                HStack(spacing: 14) {
+                    Text(Say.settings).font(.system(size: Type.points(22), weight: .bold, design: .rounded)).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button(action: close) { Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 44).contentShape(.circle) }
+                        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(Say.close)
                 }
+                .padding(.leading, 34).padding(.trailing, 20).padding(.top, 22).padding(.bottom, 4)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) { content }
+                        .padding(.horizontal, 20).padding(.bottom, 24)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { grew($0 + 26 + max(44, Type.tall(27, 22))) }
+                        .padding(.bottom, state.low)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .background(panel).clipShape(.rect(cornerRadius: 18))
-            TabPicker()
-            GroupName(name: Say.show).padding(.top, 4)
-            VStack(spacing: 0) {
-                choice(Say.popularSongs, Say.onArtistPage, Bindable(model).showsPopular)
-            }
-            .background(panel).clipShape(.rect(cornerRadius: 18))
-            account(model.listing.who).padding(.top, 18)
+            .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(model.calm ? nil : .snappy(duration: 0.4)) { reader.scrollTo(m) } } }
         }
+        .foregroundStyle(.white)
+        .animation(model.calm ? .easeOut(duration: 0.15) : .snappy(duration: 0.35 * slow), value: choosing)
         .animation(quick, value: asking)
         .animation(quick, value: clearing)
         .animation(quick, value: used > 0)
         .task(id: model.downloads.bytes) { used = await model.downloads.measure() }
+        .task(id: [all.count, model.listed ? 1 : 0]) { await model.piles.show(all, ask: model.listed) }
+        .task(id: model.heading) {
+            guard let m = model.heading, let n = l.servers.first(where: { $0.id == m.server })?.libraries.first(where: { $0.section == m.section })?.albums else { return }
+            await model.piles.grow(m, albums: n)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        InUse(isOpen: choosing) { choosing.toggle() }.background(panel).clipShape(.rect(cornerRadius: 18)).padding(.top, 14).zIndex(1)
+        if choosing { Libraries().transition(model.calm ? .opacity : .asymmetric(insertion: .offset(y: -24).combined(with: .opacity.animation(.easeOut(duration: 0.2 * slow).delay(0.13 * slow))), removal: .offset(y: -24).combined(with: .opacity.animation(.easeOut(duration: 0.09 * slow))))) }
+        GroupName(name: Say.downloadsAndData).padding(.top, 4)
+        VStack(spacing: 0) {
+            choice(Say.offline, Say.offlineWhy, Bindable(model).staysOffline)
+            line
+            choice(Say.smallerSongs, nil, Bindable(model).savesData)
+            line
+            choice(Say.downloadOnMobile, nil, Bindable(model.downloads).roams)
+            if used > 0 {
+                line
+                kept
+            }
+        }
+        .background(panel).clipShape(.rect(cornerRadius: 18))
+        TabPicker()
+        GroupName(name: Say.show).padding(.top, 4)
+        VStack(spacing: 0) {
+            choice(Say.popularSongs, Say.onArtistPage, Bindable(model).showsPopular)
+        }
+        .background(panel).clipShape(.rect(cornerRadius: 18))
+        account(model.listing.who).padding(.top, 18)
     }
 
     private var quick: Animation? { model.calm ? nil : .snappy(duration: 0.25) }
@@ -302,14 +214,14 @@ private struct Switch: ToggleStyle {
 }
 
 private struct InUse: View {
-    let open: () -> Void
+    let isOpen: Bool, turn: () -> Void
 
     var body: some View {
         let m = model.shelfmark, s = model.listing.servers.first { $0.id == m?.server }, l = s?.libraries.first { $0.section == m?.section }
         let count = Say.albums(l?.albums ?? model.lists.library.albums.count)
-        let next = model.listing.servers.first { $0.id == model.heading?.server }?.libraries.first { $0.section == model.heading?.section }
+        let next = isOpen ? nil : model.listing.servers.first { $0.id == model.heading?.server }?.libraries.first { $0.section == model.heading?.section }
         let name = l?.title ?? model.libraryName, more = next.map { Say.getting($0.title) } ?? [s?.name, count].compactMap(\.self).joined(separator: dot)
-        Button { Touch.step(); open() } label: {
+        Button { Touch.step(); turn() } label: {
             HStack(spacing: 14) {
                 Pile(cards: m.flatMap { model.piles.cards[$0] } ?? [], on: false, side: 46)
                 VStack(alignment: .leading, spacing: 2) {
@@ -317,13 +229,13 @@ private struct InUse: View {
                     Text(more).font(small).foregroundStyle(muted).monospacedDigit().lineLimit(Type.isLarge ? 3 : 1)
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(muted)
+                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(muted).rotationEffect(.degrees(isOpen ? 90 : 0))
             }
             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 68).contentShape(.rect)
         }
         .buttonStyle(Row(top: 18, bottom: 18))
-        .accessibilityElement(children: .ignore).accessibilityLabel(Say.libraryIs(name, more).replacingOccurrences(of: dot, with: ", ")).accessibilityHint(Say.showsAllLibraries).accessibilityAddTraits(.isButton)
-        .accessibilityAction { open() }
+        .accessibilityElement(children: .ignore).accessibilityLabel(Say.libraryIs(name, more).replacingOccurrences(of: dot, with: ", ")).accessibilityHint(isOpen ? Say.hidesLibraries : Say.showsLibraries).accessibilityAddTraits(.isButton)
+        .accessibilityAction { turn() }
     }
 }
 
@@ -403,33 +315,22 @@ private struct GroupName: View {
     }
 }
 
-private struct LibraryPage: View {
-    let state: SettingsSheet.State, grew: (CGFloat) -> Void, back: () -> Void
-
+private struct Libraries: View {
     var body: some View {
-        let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
-        ScrollViewReader { reader in
-            SheetPage(state: state, part: .library, grew: grew, leave: back) {
-                if l.servers.isEmpty {
-                    HStack(spacing: 10) {
-                        if !model.listed { ProgressView() }
-                        Text(model.listed ? Say.cantReachPlexNow : Say.findingLibraries).font(small).foregroundStyle(muted)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 110)
+        let l = model.listing
+        VStack(alignment: .leading, spacing: 0) {
+            if l.servers.isEmpty {
+                HStack(spacing: 10) {
+                    if !model.listed { ProgressView() }
+                    Text(model.listed ? Say.cantReachPlexNow : Say.findingLibraries).font(small).foregroundStyle(muted)
                 }
-                ForEach(l.servers) { ServerGroup(server: $0) }
-                if !l.servers.isEmpty {
-                    Text(model.refusal ?? Say.changingLibrary).font(small).foregroundStyle(muted)
-                        .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
-                }
+                .frame(maxWidth: .infinity, minHeight: 110)
             }
-            .onChange(of: state.opened) { if let m = model.heading ?? model.shelfmark { reader.scrollTo(m, anchor: .center) } }
-            .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(model.calm ? nil : .snappy(duration: 0.4)) { reader.scrollTo(m) } } }
-        }
-        .task(id: [all.count, model.listed ? 1 : 0]) { await model.piles.show(all, ask: model.listed) }
-        .task(id: model.heading) {
-            guard let m = model.heading, let n = l.servers.first(where: { $0.id == m.server })?.libraries.first(where: { $0.section == m.section })?.albums else { return }
-            await model.piles.grow(m, albums: n)
+            ForEach(l.servers) { ServerGroup(server: $0) }
+            if !l.servers.isEmpty {
+                Text(model.refusal ?? Say.changingLibrary).font(small).foregroundStyle(muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
+            }
         }
     }
 }

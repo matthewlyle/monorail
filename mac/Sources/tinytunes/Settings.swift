@@ -28,13 +28,7 @@ final class SettingsWindow: NSWindow {
         w.appearance = NSAppearance(named: .darkAqua)
         w.isReleasedWhenClosed = false
         w.isMovableByWindowBackground = true
-        let back = NSTitlebarAccessoryViewController()
-        back.layoutAttribute = .right
-        back.view = NSHostingView(rootView: BackButton().environment(keys))
-        back.view.frame.size = NSSize(width: 92, height: 28)
-        w.addTitlebarAccessoryViewController(back)
-        keys.turned = { [weak w] in w?.places = [:]; w?.title = keys.choosing ? Say.library : Say.settings }
-        keys.turned()
+        keys.turned = { [weak w] in w?.places = [:] }
         w.over = model.view?.window?.frame
         open = w
         w.layoutIfNeeded()
@@ -55,12 +49,12 @@ final class SettingsWindow: NSWindow {
         guard model.flight == nil else { model.flight?.end(); return }
         switch e.keyCode {
         case 125, 126: keys.move(e.keyCode == 125 ? 1 : -1, model, down: true)
-        case 123 where keys.choosing: keys.turn(false)
+        case 123 where keys.choosing && keys.inList: keys.turn(false)
         case 124 where keys.at == .open: keys.turn(true)
         case 123, 124: keys.move(e.keyCode == 124 ? 1 : -1, model)
         case 48: keys.move(e.modifierFlags.contains(.shift) ? -1 : 1, model)
         case 36, 76, 49: if !e.isARepeat { keys.press(model) }
-        case 53: if keys.asking { keys.asking = false; keys.at = .out } else if keys.choosing { keys.turn(false) } else { close() }
+        case 53: if keys.asking { keys.asking = false; keys.at = .out } else { close() }
         default: break
         }
     }
@@ -122,7 +116,10 @@ final class SettingsWindow: NSWindow {
     enum Spot: Hashable { case open, library(Shelfmark), tab(Tab), popular, restart, cancel, out }
     var at: Spot?
     var asking = false
+    /// The list of libraries is open under the one in use.
     var choosing = false
+    /// The welcome has only the list.
+    var only = false
     var looking = false
     var tall: CGFloat = 270
     @ObservationIgnored var turned: () -> Void = {}
@@ -130,22 +127,25 @@ final class SettingsWindow: NSWindow {
     func turn(_ to: Bool) {
         guard to != choosing else { return }
         asking = false
-        (choosing, at) = (to, at == nil || to ? nil : .open)
+        choosing = to
+        if !to, inList { at = .open }
         turned()
     }
+
+    var inList: Bool { if case .library = at { true } else { at == .open } }
 
     func move(_ by: Int, _ model: Model, down: Bool = false) {
         var tabs = model.filledTabs.dropFirst().map(Spot.tab)
         if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
         let libraries = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } }
-        let all = choosing ? libraries : [.open] + tabs + [.popular] + (model.updates.isReady ? [.restart] : []) + (asking ? [.cancel, .out] : [.out])
-        guard let i = (at ?? (choosing ? model.shelfmark.map { .library($0) } : nil)).flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
+        let all = only ? libraries : [.open] + (choosing ? libraries : []) + tabs + [.popular] + (model.updates.isReady ? [.restart] : []) + (asking ? [.cancel, .out] : [.out])
+        guard let i = at.flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
         at = all[min(max(0, i + by), all.count - 1)]
     }
 
     func press(_ model: Model) {
         switch at {
-        case .open: turn(true)
+        case .open: turn(!choosing)
         case .library(let m): model.change(to: m)
         case .tab(let t): model.choose(t)
         case .popular: model.showsPopular.toggle()
@@ -174,9 +174,7 @@ private struct SettingsPage: View {
     var body: some View {
         @Bindable var keys = keys
         let l = model.listing, all = l.servers.flatMap { s in s.libraries.map { Shelfmark(server: s.id, section: $0.section) } }
-        ZStack(alignment: .top) {
-            if keys.choosing { Libraries(tall: $keys.tall).transition(turning(120)) } else { Choices(tall: $keys.tall).transition(turning(-120)) }
-        }
+        Choices(tall: $keys.tall)
         .task(id: [all.count, model.listed ? 1 : 0]) { await model.piles.show(all, ask: model.listed) }
         .task(id: model.heading) {
             guard let m = model.heading, let n = l.servers.first(where: { $0.id == m.server })?.libraries.first(where: { $0.section == m.section })?.albums else { return }
@@ -188,11 +186,6 @@ private struct SettingsPage: View {
         .animation(model.calm ? .easeOut(duration: 0.15) : .snappy(duration: 0.32 * slow), value: keys.choosing)
         .animation(model.calm ? nil : .snappy(duration: 0.25), value: keys.asking)
     }
-
-    private func turning(_ x: CGFloat) -> AnyTransition {
-        // The page that leaves is gone before the other can be read through it.
-        model.calm ? .opacity : .asymmetric(insertion: .offset(x: x).combined(with: .opacity.animation(.easeOut(duration: 0.2 * slow).delay(0.05 * slow))), removal: .offset(x: x).combined(with: .opacity.animation(.easeOut(duration: 0.09 * slow))))
-    }
 }
 
 private struct Choices: View {
@@ -202,16 +195,18 @@ private struct Choices: View {
 
     var body: some View {
         let asking = keys.asking, who = model.listing.who
-        VStack(alignment: .leading, spacing: 0) {
-            current
-            if let r = model.refusal { Text(r).font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 10) }
+        ScrollViewReader { reader in ScrollView { VStack(alignment: .leading, spacing: 0) {
+            current.id(Keys.Spot.open).zIndex(1)
+            // The list is gone before what's under it can be read through it.
+            if keys.choosing { Libraries().transition(model.calm ? .opacity : .asymmetric(insertion: .offset(y: -24).combined(with: .opacity.animation(.easeOut(duration: 0.2 * slow).delay(0.05 * slow))), removal: .offset(y: -24).combined(with: .opacity.animation(.easeOut(duration: 0.09 * slow))))) }
+            else if let r = model.refusal { Text(r).font(quietFont).foregroundStyle(muted).padding(.horizontal, 14).padding(.top, 10) }
             GroupName(Say.tabs).padding(.top, 8)
-            TabPicker()
+            TabPicker().id(Below.tabs)
             GroupName(Say.show).padding(.top, 8)
             VStack(spacing: 0) {
                 Showing(name: Say.popularSongs, why: Say.onArtistPage, spot: .popular, on: Bindable(model).showsPopular)
             }
-            .background(Color(white: 0.11), in: .rect(cornerRadius: 14))
+            .background(Color(white: 0.11), in: .rect(cornerRadius: 14)).id(Keys.Spot.popular)
             if model.updates.isReady {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -221,7 +216,7 @@ private struct Choices: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Button(Say.restart) { model.updates.restart() }.buttonStyle(PillLook(on: true)).overlay { Ring(on: keys.at == .restart, in: .capsule) }
                 }
-                .padding(.horizontal, 14).frame(minHeight: 58).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20)
+                .padding(.horizontal, 14).frame(minHeight: 58).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20).id(Keys.Spot.restart)
             }
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -232,77 +227,72 @@ private struct Choices: View {
                 if asking { Button(Say.cancel) { keys.asking = false }.buttonStyle(PillLook(on: false)).overlay { Ring(on: keys.at == .cancel, in: .capsule) } }
                 Button(Say.signOut) { keys.signOut(model) }.buttonStyle(PillLook(on: asking)).overlay { Ring(on: keys.at == .out, in: .capsule) }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 54).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20)
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 54).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20).id(Keys.Spot.out)
         }
         .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 24).fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !keys.choosing { tall = $0 } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        // Rows go under the window's title, not through it.
+        .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.02)], startPoint: .top, endPoint: .bottom) }
+        .onChange(of: keys.at) { _, at in
+            guard let at else { return }
+            withAnimation(model.calm ? nil : .snappy(duration: 0.2)) {
+                switch at {
+                case .library(let m): reader.scrollTo(m)
+                case .tab: reader.scrollTo(Below.tabs)
+                case .cancel: reader.scrollTo(Keys.Spot.out)
+                default: reader.scrollTo(at)
+                }
+            }
+        }
+        .onChange(of: model.piles.growing) { _, m in if let m, keys.choosing { withAnimation(.snappy(duration: 0.4)) { reader.scrollTo(m) } } }
+        }
     }
+    private enum Below { case tabs }
 
     private var current: some View {
-        let mark = model.heading ?? model.shelfmark, s = model.listing.servers.first { $0.id == mark?.server }, l = s?.libraries.first { $0.section == mark?.section }
+        let mark = keys.choosing ? model.shelfmark : model.heading ?? model.shelfmark, s = model.listing.servers.first { $0.id == mark?.server }, l = s?.libraries.first { $0.section == mark?.section }
         let count = l.map { Say.albums($0.albums) } ?? ""
-        return Button { keys.turn(true) } label: {
+        return Button { keys.turn(!keys.choosing) } label: {
             HStack(spacing: 14) {
                 Pile(cards: mark.flatMap { model.piles.flying.contains($0) ? nil : model.piles.cards[$0].map { Array($0.suffix(3)) } } ?? [], on: false, side: 42)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { r in if let mark, !keys.choosing { SettingsWindow.open?.places[mark] = r } }
+                    // While the list is open, each library's place is its row there.
+                    .background { if let mark, !keys.choosing { Color.clear.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SettingsWindow.open?.places[mark] = $0 }.id(mark) } }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(l?.title ?? model.libraryName).font(rowFont).lineLimit(1)
-                    if let l, model.heading != nil { Arriving(albums: l.albums, count: count) } else {
+                    if let l, model.heading != nil, !keys.choosing { Arriving(albums: l.albums, count: count) } else {
                         Text(s.map { l == nil ? $0.name : $0.name + dot + count } ?? (model.listed ? Say.cantReachPlexNow : Say.findingLibraries)).font(quietFont).foregroundStyle(muted).monospacedDigit().lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(muted)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(muted).rotationEffect(.degrees(keys.choosing ? 90 : 0))
             }
             .padding(.leading, 13).padding(.trailing, 16).frame(maxWidth: .infinity, minHeight: 66).contentShape(.rect)
         }
         .buttonStyle(RowLook(top: 14, bottom: 14)).background(Color(white: 0.11), in: .rect(cornerRadius: 14))
         .overlay { Ring(on: keys.at == .open, in: .rect(cornerRadius: 17)) }
-        .accessibilityHint(Say.showsLibraries)
+        .accessibilityHint(keys.choosing ? Say.hidesLibraries : Say.showsLibraries)
     }
 }
 
 private struct Libraries: View {
     @Environment(Model.self) private var model
-    @Environment(Keys.self) private var keys
-    @Binding var tall: CGFloat
 
     var body: some View {
         let l = model.listing
-        ScrollViewReader { reader in ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if l.servers.isEmpty {
-                    HStack(spacing: 10) {
-                        if !model.listed { ProgressView().controlSize(.small) }
-                        Text(model.listed ? Say.cantReachPlexNow : Say.findingLibraries).font(quietFont).foregroundStyle(muted)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 96)
+        VStack(alignment: .leading, spacing: 0) {
+            if l.servers.isEmpty {
+                HStack(spacing: 10) {
+                    if !model.listed { ProgressView().controlSize(.small) }
+                    Text(model.listed ? Say.cantReachPlexNow : Say.findingLibraries).font(quietFont).foregroundStyle(muted)
                 }
-                ForEach(l.servers) { s in ServerGroup(server: s) }
-                Text(model.refusal ?? Say.changingLibrary).font(quietFont).foregroundStyle(muted)
-                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10)
+                .frame(maxWidth: .infinity, minHeight: 96)
             }
-            .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 22)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if keys.choosing { tall = $0 } }
+            ForEach(l.servers) { s in ServerGroup(server: s) }
+            Text(model.refusal ?? Say.changingLibrary).font(quietFont).foregroundStyle(muted)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        // Rows go under the window's title, not through it.
-        .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.02)], startPoint: .top, endPoint: .bottom) }
-        .onChange(of: keys.at) { _, at in if case .library(let m) = at { withAnimation(model.calm ? nil : .snappy(duration: 0.2)) { reader.scrollTo(m) } } }
-        .onChange(of: tall) { if model.heading == nil, let m = model.shelfmark { reader.scrollTo(m) } }
-        .onAppear { if let m = model.heading ?? model.shelfmark { reader.scrollTo(m) } }
-        .onChange(of: model.piles.growing) { _, m in if let m { withAnimation(.snappy(duration: 0.4)) { reader.scrollTo(m) } } }
-        }
-    }
-}
-
-private struct BackButton: View {
-    @Environment(Keys.self) private var keys
-    var body: some View {
-        Button { keys.turn(false) } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)); Text(Say.back) } }
-            .buttonStyle(PillLook(on: false, height: 24)).opacity(keys.choosing ? 1 : 0).disabled(!keys.choosing).accessibilityHidden(!keys.choosing)
-            .animation(.easeOut(duration: 0.15), value: keys.choosing)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.trailing, 10).focusEffectDisabled().preferredColorScheme(.dark)
     }
 }
 

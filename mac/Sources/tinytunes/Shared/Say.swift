@@ -299,7 +299,8 @@ nonisolated enum Say {
     static func libraryIs(_ name: some CustomStringConvertible, _ more: some CustomStringConvertible) -> String { "Library, \(name), \(more)" }
     static let showLibraries = "Show every library"
     static let showsLibraries = "Shows every library"
-    static let showsAllLibraries = "Shows all your libraries."
+    static let hideLibraries = "Hide the other libraries"
+    static let hidesLibraries = "Hides the other libraries"
     static let sharedWithYou = "Shared with you"
     static let cantBeReached = "Can't be reached"
     static let hasToBeOn = "It has to be on for its libraries to show."

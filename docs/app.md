@@ -323,8 +323,9 @@ A small window from the Monorail menu, or with ⌘ and comma. Built on 22 Decemb
 
 - It opens on one row for the library in use, then the tabs, then what to show, then your email address with Sign out. Phones also have downloads and data.
 - "Show" has one switch, Popular songs, which starts on. **Decided.**
-- Clicking the library slides in the list, and the window grows or shrinks around its middle to fit. It's never taller than the app's window, and a long list scrolls. Back, Escape or the left arrow goes back. Settings always opens on the first page.
-- The list has every server with music on it, and each one's libraries. You use one library at a time. Going back while one is being fetched doesn't stop it: the row says "Getting" and carries on.
+- Clicking the library opens the list right under it, on the same page, and the window or sheet grows to fit. Clicking it again folds the list away, and so does the left arrow when the ring is in the list. It's never taller than the app's window, and a long page scrolls. Settings always opens with the list folded. **Decided** on 24 December 2026, instead of a page of its own.
+- On the iPhone, Settings rises from the bottom like any other sheet. **Decided** on 24 December 2026: growing out of the gear, it had too far to go.
+- The list has every server with music on it, and each one's libraries. You use one library at a time. Folding the list while one is being fetched doesn't stop it: the row says "Getting" and carries on.
 - Choosing another gets it ready while the old albums stay. Then the music stops, the queue empties, and Home opens on the new one. A library that was open before is there at once.
 - Each library has a small stack of its own covers beside it, the ones Home would show first. The library in use has a tick there instead, because its covers are out on the page. Built on 22 December 2026 from `mockups/switching`.
 - While a library is fetched for the first time, its row grows and covers drop onto a pile. The count under its name follows how much has really arrived. Changing your mind closes the pile up.
@@ -357,7 +358,7 @@ Friends' copies keep themselves up to date from the repo's Releases page on GitH
 - A picture is never cropped to fit, except that a very tall photo keeps only the square nearer its top. It's shown whole, in the middle, and melts into a soft mirrored copy of itself at each side. The sides have the picture's own brightness where they meet it, so there's no line on a light photo, and get darker towards the window's edges. In a very wide window they reach black before the people in the copy show. The picture is at most 700 points tall. **Decided** on 22 December 2026, instead of filling the top and cutting off faces.
 - An artist's page opened from anywhere else starts with the colours of their newest album, never with black.
 - On 22 December 2026 every change of page was filmed against a slow stand-in server. `TINYTUNES_PART=film` does it again.
-- In Settings, the arrows and Tab move a white ring through whatever is on the page showing. Return or Space chooses. Escape goes back from the list of libraries, then closes. Signing out asks first, with the ring on Cancel.
+- In Settings, the arrows and Tab move a white ring through whatever is on the page showing. Return or Space chooses. Escape closes Settings. Signing out asks first, with the ring on Cancel.
 - While Settings is open, the main window goes soft and dark behind it. A click or a key there closes Settings. With Reduce Transparency on, it only goes dark.
 
 ## When the server can't be reached
