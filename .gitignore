@@ -9,3 +9,6 @@ xcuserdata/
 .kotlin/
 android/local.properties
 android/*.apk
+
+# The website's film. It is only on this Mac and on the live site, because every version would stay in the history.
+site/film.mp4

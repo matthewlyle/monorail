@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monorail</title>
+<meta name="description" content="A simple third-party music player for a Plex server.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <nav aria-label="Pages">
+    <a href="./" aria-current="page">Home</a>
+    <a href="docs.html">Docs</a>
+  </nav>
+</header>
+<main class="home">
+  <!-- To change the film, replace film.mp4, and film.jpg, the picture shown before it plays. -->
+  <video src="film.mp4" poster="film.jpg" width="1920" height="1080" controls muted playsinline preload="metadata" aria-label="Monorail on a Mac: opening albums, filtering, searching, the queue and making a playlist"></video>
+  <div class="controls">
+    <button id="play" aria-label="Play" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="shape" d="M7 4.6v14.8c0 .9 1 1.4 1.7.9l11-7.4c.7-.4.7-1.4 0-1.8l-11-7.4C8 3.2 7 3.7 7 4.6z"/></svg>
+    </button>
+    <input id="time" class="time" type="range" min="0" max="1000" value="0" aria-label="Time" hidden>
+    <button id="sound" aria-label="Sound" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 4.5v15c0 .7-.8 1-1.3.6L5.8 16H3.5C2.7 16 2 15.3 2 14.5v-5C2 8.700 2.700 8 3.500 8h2.300l4.400-4.100c.5-.4 1.300-.1 1.300.6z"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="on" d="M15 8.800a4.500 4.500 0 0 1 0 6.400M18 6a8.500 8.500 0 0 1 0 12"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></g></svg>
+    </button>
+  </div>
+  <a class="pill" href="https://github.com/matthewlyle/monorail/releases/latest/download/Monorail.dmg">Download for Mac</a>
+  <p class="quiet">Needs macOS 26 and Apple silicon.</p>
+</main>
+<script src="film.js"></script>
+</body>
+</html>

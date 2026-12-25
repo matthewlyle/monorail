@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monorail docs</title>
+<meta name="description" content="How to use Monorail on a Mac.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <nav aria-label="Pages">
+    <a href="./">Home</a>
+    <a href="docs.html" aria-current="page">Docs</a>
+  </nav>
+</header>
+<div class="docs">
+<nav class="side" aria-label="Topics">
+  <a class="name" href="./">Monorail</a>
+  <ul>
+    <li><a href="#sign-in">Signing in</a></li>
+    <li><a href="#home">Home</a></li>
+    <li><a href="#album">Opening an album</a></li>
+    <li><a href="#lists">Lists and filters</a></li>
+    <li><a href="#search">Search</a></li>
+    <li><a href="#queue">The queue</a></li>
+    <li><a href="#similar">Similar songs</a></li>
+    <li><a href="#playlists">Playlists</a></li>
+    <li><a href="#sonos">Sonos</a></li>
+    <li><a href="#keyboard">Keyboard</a></li>
+    <li><a href="#settings">Settings</a></li>
+    <li><a href="#updates">Updates</a></li>
+  </ul>
+</nav>
+<main>
+  <h1>Monorail docs</h1>
+
+  <section id="sign-in">
+    <h2>Signing in</h2>
+    <p>You need a Mac with Apple silicon, macOS 26, and a Plex account that can open a music library.</p>
+    <ol>
+      <li><a href="https://github.com/matthewlyle/monorail/releases/latest/download/Monorail.dmg">Download Monorail</a>, open the file and drag Monorail to Applications.</li>
+      <li>Open it and click <b>Sign in with Plex</b>. Plex’s own page opens in your browser.</li>
+      <li>Sign in there, then come back to Monorail.</li>
+    </ol>
+    <figure><img src="pictures/welcome.webp" width="2200" height="1440" alt="The welcome: the name Monorail over a dark record, with a Sign in with Plex button."></figure>
+    <p>If you have more than one music library, choose one. You can change it later in Settings.</p>
+    <figure><img src="pictures/choose.webp" width="2200" height="1440" loading="lazy" alt="A list of music libraries to choose from."></figure>
+    <p class="quiet">Monorail is a personal project. It isn’t made or supported by Plex.</p>
+  </section>
+
+  <section id="home">
+    <h2>Home</h2>
+    <p><b>Pick up again</b> has what you played last. An album you left partway says which song you’d reached, and starts there.</p>
+    <p><b>Newly added</b> has the 20 latest albums. Three or more by one artist, added within three days, share a stack that opens the artist.</p>
+    <figure><img src="pictures/home.webp" width="2200" height="1440" loading="lazy" alt="Home, with Pick up again above Newly added."></figure>
+  </section>
+
+  <section id="album">
+    <h2>Opening an album</h2>
+    <p>Click a cover to open it. It doesn’t start playing, and whatever is playing carries on.</p>
+    <figure><img src="pictures/album.webp" width="2200" height="1440" loading="lazy" alt="Nocturnes and Ballades open, in the colours of its cover, with its songs on the right."></figure>
+    <p>Press <kbd>Return</kbd> to play it, or click a song to start there. To start from the second Nocturne, press <kbd>↓</kbd> once, then <kbd>Return</kbd>.</p>
+    <figure><img src="pictures/album-playing.webp" width="2200" height="1440" loading="lazy" alt="The same album playing its second song, with previous, pause and next under the cover."></figure>
+    <p><kbd>←</kbd> and <kbd>→</kbd> show the albums on either side. <kbd>Esc</kbd> closes it, and so does a swipe to the right with two fingers.</p>
+  </section>
+
+  <section id="lists">
+    <h2>Lists and filters</h2>
+    <p>The bar at the bottom switches between Home, Albums, Artists, Playlists and Collections. Click the tab you’re on to go back to its top.</p>
+    <p>The button at the top right changes the order. Albums can go by artist, title, year, newly added or last played.</p>
+    <figure><img src="pictures/sort.webp" width="2200" height="1440" loading="lazy" alt="Albums with the sort menu open: Artist, Title, Year, Newly added and Last played."></figure>
+    <h3>Filtering albums</h3>
+    <p>Click the round button beside it and pick as many as you like. For jazz from the 1920s, pick <b>Jazz</b>, then <b>1920s</b>. The numbers say how many albums each choice would leave.</p>
+    <figure><img src="pictures/filter-both.webp" width="2200" height="1440" loading="lazy" alt="The filter menu with Jazz and 1920s chosen, and seven albums left."></figure>
+    <p>What you picked stays beside the title. Click one to take it off.</p>
+    <figure><img src="pictures/filtered.webp" width="2200" height="1440" loading="lazy" alt="Albums showing seven, with Jazz and 1920s beside the title."></figure>
+    <h3>Artists</h3>
+    <p>Click an artist for all of their albums, newest first. <b>Play</b> plays the albums, and <b>Radio</b> plays them and artists who sound alike.</p>
+    <figure><img src="pictures/artist.webp" width="2200" height="1440" loading="lazy" alt="Kimiko Ishizaka’s page, with Play, Radio and three albums."></figure>
+    <h3>Collections</h3>
+    <p>These are the collections you made in Plex. Click a stack to see its albums, and press <kbd>Esc</kbd> to go back.</p>
+    <figure><img src="pictures/collections.webp" width="2200" height="1440" loading="lazy" alt="Five collections, each a stack of covers: Early Jazz, Great Voices, Piano, Quartets and Symphonies."></figure>
+  </section>
+  <section id="search">
+    <h2>Search</h2>
+    <p>Start typing anywhere. There’s no search button. It finds artists, albums, songs, playlists and collections.</p>
+    <figure><img src="pictures/search-blue.webp" width="2200" height="1440" loading="lazy" alt="The word blue typed large, with four albums and two songs under it."></figure>
+    <p>To find a song, type some of the artist’s name and some of the title, such as “ishizaka aria”. You can leave out accents and apostrophes.</p>
+    <figure><img src="pictures/search-song.webp" width="2200" height="1440" loading="lazy" alt="Ishizaka aria typed, with two songs from the Goldberg Variations under it."></figure>
+    <p><kbd>↑</kbd> and <kbd>↓</kbd> choose a result. <kbd>Return</kbd> opens it, or plays it if it’s a song. <kbd>Shift</kbd> <kbd>Return</kbd> adds an album, song or playlist to the queue. <kbd>Esc</kbd> closes search.</p>
+  </section>
+
+  <section id="queue">
+    <h2>The queue</h2>
+    <p>Click the button at the top right, or press <kbd>Tab</kbd>. The queue has the last five songs you played, the one playing, and what’s next, with the time each one starts.</p>
+    <figure><img src="pictures/queue.webp" width="2200" height="1440" loading="lazy" alt="The queue open over the Albums page, with songs from three albums."></figure>
+    <p>To add something, right-click an album or a song and choose <b>Play Next</b> or <b>Add to Queue</b>. In an open album, point at a song and click its plus.</p>
+    <ul>
+      <li>Click a song to play it. The ones before it are skipped.</li>
+      <li>Drag a song to move it, or drag a cover to move all of its songs.</li>
+      <li>Right-click a song to remove it.</li>
+    </ul>
+  </section>
+
+  <section id="similar">
+    <h2>Similar songs</h2>
+    <p>When your queue runs out, an album that sounds similar plays next, then another. Its songs are dimmed at the end of the queue, under <b>Similar</b>.</p>
+    <figure><img src="pictures/similar.webp" width="2200" height="1440" loading="lazy" alt="The end of the queue, with a Similar line, its refresh button and switch, and dimmed songs under it."></figure>
+    <ul>
+      <li>Click the switch to turn it off. The music then stops after your last song.</li>
+      <li>Click the round arrow for a different album.</li>
+    </ul>
+    <p>Finding what sounds alike uses Plex’s own analysis of your music, which needs a Plex Pass. Without one, Monorail goes by genre and year.</p>
+    <h3>Radio</h3>
+    <p>Right-click a song and choose <b>Start Radio</b> to play that song, then others like it. It keeps going until you play something else.</p>
+    <figure><img src="pictures/radio.webp" width="2200" height="1440" loading="lazy" alt="The queue playing Rhapsody in Blue radio, with songs by different artists."></figure>
+  </section>
+  <section id="playlists">
+    <h2>Playlists</h2>
+    <p>Click <b>New Playlist</b>, the last one on the Playlists page. If you don’t have any yet, the page starts there.</p>
+    <ol>
+      <li>Click the songs you want, or type to find one.</li>
+      <li>Type a name.</li>
+      <li>Click <b>Make Playlist</b>.</li>
+    </ol>
+    <figure><img src="pictures/named.webp" width="2200" height="1440" loading="lazy" alt="Four songs picked for a playlist called Quiet evening, with more songs beside them."></figure>
+    <p>Playlists are kept in Plex, so they’re in your other Plex apps too.</p>
+    <h3>Adding to one</h3>
+    <p>Right-click an album or a song, choose <b>Add to Playlist</b>, then pick one. A message says it’s done, with <b>Undo</b>.</p>
+    <figure><img src="pictures/added.webp" width="2200" height="1440" loading="lazy" alt="An open album with a message saying Added to Sunday morning, and an Undo button."></figure>
+    <p>To keep what’s in the queue, open it and click <b>Save as Playlist</b>.</p>
+    <h3>Changing one</h3>
+    <p>Open the playlist. Drag a song to move it, or right-click it and choose <b>Remove from Playlist</b>. The three dots have <b>Rename</b> and <b>Delete Playlist</b>. Smart playlists are changed in Plex.</p>
+    <figure><img src="pictures/playlist.webp" width="2200" height="1440" loading="lazy" alt="Sunday morning open, with its four covers on the left and seven songs on the right."></figure>
+    <h3>Liked songs</h3>
+    <p>Point at a song and click the heart to like it, or press <kbd>⌘ L</kbd> for the one that’s playing. <b>Liked Songs</b> then comes first in Playlists. A like is five stars in Plex.</p>
+    <figure><img src="pictures/playlists-liked.webp" width="2200" height="1440" loading="lazy" alt="The Playlists page, with Liked Songs first and New Playlist last."></figure>
+  </section>
+  <section id="sonos">
+    <h2>Sonos</h2>
+    <p>If there are Sonos speakers on your network, a round button appears at the end of the bar. Click it and choose a room. The song carries on there from the same second.</p>
+    <figure><img src="pictures/sonos-kitchen.webp" width="2200" height="1440" loading="lazy" alt="The Play on list: This Mac, Kitchen, which is playing, and Living Room with a plus."></figure>
+    <ul>
+      <li>Click the plus on another room to play there too, and its minus to stop.</li>
+      <li>Drag across a room that’s playing to change its volume.</li>
+      <li>Choose <b>This Mac</b> to bring the music back.</li>
+    </ul>
+    <figure><img src="pictures/sonos-both.webp" width="2200" height="1440" loading="lazy" alt="Kitchen and Living Room both playing, each with its own volume."></figure>
+    <p>Quitting Monorail doesn’t stop a room. Pause first if you want it quiet.</p>
+  </section>
+  <section id="keyboard">
+    <h2>Keyboard</h2>
+    <p>Letters always search. Use the arrow keys to choose a cover.</p>
+    <figure><img src="pictures/keyboard.webp" width="2200" height="1440" loading="lazy" alt="Albums with one cover chosen by the arrow keys."></figure>
+    <h3>Anywhere</h3>
+    <dl class="keys">
+      <div><dt><kbd>Space</kbd></dt><dd>Play or pause</dd></div>
+      <div><dt><kbd>Tab</kbd></dt><dd>Open or close the queue</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Close or go back</dd></div>
+      <div><dt><kbd>⌘ 1</kbd> to <kbd>⌘ 5</kbd></dt><dd>Switch tabs, from left to right</dd></div>
+      <div><dt><kbd>⌘ L</kbd></dt><dd>Like the song that’s playing</dd></div>
+      <div><dt><kbd>⌘ .</kbd></dt><dd>Stop, and empty the queue. Undo shows for a few seconds</dd></div>
+      <div><dt><kbd>⌘ ,</kbd></dt><dd>Settings</dd></div>
+    </dl>
+    <h3>With a cover chosen</h3>
+    <dl class="keys">
+      <div><dt><kbd>Return</kbd></dt><dd>Open it</dd></div>
+      <div><dt><kbd>⌘ Return</kbd></dt><dd>Play it without opening it</dd></div>
+      <div><dt><kbd>⇧ Return</kbd></dt><dd>Add it to the queue</dd></div>
+      <div><dt><kbd>⌘ +</kbd> <kbd>⌘ −</kbd></dt><dd>Larger or smaller covers, except on Home</dd></div>
+    </dl>
+    <p>With the mouse, <kbd>⌘</kbd> click plays a cover and <kbd>⇧</kbd> click adds it to the queue.</p>
+    <h3>In an open album</h3>
+    <dl class="keys">
+      <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Choose a song</dd></div>
+      <div><dt><kbd>Return</kbd></dt><dd>Play from that song</dd></div>
+      <div><dt><kbd>⇧ Return</kbd></dt><dd>Add that song to the queue</dd></div>
+      <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>The album before or after</dd></div>
+    </dl>
+    <h3>In the queue</h3>
+    <dl class="keys">
+      <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Choose a song</dd></div>
+      <div><dt><kbd>Return</kbd></dt><dd>Play it</dd></div>
+      <div><dt><kbd>⇧ ↑</kbd> <kbd>⇧ ↓</kbd></dt><dd>Move it</dd></div>
+      <div><dt><kbd>Delete</kbd></dt><dd>Remove it</dd></div>
+    </dl>
+  </section>
+  <section id="settings">
+    <h2>Settings</h2>
+    <p>Press <kbd>⌘ ,</kbd> or choose <b>Settings</b> in the Monorail menu.</p>
+    <figure class="small"><img src="pictures/settings.webp" width="880" height="884" loading="lazy" alt="Settings: the library, the tabs, Popular songs, and Sign out."></figure>
+    <ul>
+      <li><b>Tabs:</b> click one to take it out of the bar. Its list moves to Home, under Newly added.</li>
+      <li><b>Popular songs:</b> shows an artist’s best-known songs on their page, if you have more than one of their albums.</li>
+      <li><b>Sign out:</b> removes everything Monorail saved on this Mac. Nothing on your server changes.</li>
+    </ul>
+    <h3>Changing library</h3>
+    <p>Click the library at the top, then choose another. This stops the music and empties the queue.</p>
+    <figure class="small"><img src="pictures/settings-libraries.webp" width="880" height="1296" loading="lazy" alt="Settings with the list of libraries open: Live recordings, and My Music with a tick."></figure>
+  </section>
+  <section id="updates">
+    <h2>Updates</h2>
+    <p>Monorail looks for a new version once a day, downloads it and installs it when you quit. To get it straight away, open Settings and click <b>Restart</b>.</p>
+    <figure class="small"><img src="pictures/settings-update.webp" width="880" height="1040" loading="lazy" alt="Settings with a line saying Update ready, and a Restart button."></figure>
+    <p>To look for one yourself, choose <b>Check for Updates</b> in the Monorail menu.</p>
+  </section>
+</main>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>
