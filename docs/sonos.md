@@ -53,7 +53,7 @@ One 24-bit, 44.1 kHz FLAC song on the Era, 21 December 2026, sent straight from 
 
 **Decided.** Quitting, or the Mac going to sleep, doesn't stop a room. To stop it, pause before quitting, or use the Sonos app.
 
-- The room gets the list as it is on screen: up to 200 songs, topped up as it plays. That includes the similar album already in the list. A further one needs Monorail open.
+- The room gets the list as it is on screen: up to 200 songs, topped up as it plays. That includes the similar songs already in the list. More need Monorail open.
 - Songs go after whatever is already in the room's own Sonos queue. Only songs from here are ever taken out, and shuffle or repeat is put back afterwards.
 - Changing the list changes only what's different on the speaker. A long list goes in parts, so pausing never waits for it.
 - Opening Monorail again finds the room and shows the song it's on, the list and the rooms playing along. If it has finished, any songs from here come off its queue.

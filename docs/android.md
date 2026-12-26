@@ -174,7 +174,7 @@ Each step ends with something to try.
 1. **Mockups** of what differs most: Home with the bar, Room with the back swipe, the queue, holding a cover, and filters. In the new typeface and icons, beside the iPhone's.
 2. **A bare app.** Sign in, load the library, play an album with the screen locked. *Try:* play from the simulator's lock screen. *Settles:* the engine on Android, playing in the background, the account.
 3. **The movement test.** A grid of real covers, and one of them growing into Room and back, by tap, swipe and back swipe. *Try:* it on a real Pixel. *Settles:* Compose or not.
-4. **The queue rules in Rust,** with tests. *Try:* albums that run on into something similar, and a radio, from a plain list.
+4. **The queue rules in Rust,** with tests. *Try:* albums that run on into similar songs, and a radio, from a plain list.
 5. **Tabs, the bar and Room,** finished. *Try:* everyday listening.
 6. **The queue,** then **artist pages.**
 7. **Search, sort and filters, and Settings.** *Try:* changing library.

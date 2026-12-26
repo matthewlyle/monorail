@@ -157,7 +157,7 @@ class Music(val app: Application) {
         val songs = if (offline) downloads.here.toSet() else null
         if (songs == allowed) return
         allowed = songs
-        tell("here") { put("songs", songs); put("albums", if (offline) downloads.some else null) }
+        tell("here") { put("songs", songs) }
     }
 
     private var last: Network? = null
@@ -520,7 +520,7 @@ class Music(val app: Application) {
     var song by mutableStateOf<Queued?>(null); private set
     var played by mutableStateOf<List<Queued>>(emptyList()); private set
     var queue by mutableStateOf<List<Queued>>(emptyList()); private set
-    /** A similar album's songs, or the radio's. */
+    /** Similar songs, or the radio's. */
     var after by mutableStateOf<List<Queued>>(emptyList()); private set
     var radio by mutableStateOf<Radio?>(null); private set
     var goesOn by mutableStateOf(true); private set

@@ -144,7 +144,7 @@ struct Starter: View {
         let n = start.chosen.count
         return VStack(alignment: .leading, spacing: 0) {
             Text(n == 0 ? title : Say.songs(n)).font(font(phone ? 20 : 24, .bold)).contentTransition(.numericText(value: Double(n))).lineLimit(2).minimumScaleFactor(0.8).id(n == 0).transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.1)), removal: .opacity.animation(.easeOut(duration: 0.08))))
-            Text(n == 0 ? Say.pickToStart : n < 4 ? Say.addMoreOrName : Say.giveName).font(font(16)).foregroundStyle(grey).padding(.top, 2).contentTransition(.opacity).lineLimit(2)
+            Text(n == 0 ? Say.pickToStart : n < 4 ? Say.addMoreOrName : Say.giveName).font(font(16)).foregroundStyle(grey).padding(.top, 2).lineLimit(2).id(n == 0 ? 0 : min(n / 4, 1) + 1).transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.1)), removal: .opacity.animation(.easeOut(duration: 0.08))))
             if n > 0 {
                 VStack(spacing: phone ? 8 : 12) {
                     TextField("", text: Bindable(start).name, prompt: Text(Say.name).foregroundStyle(Color(white: 0.6)))

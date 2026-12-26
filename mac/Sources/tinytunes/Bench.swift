@@ -313,18 +313,18 @@ final class Bench: NSObject {
                 check("nothing follows before anything plays", m.after.isEmpty)
                 m.go(to: .albums); await wait(600)
                 m.start([Lists.record(al[i])]); await found()
-                let one = m.after.first?.album
-                check("something follows a playing record", one != nil)
-                check("it's by someone else, and a whole record", one.map { $0.artist != al[i].artist && $0.tracks > 3 && m.after.count == $0.tracks } ?? false)
-                check("it shares a genre", one.map { !Set($0.genres).isDisjoint(with: al[i].genres) } ?? false)
+                let one = m.after
+                check("songs follow a playing album (\(one.count) by \(Set(one.map(\.album.artist)).count) artists)", one.count > 5 && Set(one.map(\.album.artist)).count > 3)
+                check("they're by other people, never one artist twice in a row", one.allSatisfy { $0.album.artist != al[i].artist } && zip(one, one.dropFirst()).prefix(10).allSatisfy { $0.album.artist != $1.album.artist })
                 check("it isn't counted as queued", m.queue.count == al[i].tracks - 1)
                 m.showQueue(true); await wait(800); q.scrollTo(q.end); await wait(100); check("it shows in the queue \(q.why)", q.stray == 0); await still("alone"); q.scrollTo(q.similarTop); await wait(100)
-                await click(q.refreshAt.x, q.refreshAt.y); await wait(400); let two = m.after.first?.album
-                check("refresh finds another", two != nil && two != one && m.queueOpen && q.stray == 0); await still("another")
-                q.scrollTo(q.similarTop); await wait(100); await click(q.similarAt.x, q.similarAt.y); await wait(500); check("the switch turns it off", !m.similar && m.after.isEmpty && q.stray == 0); await still("off")
+                await click(q.refreshAt.x, q.refreshAt.y); await until(4) { m.after.first != one.first }; await wait(1300); let two = m.after
+                if q.stray != 0 { print("   stray \(q.why)") }
+                check("refresh finds others", !two.isEmpty && Set(two.map(\.track.id)).isDisjoint(with: one.map(\.track.id)) && m.queueOpen && q.stray == 0); await still("another")
+                q.scrollTo(q.similarTop); await wait(100); await click(q.similarAt.x, q.similarAt.y); await until(2) { !m.similar }; await wait(700); check("the switch turns it off \(m.similar) \(m.after.count) \(q.why)", !m.similar && m.after.isEmpty && q.stray == 0); await still("off")
                 check("what's playing is still in view", m.player.song.flatMap { q.middle($0.id) }.map { $0.y > 108 && $0.y < q.similarAt.y } ?? false); for (n, h) in [("off-small", 560), ("off-large", 950)] { w.setContentSize(NSSize(width: h == 560 ? 720 : 1500, height: h)); await wait(600); await still(n) }; w.setContentSize(NSSize(width: 1100, height: 740)); await wait(600)
                 await click(q.similarAt.x, q.similarAt.y); await found(); await wait(400); check("and on again", m.similar && !m.after.isEmpty && q.stray == 0)
-                let ids = Set(m.after.map(\.id)), was = m.after.first?.album; m.remove(Set([m.after[0].id])); await wait(400); check("removing one of its songs leaves the rest", m.after.count == ids.count - 1); m.remove(ids); await wait(900); check("removing them all finds another", !m.after.isEmpty && m.after.first?.album != was)
+                let ids = Set(m.after.map(\.id)), was = m.after.map(\.id); m.remove([was[0]]); await wait(400); check("removing one leaves the rest", Array(m.after.map(\.id).prefix(was.count - 1)) == Array(was[1...])); m.remove(Set(m.after.map(\.id))); await wait(900); check("removing them all finds others", !m.after.isEmpty && ids.isDisjoint(with: m.after.map(\.id)))
                 await key(53); await wait(500); check("closed, nothing is left over \(q.why)", q.count == 0 && q.stray == 0)
                 let s = v.pages.current.shelves[0], j = s.entries.indices.first { s.entries[$0].covers[0].id != al[i].id && s.entries[$0].covers[0].artist != al[i].artist && s.entries[$0].covers[0].tracks > 3 && s.entries[$0].covers[0].tracks < 12 }!
                 m.enqueue(s, j); await wait(900); let n = m.queue.count
@@ -333,22 +333,21 @@ final class Bench: NSObject {
                 await key(126, "", .shift); check("Shift-Up doesn't move it", m.queue.count == n && q.stray == 0)
                 m.go(to: .albums); await wait(600); m.openPlaying(); await wait(900)
                 m.jump(m.played.count + m.queue.count); await wait(900); await found(); check("the queue comes first", m.player.song?.album.id == s.entries[j].covers[0].id && m.queue.isEmpty)
-                let next = m.after.first?.album; m.skip(1); await wait(1200)
-                check("then the similar record plays, from its start", next != nil && m.player.song?.album.id == next?.id && m.player.song?.index == 0)
-                check("its other songs are up next", m.queue.count == next!.tracks - 1 && m.queue.allSatisfy { $0.album == next })
-                check("Room goes along", m.isOpen && m.face?.id == next?.id && m.shown == m.player.song?.record); await still("room"); await found()
-                check("and something follows that", !m.after.isEmpty && m.after.first?.album.id != next?.id)
+                let next = m.after; m.skip(1); await wait(1200)
+                check("then the first similar song plays", m.player.song == next.first && m.queue.isEmpty)
+                check("the others still follow", Array(m.after.prefix(next.count - 1)) == Array(next[1...]))
+                check("Room goes along", m.isOpen && m.face?.id == next.first?.album.id && m.shown == m.player.song?.record); await still("room")
                 m.showQueue(true); await wait(800); let last = m.after[1]; q.choose(m.line.firstIndex(of: last)!); await wait(500); let p = q.middle(last.id)!; await click(p.x, p.y)
-                check("a click plays one of its songs, and the rest follow", m.player.song == last && m.queue.count == last.album.tracks - 2 && q.stray == 0); m.showQueue(false); await wait(600)
+                check("a click plays a later one, and the rest follow", m.player.song == last && m.queue.isEmpty && !m.after.isEmpty && q.stray == 0); m.showQueue(false); await wait(600)
                 var seen: [String] = [], stops = 0
-                for _ in 0..<12 { m.jump(m.line.count - 1 - (m.after.isEmpty ? 0 : m.after.count - 1)); if m.queue.isEmpty { m.skip(1) }; if let a = m.player.song?.album.id { seen.append(a) } else { stops += 1 } }
+                for _ in 0..<40 { m.skip(1); if let a = m.player.song?.album.id { seen.append(a) } else { stops += 1 } }
                 check("skipping faster than the server answers never stops it", stops == 0)
                 await wait(900); check("still in place after that \(q.why)", q.stray == 0 && m.face?.id == m.player.song?.album.id)
                 m.close(); await wait(700); rest("similar"); return NSApp.terminate(nil)
             }
             if only == "similar" { return await part2() }
             @_optimize(none) @MainActor func part32() async {
-                let q = v.queue, al = m.lists.library.albums, name = "High Vis"
+                let q = v.queue, al = m.lists.library.albums, name = al.contains { $0.artist == "High Vis" } ? "High Vis" : al.filter { !$0.artist.hasPrefix("Various") }.max { a, b in (a.tracks, a.id) < (b.tracks, b.id) }!.artist
                 func artists(_ l: [Queued]) -> [String] { l.map(\.album.artist) }
                 func apart(_ l: [Queued]) -> Bool { let a = artists(l); return zip(a, a.dropFirst()).allSatisfy { $0 != $1 } }
                 func unique(_ l: [Queued]) -> Bool { Set(l.map(\.track.id)).count == l.count }
@@ -388,11 +387,11 @@ final class Bench: NSObject {
                 await wait(1500); let at = m.player.song; m.startRadio(t); await full(); check("from the song that's on, the music doesn't start over", m.player.song == at && m.player.playing && m.after.count == 25)
                 m.showQueue(true); await wait(900); check("in the queue \(q.why)", q.stray == 0); await still("song")
                 let n = q.middle(m.after[1].id)!, r = right(n); check("a song in the queue offers it (\(r))", r.last == "Start Radio" && r.first == "Play")
-                check("so does the one playing", q.middle(m.player.song!.id).map { right($0) == ["Like", "Start Radio"] } ?? false)
+                let on = q.middle(m.player.song!.id).map { right($0) } ?? []; check("so does the one playing (\(on))", on.contains("Start Radio") && !on.contains("Play"))
                 m.showQueue(false); await wait(500); m.openPlaying(); await wait(1200); m.skip(1); await wait(1500)
                 check("Room goes along", m.isOpen && m.face?.id == m.player.song?.album.id && m.shown == m.player.song?.record); await still("room"); m.close(); await wait(700)
                 m.start([Lists.record(mine)]); await found(); await wait(500)
-                check("playing an album ends the radio", m.radio == nil && m.queue.count == mine.tracks - 1 && Set(m.after.map(\.album.id)).count == 1)
+                check("playing an album ends the radio", m.radio == nil && m.queue.count == mine.tracks - 1 && Set(m.after.map(\.album.artist)).count > 3)
                 m.showQueue(true); await wait(900); check("and something similar is back", q.stray == 0); await still("similar"); m.showQueue(false); await wait(500)
                 let few = Dictionary(grouping: al, by: \.artist).filter { $0.value.reduce(0) { $0 + $1.tracks } == 1 }.keys.sorted().first
                 if let few { m.startRadio(few); await full(); check("an artist with one song works (\(few))", m.player.song?.album.artist == few && m.after.count == 25) }

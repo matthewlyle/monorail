@@ -313,7 +313,7 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         }
         let n = model.queue.count
         save.isEnabled = !model.queued.isEmpty
-        until.text = n > 0 ? Say.songsUntil(n, text(end)) : model.player.song == nil ? Say.nothingQueued : model.radio != nil && model.goesOn ? Say.keepsGoing : Say.lastSong
+        until.text = n > 0 ? Say.songsUntil(n, text(end)) : model.player.song == nil ? Say.nothingQueued : (model.radio != nil || model.player.song!.stray) && model.goesOn ? Say.keepsGoing : Say.lastSong
         for (id, r) in rows { if let t = times[id] { r.time.text = t } }
     }
 
@@ -757,10 +757,10 @@ final class QueueView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let mine = turn
-        let covers = runs.filter { $0.part == .after && $0.end > view.lowerBound && $0.y < view.upperBound }.compactMap { r in discs[r.id].map { (y: r.y, disc: $0) } }, were = old.filter { $0.cover && (model.radio == nil || view.contains($0.y)) }
+        let covers = runs.filter { $0.part == .after && $0.end > view.lowerBound && $0.y < view.upperBound }.compactMap { r in discs[r.id].map { (y: r.y, disc: $0) } }, were = old.filter { $0.cover && view.contains($0.y) }
         for o in old {
             if o.cover {
-                if covers.isEmpty { run(o.layer, "opacity", [o.alpha, 0], 0.2, model.radio == nil ? 0.12 : wait(o.y)) } else { o.layer.isHidden = true }
+                if covers.isEmpty { run(o.layer, "opacity", [o.alpha, 0], 0.2, wait(o.y)) } else { o.layer.isHidden = true }
                 continue
             }
             run(o.layer, "transform.translation.y", [0, -5], 0.4, wait(o.y), curve: glide)

@@ -175,7 +175,6 @@ object Say {
     const val on = "on"
     const val off = "off"
     const val similar = "Similar"
-    const val similarNext = "Then something similar"
     const val fromRadio = "From the radio"
     const val nothingQueued = "Nothing queued"
     const val queueHint = "Hold an album or a song and choose Add to Queue."

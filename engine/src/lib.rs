@@ -626,10 +626,9 @@ impl Engine {
         self.keep.lock().unwrap().tune(artist, &at, [vec![first], l].concat())
     }
 
-    fn similar(&self, album: &str, not: &HashSet<String>, ask: bool, only: Option<&HashSet<String>>) -> Option<String> {
-        let known = self.library.read().unwrap().albums.iter().any(|a| a.id == album);
-        let near = if ask && known { self.nearest(album) } else { vec![] };
-        similar::choose(&self.library.read().unwrap(), &self.heard.read().unwrap(), now(), album, not, &near, only)
+    fn near(&self, songs: &[String]) -> Vec<String> {
+        let near = self.together(songs, |id| self.nearest(id));
+        (0..near.iter().map(Vec::len).max().unwrap_or(0)).flat_map(|i| near.iter().filter_map(move |n| n.get(i).cloned())).collect()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -648,17 +647,18 @@ impl Engine {
                 }
             }
         };
-        let near = self.together(&seeds, |id| self.nearest(id));
-        let near: Vec<String> = (0..near.iter().map(Vec::len).max().unwrap_or(0)).flat_map(|i| near.iter().filter_map(move |n| n.get(i).cloned())).collect();
-        radio::choose(&self.library.read().unwrap(), &radio::Ask { artist, song: track.is_some(), near: &near, not, last, count, only }, &mut dice)
+        let near = self.near(&seeds);
+        radio::choose(&self.library.read().unwrap(), &radio::Ask { artist, own: radio::own(track.is_some()), near: &near, not, last, count, only }, &mut dice)
     }
 
-    fn answer(&self, l: &Library, q: desk::Look) -> desk::Quick {
+    /// What fits from what's saved. `near` is what the server says is closest.
+    fn answer(&self, l: &Library, q: &desk::Look, near: &[String]) -> Vec<(String, String)> {
+        let mut dice = radio::Dice::new(nanos());
         match q {
-            desk::Look::Similar { album, not, only } => desk::Quick::Album(similar::choose(l, &self.heard.read().unwrap(), now(), &album, &not, &[], only.as_ref())),
+            desk::Look::Similar { song, not, last, only, .. } => similar::choose(l, now(), song, near, not, &desk::artists(l, last), only.as_ref(), &mut dice),
             desk::Look::Radio { radio: r, not, last, only, .. } => {
-                let ask = radio::Ask { artist: &r.artist, song: r.track.is_some(), near: &[], not: &not, last: &desk::artists(l, &last), count: 25, only: only.as_ref() };
-                desk::Quick::Songs(radio::choose(l, &ask, &mut radio::Dice::new(nanos())))
+                let ask = radio::Ask { artist: &r.artist, own: radio::own(r.track.is_some()), near, not, last: &desk::artists(l, last), count: 25, only: only.as_ref() };
+                radio::choose(l, &ask, &mut dice)
             }
         }
     }
@@ -666,23 +666,21 @@ impl Engine {
     fn look(&self) -> Value {
         for again in [false, true] {
             let Some((turn, q)) = self.desk.lock().unwrap().wanted() else { return Value::Null };
-            match q {
-                desk::Look::Similar { album, not, only } => {
-                    let id = self.similar(&album, &not, only.is_none(), only.as_ref());
-                    let l = self.library.read().unwrap();
-                    let mut d = self.desk.lock().unwrap();
-                    return if d.is(turn) { d.follow(&l, id) } else { Value::Null };
+            let songs = match &q {
+                desk::Look::Similar { from, only, .. } => {
+                    let near = if only.is_none() { self.near(from) } else { vec![] };
+                    self.answer(&self.library.read().unwrap(), &q, &near)
                 }
                 desk::Look::Radio { radio: r, from, not, last, only } => {
-                    let last = desk::artists(&self.library.read().unwrap(), &last);
-                    let songs = self.radio(&r.artist, r.track.as_ref(), from, &not, &last, 25, only.is_none(), only.as_ref());
-                    let l = self.library.read().unwrap();
-                    let mut d = self.desk.lock().unwrap();
-                    if !d.is(turn) { return Value::Null }
-                    if !songs.is_empty() || again { return d.air(&l, songs) }
-                    d.start_over();
+                    let last = desk::artists(&self.library.read().unwrap(), last);
+                    self.radio(&r.artist, r.track.as_ref(), from.clone(), not, &last, 25, only.is_none(), only.as_ref())
                 }
-            }
+            };
+            let l = self.library.read().unwrap();
+            let mut d = self.desk.lock().unwrap();
+            if !d.is(turn) { return Value::Null }
+            if !songs.is_empty() || again { return d.air(&l, songs) }
+            d.start_over();
         }
         Value::Null
     }
@@ -767,7 +765,7 @@ impl Engine {
             }
             Request::Queue { act } => {
                 let l = self.library.read().unwrap();
-                Ok(self.desk.lock().unwrap().act(&l, act, &|q| self.answer(&l, q)))
+                Ok(self.desk.lock().unwrap().act(&l, act, &|q| self.answer(&l, &q, &[])))
             }
             Request::QueueLook => Ok(self.look()),
             Request::List { ask } => {

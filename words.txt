@@ -177,7 +177,6 @@ spokenPlaying = playing
 on = on
 off = off
 similar = Similar
-similarNext = Then something similar
 fromRadio = From the radio
 nothingQueued = Nothing queued
 queueHint = Hold an album or a song and choose Add to Queue.

@@ -10,7 +10,7 @@ The same player, made for on the go: your whole library, downloads for when ther
 
 | In the first version | Straight after | Later |
 |---|---|---|
-| The four tabs, Room, the queue, similar records, artist pages, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
+| The four tabs, Room, the queue, similar songs, artist pages, search, sort and filters | Sonos. **Decided.** | iPad, with its own layout. **Decided.** |
 | Downloads you pick. **Decided.** | Spotlight. **Built.** | CarPlay |
 | Lock Screen, Dynamic Island, AirPods and AirPlay | | |
 | Reduce Motion, VoiceOver and larger text | | |
@@ -137,7 +137,7 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 - They're left out of iCloud backup, because they can be fetched again.
 - With no connection, only what's on the phone shows, on every tab, on artist pages and in search. The rest comes back with the connection. Newly added goes from Home, and Downloaded stays. In an album that's only partly downloaded, the missing songs are dimmed. **Changed 22 December 2026:** at first, everything stayed in place and was dimmed.
 - **Offline,** a switch in Settings, acts as if there's no connection. Nothing streams, not even a song that had already loaded to play next, and downloads wait, including any on their way. A streamed song that's playing when you turn it on carries on. It stays on until you turn it off. **Built 22 December 2026.**
-- When the queue runs out with no connection, a downloaded record of a similar genre follows. **Decided.**
+- When the queue runs out with no connection, downloaded songs of a similar genre follow. **Decided.**
 
 ## Streaming
 
@@ -168,7 +168,7 @@ What the engine needs added or changed:
 | Each song's size and format | To show download sizes, and to know what's worth converting |
 | A converted stream for the phone | Today's is made only for Sonos |
 | Telling Plex about plays | Shared Home |
-| Similar records from a given set | For playing without a connection |
+| Similar songs from a given set | For playing without a connection |
 | Being told where speakers are | Sonos, see below |
 
 **Swift files**
@@ -190,7 +190,7 @@ What the engine needs added or changed:
 - **When something goes wrong,** the list opens on any screen to say what, and stays until you close it. The song is back on the iPhone, paused.
 - **Locked, or in another app.** iOS puts the app to sleep, and the speaker plays on from its own list, which has up to 200 songs. Back in the app, it finds out where the speaker is.
 - **Lock Screen.** Apple's own controls only work for sound from the phone, so while a room plays there's a card (a Live Activity) with the cover, song, room, pause and next. It's in the Dynamic Island too. A button wakes the app, which asks the speaker what it's on before doing anything.
-- **What the card can't do.** Nobody tells it when the speaker goes on to the next song while the app sleeps. Once the song's time is up it shows the album instead, until a button is pressed or the app is opened. iOS takes it away after eight hours. Its cover is small, because everything in the card has to fit in 4 KB.
+- **What the card can't do.** Nobody tells it when the speaker goes on to the next song while the app sleeps. Once the song's time is up it shows the album instead, until a button is pressed or the app is opened. Paused, the card goes ten minutes after you leave the app, and its Play button works until then. If the music stops some other way, such as from the Sonos app, the card stays until Monorail is opened or iOS takes it away, after eight hours. Its cover is small, because everything in the card has to fit in 4 KB.
 - **Closed completely:** a button on the card still opens the app out of sight and reaches the pretend speaker.
 - **Asked twice:** iOS asks on the card whether to allow Live Activities the first time, and once more the next.
 - **The simulator** doesn't draw the buttons on Apple's own player on the Lock Screen, but they're there and work.
@@ -265,7 +265,7 @@ Not confirmed:
 2. **Split the shared Swift** out of the Mac app, in the Mac session. The Mac app must behave the same. **Done 22 December 2026:** both apps build from `mac/Sources/tinytunes/Shared`, and both tell Plex what's been played.
 3. **A bare app on Matt's phone:** sign in, load the library, play a record with the phone locked. This settles the riskiest unknowns early. **Built 22 December 2026** and run on Matt's phone the same day: signing in, the library, playing while locked and the Lock Screen controls all work.
 4. **Tabs and Room,** with the zoom on the cover. Measured on the phone against the Mac's targets. **Built 22 December 2026,** not yet measured on the phone.
-5. **The queue and similar records.** **Built 22 December.** The artist's page followed the same day, to match the Mac.
+5. **The queue and similar songs.** **Built 22 December.** The artist's page followed the same day, to match the Mac.
 6. **Search, sort and filters,** on the tabs and on an artist's page. **Built 22 December 2026.**
 7. **Mobile data quality, downloads and no connection.** Settings came first, with changing library and signing out. **Built 22 December 2026.** Not yet tried away from home on a real mobile connection.
 8. **Shared listening,** on both apps.

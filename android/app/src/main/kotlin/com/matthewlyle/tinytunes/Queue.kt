@@ -243,7 +243,7 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
         androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
             base = System.currentTimeMillis() + (music.player.left * 1000).toLong()
             val n = music.queue.size; val end = base + music.queue.sumOf { it.track.ms.toLong() }
-            until = if (n > 0) Say.songsUntil(n, time(end)) else if (music.song == null) Say.nothingQueued else if (music.radio != null && music.goesOn) Say.keepsGoing else Say.lastSong
+            until = if (n > 0) Say.songsUntil(n, time(end)) else if (music.song == null) Say.nothingQueued else if ((music.radio != null || music.song!!.item.stray) && music.goesOn) Say.keepsGoing else Say.lastSong
         }
     }
 
@@ -455,7 +455,7 @@ class Queue(private val room: Room, private val motion: CoroutineScope) {
     }
 
     @Composable private fun Tail(s: Size0, high: Dp, large: Boolean) {
-        val radio = music.radio; val g = s.dp; val spin = remember { Animatable(0f) }; val on by animateFloatAsState(if (music.goesOn) 1f else 0f, tween(180), label = "again"); val name = radio?.let { Say.radioOf(it.name) } ?: Say.similarNext
+        val radio = music.radio; val g = s.dp; val spin = remember { Animatable(0f) }; val on by animateFloatAsState(if (music.goesOn) 1f else 0f, tween(180), label = "again"); val name = radio?.let { Say.radioOf(it.name) } ?: Say.similar
         Row(Modifier.width(with(LocalDensity.current) { s.wide.toDp() }).height(high).graphicsLayer { val e = tailRise.value; translationX = 4 * g + (1 - e) * 20 * g; translationY = tailY.value - offset + (1 - e) * 70 * g; alpha = e.coerceIn(0f, 1f) * under(tailY.value + s.tail - 10 * g) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (radio != null) Icon(R.drawable.ic_graphic_eq, 24.dp, grey, Modifier.padding(end = 0.dp))
             Words(name, round(17), grey, Modifier.weight(1f).padding(start = if (radio != null) 9.dp else 0.dp, end = 8.dp), if (large) 2 else 1)

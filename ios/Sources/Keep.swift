@@ -138,15 +138,16 @@ final class KeepButton: UIButton {
                 text.text = t
                 return setNeedsLayout()
             }
-            let old: [UIView] = [icon, text]
-            (icon, text) = (UIImageView(image: image), label(Words.font))
+            // The same word stays put while its icon changes.
+            let same = text.text == t, old: [UIView] = same ? [icon] : [icon, text]
+            (icon, text) = (UIImageView(image: image), same ? text : label(Words.font))
             text.text = t
             (icon.tintColor, text.textColor) = (colour, colour)
             UIView.performWithoutAnimation {
                 for v in [icon, text] { row.addSubview(v) }
                 layoutSubviews()
             }
-            for v in [icon, text] { v.layer.fade(from: 0, to: 1, 0.2, after: 0.1) }
+            for v in same ? [icon] : [icon, text] { v.layer.fade(from: 0, to: 1, 0.2, after: 0.1) }
             if !model.calm { icon.layer.spring("transform.scale", 0.4, 1, time: 0.4, bounce: 0.4, after: 0.1) }
             UIView.animate(withDuration: 0.1 * slow) { for v in old { v.alpha = 0 } } completion: { _ in for v in old { v.removeFromSuperview() } }
         }

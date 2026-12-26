@@ -174,7 +174,6 @@ nonisolated enum Say {
     static let on = "on"
     static let off = "off"
     static let similar = "Similar"
-    static let similarNext = "Then something similar"
     static let fromRadio = "From the radio"
     static let nothingQueued = "Nothing queued"
     static let queueHint = "Hold an album or a song and choose Add to Queue."

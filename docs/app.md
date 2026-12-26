@@ -1,6 +1,6 @@
 # Monorail: tabs, motion and icons
 
-Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue are mocked up in `../mockups/tabs/index.html`, using Matt's real library. The Mac app is in `../mac`, and so far has signing in, the tabs, the bar, Room, playback, the queue, filters, search and similar albums. Colour has its own spec in `colour.md`.
+Status: draft for Matt to review, 21 December 2026. The tabs, Room and the queue are mocked up in `../mockups/tabs/index.html`, using Matt's real library. The Mac app is in `../mac`, and so far has signing in, the tabs, the bar, Room, playback, the queue, filters, search and similar songs. Colour has its own spec in `colour.md`.
 
 **Decided** marks Matt's choices. Everything else is a proposal.
 
@@ -173,15 +173,16 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 - It scrolls by itself only to keep the current song in view.
 - The controls under the cover follow Apple Music: large plain symbols, and the times under a bar with no knob, which thickens while you drag it. The song jumps when you let go. **Decided.**
 
-## Similar albums
+## Similar songs
 
-- When the queue runs out, a similar whole album follows, and another after that, until you pause.
-- Plex has already analysed how each album sounds, and the server says which ones are closest. The closest one plays, unless it's by the same artist, has three songs or fewer, is already queued, or was played in the last week.
-- If the server can't say, the album that shares the most genres plays, closest in year first. It's the same without a Plex Pass, because Plex sells that analysis with it. Radio works the same way.
-- It's found as soon as the end of the queue changes, so there's no wait. Its songs show dimmed at the end of the queue under "Similar", with a refresh button that finds another.
+- When the queue runs out, similar songs follow, one each from different artists and albums, until you pause. **Decided** on 26 December 2026. It was a whole similar album before, which Matt didn't like.
+- They're like the last three songs you chose. Plex has already analysed how each song sounds, and the server says which ones are closest. Songs by the artist you were playing are left out, and so are ones you played in the last week, unless there's nothing else.
+- If the server can't say, songs from albums that share a genre play. It's the same without a Plex Pass, because Plex sells that analysis with it. Radio works the same way.
+- There are 25 at first, found as soon as the end of the queue changes, so there's no wait. They show dimmed at the end of the queue under "Similar". More are added before they run out. They don't become part of your queue as they play, so the rest stay dimmed.
+- A song that played this way doesn't put its album in "Pick up again", as with radio.
 - A switch on that same line turns it on or off, and it's remembered. The line stays when it's off, and the music stops after the last song. Your own songs come back into view, and the queue never shrinks below about 60% of the window. **Decided.**
-- Refresh blurs the cover and every song into the new album's, in one slow wave down the list. They arrive bright, then dim. The switch makes them melt away and back. The refresh button doesn't move, so it can be pressed again and again.
-- Return or a click plays it now. Delete picks another.
+- The refresh button picks others. It blurs every cover and song into the new ones, in one slow wave down the list. They arrive bright, then dim. The switch makes them melt away and back. The refresh button doesn't move, so it can be pressed again and again.
+- Return or a click plays one now, and the rest still follow. Delete removes one.
 
 ## Search
 
@@ -427,7 +428,7 @@ The rules are the iPhone's ([iphone.md](iphone.md#downloads)): what needs a Plex
 
 ## What the Mac and iPhone apps share
 
-- `mac/Sources/tinytunes/Shared` holds everything that no screen decides: the engine, account, tiles, player, speakers, downloads, colours and movement. The queue, similar albums, radio, sorting, filters and download rules are in the engine, for Android too.
+- `mac/Sources/tinytunes/Shared` holds everything that no screen decides: the engine, account, tiles, player, speakers, downloads, colours and movement. The queue, similar songs, radio, sorting, filters and download rules are in the engine, for Android too.
 - `Music` is the heart of it, and `Portable` adds downloads and being offline. Each app has its own `Model` on top, which fills in the few functions under "What each app does".
 - Nothing in there may use AppKit. What differs between devices is in `Device.swift`. `tools/check_shared.sh` checks that it all still compiles for iPhone.
 

@@ -1,4 +1,4 @@
-//! The queue: what has played, what's playing, what's next, and the similar record or the radio that follows.
+//! The queue: what has played, what's playing, what's next, and the similar songs or the radio that follows.
 //! The app sends what someone did and plays what comes back. Asking the server is a call of its own, `look`, so nothing waits for it.
 use crate::{Album, Library, Track};
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ pub(crate) struct Item {
     pub index: usize,
     /// You added it, so playing something else keeps it.
     pub mine: bool,
-    /// It came from a radio, so its album doesn't surround it.
+    /// It came by itself, from a radio or as something similar, so its album doesn't surround it.
     pub stray: bool,
     /// It follows in a list you're playing, and goes when you play something else.
     #[serde(skip)]
@@ -35,7 +35,7 @@ pub(crate) struct Radio { pub name: String, pub artist: String, pub track: Optio
 pub(crate) enum Act {
     /// Whether something similar follows. New songs are numbered from above `above`.
     Set { similar: bool, #[serde(default)] above: u64 },
-    Here { songs: Option<HashSet<String>>, albums: Option<HashSet<String>> },
+    Here { songs: Option<HashSet<String>> },
     Begin { from: Vec<Source>, at: usize },
     Among { song: String, list: Vec<(String, String)> },
     Add { picks: Vec<Pick>, next: bool },
@@ -70,7 +70,8 @@ pub(crate) struct Pick { from: Source, at: Option<usize> }
 pub(crate) struct Line { id: u64, from: Source, album: String, song: String, index: usize, mine: bool, stray: bool }
 
 pub(crate) enum Look {
-    Similar { album: String, not: HashSet<String>, only: Option<HashSet<String>> },
+    /// Songs like the ones in `from`, by anyone but the artist of `song`.
+    Similar { song: String, from: Vec<String>, not: HashSet<String>, last: Vec<String>, only: Option<HashSet<String>> },
     Radio { radio: Radio, from: Option<String>, not: HashSet<String>, last: Vec<String>, only: Option<HashSet<String>> },
 }
 
@@ -86,8 +87,8 @@ pub(crate) struct Desk {
     tuned: bool,
     aired: HashSet<String>,
     tuning: bool,
+    /// The last song that's yours, which the similar ones follow from.
     seed: Option<String>,
-    passed: HashSet<String>,
     count: u64,
     /// The last song the app was told all about, and earlier ones that have changed since.
     told: u64,
@@ -98,7 +99,6 @@ pub(crate) struct Desk {
     turn: u64,
     version: u64,
     songs: Option<HashSet<String>>,
-    albums: Option<HashSet<String>>,
     away: Option<Box<Desk>>,
 }
 
@@ -150,53 +150,59 @@ impl Desk {
 
     fn drop_trail(&mut self) { self.queue.retain(|q| !q.trail) }
 
-    fn last_album(&self) -> Option<String> { self.queue.last().or(self.now.as_ref()).map(|q| q.track.album.clone()) }
+    /// Similar songs that played or are waiting aren't yours, unless you moved them up yourself.
+    fn own(&self) -> impl DoubleEndedIterator<Item = &Item> { self.now.iter().chain(&self.queue).filter(|q| !q.stray || q.mine) }
 
-    fn taken(&self) -> HashSet<String> {
-        self.played.iter().chain(&self.queue).chain(&self.now).map(|q| q.track.album.clone()).chain(self.passed.iter().cloned()).collect()
+    /// Similar songs start over when your last song is another one. While they play it stays the same, so they carry on.
+    fn seeded(&mut self) {
+        let here: HashSet<&str> = self.now.iter().chain(&self.queue).map(|q| q.track.id.as_str()).collect();
+        self.after.retain(|q| !here.contains(q.track.id.as_str()));
+        let s = self.own().next_back().map(|q| q.track.id.clone()).or_else(|| self.seed.clone()).or_else(|| self.now.as_ref().map(|q| q.track.id.clone()));
+        if s == self.seed { return }
+        self.seed = s;
+        self.aired.clear();
+        (self.again, self.tuning) = (true, false);
     }
 
     fn ahead(&mut self) {
-        if self.radio.is_some() {
-            if !self.tuned {
-                self.turn += 1;
-                self.after.clear();
-                (self.tuning, self.want) = (false, false);
-            } else if self.again || !self.tuning && self.after.len() < 12 {
-                self.turn += 1;
-                self.tuning = true;
-                self.want = true;
-            }
+        let any = self.radio.is_some() || self.now.is_some() || !self.queue.is_empty();
+        if !any || !self.goes_on() {
+            self.turn += 1;
+            self.after.clear();
+            self.seed = None;
+            (self.tuning, self.want, self.again) = (false, false, false);
             return;
         }
-        let s = if self.similar { self.last_album() } else { None };
-        let queued = self.after.first().is_some_and(|a| self.queue.iter().chain(&self.now).any(|q| q.track.album == a.track.album));
-        if s == self.seed && !queued { return }
-        self.turn += 1;
-        self.seed = s;
-        self.want = self.seed.is_some();
-        if !self.want { self.after.clear() }
+        if self.radio.is_none() { self.seeded() }
+        if !self.tuning && (self.again || self.after.len() < 12) {
+            self.turn += 1;
+            self.tuning = true;
+            self.want = true;
+        }
     }
 
     pub fn wanted(&self) -> Option<(u64, Look)> { if self.want { self.question() } else { None } }
 
     fn question(&self) -> Option<(u64, Look)> {
+        let ids = |l: &[&Item]| -> Vec<String> { l.iter().map(|q| q.track.id.clone()).collect() };
+        let after = || self.after.iter().filter(|_| !self.again);
+        let before: Vec<&Item> = self.now.iter().chain(&self.queue).chain(after()).collect();
+        let last = before[before.len().saturating_sub(4)..].iter().map(|q| q.track.album.clone()).collect();
         if let Some(r) = &self.radio {
-            let before: Vec<&Item> = self.now.iter().chain(&self.queue).chain(self.after.iter().filter(|_| !self.again)).collect();
-            let before = &before[before.len().saturating_sub(4)..];
-            return Some((self.turn, Look::Radio { radio: r.clone(), from: before.last().map(|q| q.track.id.clone()), not: self.aired.clone(), last: before.iter().map(|q| q.track.album.clone()).collect(), only: self.songs.clone() }));
+            return Some((self.turn, Look::Radio { radio: r.clone(), from: before.last().map(|q| q.track.id.clone()), not: self.aired.clone(), last, only: self.songs.clone() }));
         }
-        Some((self.turn, Look::Similar { album: self.seed.clone()?, not: self.taken(), only: self.albums.clone() }))
+        let song = self.seed.clone()?;
+        let own: Vec<&Item> = self.own().collect();
+        let mut from = ids(&own[own.len().saturating_sub(3)..]);
+        if from.is_empty() { from.push(song.clone()) }
+        from.extend(after().next_back().or(self.now.as_ref().filter(|q| q.stray)).map(|q| q.track.id.clone()));
+        let not = self.aired.iter().cloned().chain(self.played.iter().chain(&self.now).chain(&self.queue).chain(&self.after).map(|q| q.track.id.clone())).collect();
+        Some((self.turn, Look::Similar { song, from, not, last, only: self.songs.clone() }))
     }
 
     pub fn start_over(&mut self) { self.aired = self.played.iter().chain(&self.now).chain(&self.queue).chain(&self.after).map(|q| q.track.id.clone()).collect() }
 
     pub fn is(&self, turn: u64) -> bool { self.turn == turn }
-
-    pub fn follow(&mut self, l: &Library, id: Option<String>) -> Value {
-        self.after = id.map(|id| self.waiting(l, &Source { kind: Kind::Album, id })).unwrap_or_default();
-        self.found(None)
-    }
 
     pub fn air(&mut self, l: &Library, songs: Vec<(String, String)>) -> Value {
         let new = self.aired(l, songs);
@@ -206,11 +212,11 @@ impl Desk {
             if self.again { self.after = new } else { self.after.extend(new) }
         }
         self.again = false;
-        self.found(Some(ids))
+        self.found(ids)
     }
 
-    fn found(&mut self, new: Option<HashSet<u64>>) -> Value {
-        let arriving: Vec<u64> = self.after.iter().map(|q| q.id).filter(|id| new.as_ref().is_none_or(|n| n.contains(id))).collect();
+    fn found(&mut self, new: HashSet<u64>) -> Value {
+        let arriving: Vec<u64> = self.after.iter().map(|q| q.id).filter(|id| new.contains(id)).collect();
         let turning = std::mem::take(&mut self.turning);
         self.want = false;
         self.turn += 1;
@@ -243,14 +249,10 @@ impl Desk {
     }
 
     /// What Next plays, or the one at `i` after what's playing. `quick` finds something from what's saved, when skipping outruns the server.
-    fn advance(&mut self, l: &Library, i: Option<usize>, quick: &dyn Fn(Look) -> Quick) -> Option<Item> {
-        if self.queue.is_empty() && self.goes_on() && (if self.radio.is_some() { self.after.len() <= i.unwrap_or(0) } else { self.after.is_empty() }) {
-            if self.radio.is_none() { self.seed = self.last_album() }
-            match self.question().map(|q| quick(q.1)) {
-                Some(Quick::Songs(s)) => { let mut new = self.aired(l, s); self.after.append(&mut new) }
-                Some(Quick::Album(Some(id))) => { self.turn += 1; self.after = self.waiting(l, &Source { kind: Kind::Album, id }) }
-                _ => {}
-            }
+    fn advance(&mut self, l: &Library, i: Option<usize>, quick: &dyn Fn(Look) -> Vec<(String, String)>) -> Option<Item> {
+        if self.queue.is_empty() && self.goes_on() && self.after.len() <= i.unwrap_or(0) && let Some((_, q)) = self.question() {
+            let mut new = self.aired(l, quick(q));
+            self.after.append(&mut new);
         }
         let at = i.or_else(|| self.queue.iter().chain(&self.after).position(|q| self.can(&q.track))).filter(|i| *i < self.queue.len() + self.after.len());
         self.leave(None);
@@ -258,12 +260,7 @@ impl Desk {
         if i < self.queue.len() { return self.queue.drain(..=i).next_back() }
         let i = i - self.queue.len();
         self.queue.clear();
-        let q = self.after.drain(..=i).next_back();
-        if self.radio.is_none() {
-            self.queue = std::mem::take(&mut self.after);
-            self.seed = None;
-        }
-        q
+        self.after.drain(..=i).next_back()
     }
 
     fn goes_on(&self) -> bool { if self.radio.is_some() { self.tuned } else { self.similar } }
@@ -286,7 +283,7 @@ impl Desk {
     }
 
     /// Does it, and says how things are now. `play` says to play the song that's on now, and `same` that it's the one asked for.
-    pub fn act(&mut self, l: &Library, a: Act, quick: &dyn Fn(Look) -> Quick) -> Value {
+    pub fn act(&mut self, l: &Library, a: Act, quick: &dyn Fn(Look) -> Vec<(String, String)>) -> Value {
         let (mut play, mut forward, mut same) = (false, true, true);
         let before = self.turn;
         match a {
@@ -294,16 +291,11 @@ impl Desk {
                 self.similar = similar;
                 self.count = self.count.max(above);
             }
-            Act::Here { songs, albums } => {
+            Act::Here { songs } => {
                 self.songs = songs;
-                self.albums = albums;
-                if self.now.is_some() && (self.after.is_empty() || self.after.iter().any(|q| !self.can(&q.track))) {
-                    if self.radio.is_some() {
-                        let songs = self.songs.clone();
-                        self.after.retain(|q| songs.as_ref().is_none_or(|s| s.contains(&q.track.id)));
-                        self.tuning = false;
-                    } else { self.seed = None }
-                }
+                let songs = self.songs.clone();
+                self.after.retain(|q| songs.as_ref().is_none_or(|s| s.contains(&q.track.id)));
+                self.tuning = false;
             }
             Act::Begin { from, at } => {
                 self.drop_trail();
@@ -434,7 +426,11 @@ impl Desk {
                 self.queue.splice(..0, Self::restored(l, queue));
                 self.after = Self::restored(l, after);
                 (self.radio, self.tuned) = (radio, tuned);
-                if self.radio.is_some() { self.start_over() } else if !self.after.is_empty() { self.seed = self.last_album() }
+                (self.tuning, self.again) = (false, false);
+                if self.radio.is_some() { self.start_over() } else if !self.after.is_empty() {
+                    let last = self.own().next_back().or(self.now.as_ref()).map(|q| q.track.id.clone());
+                    self.seed = last;
+                }
             },
             Act::Clear => { self.empty(); }
             Act::PutAway => if self.now.is_some() || !self.queue.is_empty() {
@@ -443,10 +439,9 @@ impl Desk {
             },
             Act::BringBack => if let Some(was) = self.away.take() {
                 let new = self.empty();
-                *self = Desk { similar: new.similar, songs: new.songs, albums: new.albums, count: new.count, told: new.told, version: new.version, turn: self.turn, ..*was };
+                *self = Desk { similar: new.similar, songs: new.songs, count: new.count, told: new.told, version: new.version, turn: self.turn, ..*was };
                 // An answer that was on its way when it was put away is ignored, so it's asked for again.
                 (self.tuning, self.want, self.again, self.turning) = (false, false, false, false);
-                if self.after.is_empty() { self.seed = None }
                 self.changed = self.played.iter().chain(&self.now).chain(&self.queue).chain(&self.after).map(|q| q.id).collect();
             },
             Act::Refresh => self.refresh(),
@@ -465,18 +460,13 @@ impl Desk {
     /// Leaves only what outlasts a queue, and returns what was there.
     fn empty(&mut self) -> Desk {
         let new = Desk {
-            similar: self.similar, songs: self.songs.clone(), albums: self.albums.clone(),
+            similar: self.similar, songs: self.songs.clone(),
             count: self.count, told: self.told, version: self.version, turn: self.turn + 1, tuned: true, ..Default::default()
         };
         std::mem::replace(self, new)
     }
 
-    fn refresh(&mut self) {
-        self.turning = true;
-        if self.radio.is_some() { self.again = true; return }
-        if let Some(a) = self.after.first() { self.passed.insert(a.track.album.clone()); }
-        self.seed = None;
-    }
+    fn refresh(&mut self) { (self.turning, self.again, self.tuning) = (true, true, false) }
 
     /// Songs the app hasn't been told about come whole, and the rest as numbers.
     fn state(&mut self) -> Value {
@@ -490,8 +480,6 @@ impl Desk {
         v
     }
 }
-
-pub(crate) enum Quick { Album(Option<String>), Songs(Vec<(String, String)>) }
 
 pub(crate) fn artists(l: &Library, albums: &[String]) -> Vec<String> {
     albums.iter().filter_map(|id| l.albums.iter().find(|a: &&Album| a.id == *id)).map(|a| a.artist.clone()).collect()
@@ -514,7 +502,8 @@ mod tests {
     struct T { d: Desk, l: Library }
     impl T {
         fn new() -> Self { T { d: Desk::new(), l: library() } }
-        fn act(&mut self, a: Act) -> Value { self.d.act(&self.l, a, &|q| match q { Look::Similar { .. } => Quick::Album(Some("5".into())), Look::Radio { .. } => Quick::Songs(vec![("4".into(), "4-0".into())]) }) }
+        fn act(&mut self, a: Act) -> Value { self.d.act(&self.l, a, &|q| match q { Look::Similar { .. } => vec![("5".into(), "5-0".into())], Look::Radio { .. } => vec![("4".into(), "4-0".into())] }) }
+        fn found(&mut self, songs: &[&str]) -> Value { self.d.air(&self.l, songs.iter().map(|s| (s[..1].to_string(), s.to_string())).collect()) }
         fn begin(&mut self, id: &str, at: usize) -> Value { self.act(Act::Begin { from: vec![album(id)], at }) }
         fn show(&self) -> String {
             let s = |l: &[Item]| l.iter().map(|q| q.track.id.clone()).collect::<Vec<_>>().join(" ");
@@ -524,16 +513,52 @@ mod tests {
     }
 
     #[test]
-    fn an_album_plays_on_and_a_similar_one_follows() {
+    fn an_album_plays_on_and_similar_songs_follow() {
         let mut t = T::new();
         let v = t.begin("0", 2);
         assert_eq!((v["play"]["same"].as_bool(), v["look"].as_bool()), (Some(true), Some(true)));
-        let v = t.d.follow(&t.l, Some("3".into()));
-        assert_eq!(v["arriving"].as_array().unwrap().len(), 4);
-        assert_eq!(t.show(), " | 0-2 | 0-3 | 3-0 3-1 3-2 3-3");
+        assert!(matches!(t.d.question(), Some((_, Look::Similar { song, from, .. })) if song == "0-3" && from == ["0-2", "0-3"]));
+        assert_eq!(t.found(&["3-0", "4-1", "2-2"])["arriving"].as_array().unwrap().len(), 3);
+        assert_eq!(t.show(), " | 0-2 | 0-3 | 3-0 4-1 2-2");
+        t.act(Act::Next);
+        t.act(Act::Next);
+        assert_eq!(t.show(), "0-2 0-3 | 3-0 |  | 4-1 2-2");
+    }
+
+    #[test]
+    fn similar_songs_top_up_as_they_play_and_stay_near_yours() {
+        let mut t = T::new();
+        t.begin("0", 3);
+        t.found(&["1-0", "2-0", "3-0", "4-0", "1-1", "2-1", "3-1", "4-1", "1-2", "2-2", "3-2", "4-2", "1-3"]);
         assert_eq!(t.act(Act::Next)["look"], json!(false));
         assert_eq!(t.act(Act::Next)["look"], json!(true));
-        assert_eq!(t.show(), "0-2 0-3 | 3-0 | 3-1 3-2 3-3 | ");
+        assert!(matches!(t.d.question(), Some((_, Look::Similar { song, from, not, .. })) if song == "0-3" && from == ["0-3", "1-3"] && not.contains("4-2")));
+        t.found(&["5-0"]);
+        assert_eq!(t.d.after.len(), 12);
+        assert_eq!(t.d.after.last().unwrap().track.id, "5-0");
+    }
+
+    #[test]
+    fn adding_a_song_looks_again_from_that() {
+        let mut t = T::new();
+        t.begin("0", 3);
+        t.found(&["3-0", "4-0"]);
+        t.act(Act::Next);
+        let v = t.act(Act::Add { picks: vec![Pick { from: album("1"), at: Some(2) }], next: false });
+        assert_eq!(v["look"], json!(true));
+        t.found(&["2-0", "5-0"]);
+        assert_eq!(t.show(), "0-3 | 3-0 | 1-2 | 2-0 5-0");
+    }
+
+    #[test]
+    fn refresh_brings_others() {
+        let mut t = T::new();
+        t.begin("0", 3);
+        t.found(&["3-0", "4-0"]);
+        assert_eq!(t.act(Act::Refresh)["look"], json!(true));
+        assert!(matches!(t.d.question(), Some((_, Look::Similar { not, .. })) if not.contains("3-0") && not.contains("4-0")));
+        t.found(&["2-0"]);
+        assert_eq!(t.show(), " | 0-3 |  | 2-0");
     }
 
     #[test]
@@ -541,7 +566,7 @@ mod tests {
         let mut t = T::new();
         t.begin("0", 3);
         t.act(Act::Next);
-        assert_eq!(t.show(), "0-3 | 5-0 | 5-1 5-2 5-3 | ");
+        assert_eq!(t.show(), "0-3 | 5-0 |  | ");
     }
 
     #[test]
@@ -594,10 +619,10 @@ mod tests {
     fn jumping_ahead_skips_what_is_between() {
         let mut t = T::new();
         t.begin("0", 0);
-        t.d.follow(&t.l, Some("3".into()));
-        let id = t.id("3-1");
+        t.found(&["3-0", "4-0", "2-0"]);
+        let id = t.id("4-0");
         t.act(Act::Jump { id });
-        assert_eq!(t.show(), "0-0 | 3-1 | 3-2 3-3 | ");
+        assert_eq!(t.show(), "0-0 | 4-0 |  | 2-0");
     }
 
     #[test]
@@ -605,13 +630,12 @@ mod tests {
         let mut t = T::new();
         t.begin("0", 0);
         t.act(Act::Next);
-        t.d.follow(&t.l, Some("3".into()));
+        t.found(&["3-0", "3-1", "3-2", "3-3"]);
         let was = t.show();
         let v = t.act(Act::PutAway);
         assert_eq!((t.show().as_str(), v["now"].is_null(), v.get("play").is_none()), (" |  |  | ", true, true));
         let v = t.act(Act::BringBack);
         assert_eq!((t.show(), v["items"].as_array().unwrap().len()), (was.clone(), 8));
-        assert_eq!(v["look"], json!(false));
         t.act(Act::BringBack);
         assert_eq!(t.show(), was);
         t.act(Act::PutAway);
@@ -635,17 +659,17 @@ mod tests {
         let ids = [t.id("0-3")].into();
         t.act(Act::Move { ids, to: 0 });
         assert_eq!(t.show(), " | 0-0 | 0-3 0-1 0-2 | ");
-        t.d.follow(&t.l, Some("3".into()));
+        t.found(&["3-0", "3-1", "3-2", "3-3"]);
         let ids = t.d.after.iter().map(|q| q.id).collect();
         assert_eq!(t.act(Act::Remove { ids })["look"], json!(true));
-        assert!(matches!(t.d.question(), Some((_, Look::Similar { not, .. })) if not.contains("3")));
+        assert!(matches!(t.d.question(), Some((_, Look::Similar { not, .. })) if not.contains("3-0")));
     }
 
     #[test]
     fn switched_off_nothing_follows() {
         let mut t = T::new();
         t.begin("0", 3);
-        t.d.follow(&t.l, Some("3".into()));
+        t.found(&["3-0", "3-1", "3-2", "3-3"]);
         let v = t.act(Act::Toggle);
         assert_eq!((v["goes_on"].as_bool(), v["look"].as_bool()), (Some(false), Some(false)));
         assert_eq!(t.show(), " | 0-3 |  | ");
@@ -685,12 +709,12 @@ mod tests {
     #[test]
     fn without_a_connection_only_what_is_here_plays() {
         let mut t = T::new();
-        t.act(Act::Here { songs: Some(["0-2", "4-0"].map(String::from).into()), albums: Some(["0", "4"].map(String::from).into()) });
+        t.act(Act::Here { songs: Some(["0-2", "4-0"].map(String::from).into()) });
         assert_eq!(t.begin("0", 0)["play"]["same"], json!(false));
         assert_eq!(t.show(), " | 0-2 | 0-3 | ");
-        t.d.follow(&t.l, Some("4".into()));
+        t.found(&["4-0", "4-1"]);
         t.act(Act::Next);
-        assert_eq!(t.show(), "0-2 | 4-0 | 4-1 4-2 4-3 | ");
+        assert_eq!(t.show(), "0-2 | 4-0 |  | ");
     }
 
     #[test]
@@ -716,7 +740,7 @@ mod tests {
         let mut t = T::new();
         t.begin("0", 0);
         t.act(Act::Next);
-        t.d.follow(&t.l, Some("3".into()));
+        t.found(&["3-0", "3-1", "3-2", "3-3"]);
         let ids = ["0-0", "0-1", "0-3", "3-2"].map(|s| t.id(s)).into();
         let v = t.act(Act::PlayNext { ids });
         assert_eq!(t.show(), "0-0 | 0-1 | 0-0 0-3 3-2 0-2 | 3-0 3-1 3-3");
@@ -748,7 +772,9 @@ mod tests {
         t.act(Act::Add { picks: vec![Pick { from: album("4"), at: Some(0) }], next: false });
         assert_eq!(t.id("4-0"), 10);
         let v = t.act(Act::Restore { played: vec![line(6, "0-0")], now: line(7, "0-1"), queue: vec![line(8, "0-2")], after: vec![line(9, "3-0")], radio: None, tuned: true });
-        assert_eq!((t.show(), v["look"].as_bool()), ("0-0 | 0-1 | 0-2 4-0 | 3-0".into(), Some(false)));
+        assert_eq!((t.show(), v["look"].as_bool()), ("0-0 | 0-1 | 0-2 4-0 | 3-0".into(), Some(true)));
+        t.found(&["5-0"]);
+        assert_eq!(t.show(), "0-0 | 0-1 | 0-2 4-0 | 3-0 5-0");
     }
 
     #[test]
@@ -768,7 +794,7 @@ mod tests {
         t.begin("0", 0);
         assert_eq!(t.act(Act::Next)["look"], json!(false));
         assert!(t.d.wanted().is_some());
-        let v = t.d.follow(&t.l, Some("3".into()));
+        let v = t.found(&["3-0", "3-1", "3-2", "3-3"]);
         assert!(t.d.wanted().is_none());
         assert_eq!((v["items"].as_array().unwrap().len(), t.act(Act::Next)["items"].as_array().unwrap().len()), (4, 4));
     }

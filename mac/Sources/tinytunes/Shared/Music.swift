@@ -642,7 +642,7 @@ let settings: UserDefaults = {
         let p = playable, songs = p.map { Set($0.songs) }
         guard songs != allowed else { return }
         allowed = songs
-        guard let d: Desk = try? engine.now("queue", ["do": "here", "songs": p?.songs as Any? ?? NSNull(), "albums": p?.albums as Any? ?? NSNull()]) else { return }
+        guard let d: Desk = try? engine.now("queue", ["do": "here", "songs": p?.songs as Any? ?? NSNull()]) else { return }
         show(d)
         if d.look == true { look() }
     }

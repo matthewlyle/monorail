@@ -54,9 +54,24 @@ final class LockScreen {
                                     record: cut(q.record.title), by: cut(q.record.line), playing: p.playing, start: start, end: start + long, at: p.seconds, back: parts(c.wash.last ?? c.key), ink: parts(c.ink), cover: cover?.id == q.album.id ? cover?.data : nil)
         // Once the song is over, iOS shows it as out of date, and the card falls back to the album.
         let content = ActivityContent(state: s, staleDate: p.playing ? s.end + 2 : nil)
-        if let a = Activity<Remote>.activities.first { await a.update(content) } else {
-            do { _ = try Activity.request(attributes: Remote(), content: content) } catch { log.error("lock screen: \(String(describing: error))") }
+        await Self.put(content, resting: !p.playing && UIApplication.shared.applicationState == .background)
+    }
+
+    /// Nobody may be awake to take a paused one down, so iOS is told when to. Its buttons work until then.
+    nonisolated private static func put(_ content: ActivityContent<Remote.ContentState>, resting: Bool) async {
+        var live = false
+        for a in Activity<Remote>.activities {
+            if live || (a.activityState != .active && a.activityState != .stale) {
+                if !resting { await a.end(nil, dismissalPolicy: .immediate) }
+            } else if resting {
+                await a.end(content, dismissalPolicy: .after(.now + 600))
+            } else {
+                live = true
+                await a.update(content)
+            }
         }
+        guard !live, !resting else { return }
+        do { _ = try Activity.request(attributes: Remote(), content: content) } catch { log.error("lock screen: \(String(describing: error))") }
     }
 
     private static func small(_ i: CGImage) -> Data? {
@@ -76,6 +91,7 @@ final class LockScreen {
     private func linger() {
         guard model.player.room != nil, resting == .invalid else { return }
         resting = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.rest() } }
+        changed()
         Task { try? await Task.sleep(for: .seconds(20)); rest() }
     }
 

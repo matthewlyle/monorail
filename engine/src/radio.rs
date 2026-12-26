@@ -30,9 +30,12 @@ pub(crate) fn early<'a>(songs: &[Song<'a>], dice: &mut Dice) -> Option<Song<'a>>
     songs.get(dice.below(songs.len().min(12))).copied()
 }
 
+pub(crate) fn own(song: bool) -> usize { if song { 9 } else { 4 } }
+
 pub(crate) struct Ask<'a> {
     pub artist: &'a str,
-    pub song: bool,
+    /// Every how many songs is one of the artist's own. 0 is never.
+    pub own: usize,
     pub near: &'a [String],
     pub not: &'a HashSet<String>,
     /// Who the songs before these are by, latest last.
@@ -43,7 +46,7 @@ pub(crate) struct Ask<'a> {
 
 pub(crate) fn choose(l: &Library, q: &Ask, dice: &mut Dice) -> Vec<(String, String)> {
     let mut had = q.not.clone();
-    let mut mine = by(l, q.artist, q.only, dice);
+    let mut mine = if q.own == 0 { vec![] } else { by(l, q.artist, q.only, dice) };
     mine.retain(|(_, t)| !had.contains(&t.id));
     let near: HashSet<&str> = q.near.iter().map(String::as_str).collect();
     let known: HashMap<&str, Song> = l.albums.iter().flat_map(|a| l.tracks.get(&a.id).into_iter().flatten().map(move |t| (a, t)))
@@ -62,14 +65,13 @@ pub(crate) fn choose(l: &Library, q: &Ask, dice: &mut Dice) -> Vec<(String, Stri
         alike.sort_by_key(|x| (x.0, x.1));
         others.extend(alike.into_iter().map(|x| x.2));
     }
-    let every = if q.song { 9 } else { 4 };
     let mut last: VecDeque<&str> = q.last.iter().map(String::as_str).collect();
     let mut out = Vec::new();
     while out.len() < q.count {
         others.retain(|(_, t)| !had.contains(&t.id));
         mine.retain(|(_, t)| !had.contains(&t.id));
         while last.len() > 4 { last.pop_front(); }
-        let turn = (out.len() + 1) % every == 0 && last.back() != Some(&q.artist);
+        let turn = q.own > 0 && (out.len() + 1) % q.own == 0 && last.back() != Some(&q.artist);
         let theirs = || others.iter().filter(|(a, _)| !last.contains(&a.artist.as_str())).take(8).copied().collect::<Vec<_>>();
         let apart = || others.iter().filter(|(a, _)| last.back() != Some(&a.artist.as_str())).take(8).copied().collect::<Vec<_>>();
         let pick = if turn { early(&mine, dice) } else { None }
@@ -99,7 +101,7 @@ mod tests {
     }
     fn near(of: std::ops::Range<usize>) -> Vec<String> { (0..6).flat_map(|n| of.clone().map(move |a| format!("{a}-0-{n}"))).collect() }
     fn run(l: &Library, song: bool, near: &[String], not: &HashSet<String>, last: &[String], count: usize, dice: u64) -> Vec<String> {
-        choose(l, &Ask { artist: "0", song, near, not, last, count, only: None }, &mut Dice::new(dice)).into_iter().map(|x| x.1).collect()
+        choose(l, &Ask { artist: "0", own: own(song), near, not, last, count, only: None }, &mut Dice::new(dice)).into_iter().map(|x| x.1).collect()
     }
     fn who(s: &str) -> &str { s.split('-').next().unwrap() }
 
@@ -141,7 +143,7 @@ mod tests {
     fn without_a_connection_it_keeps_to_whats_here() {
         let l = library();
         let here: HashSet<String> = ["0-0-1", "3-1-4", "4-0-2", "8-1-5"].map(String::from).into();
-        let r = choose(&l, &Ask { artist: "0", song: false, near: &near(0..8), not: &HashSet::new(), last: &["0".into()], count: 25, only: Some(&here) }, &mut Dice::new(5));
+        let r = choose(&l, &Ask { artist: "0", own: own(false), near: &near(0..8), not: &HashSet::new(), last: &["0".into()], count: 25, only: Some(&here) }, &mut Dice::new(5));
         assert_eq!(r.into_iter().map(|x| x.1).collect::<HashSet<_>>(), here);
         assert!(by(&l, "0", Some(&here), &mut Dice::new(3)).iter().all(|(_, t)| t.id == "0-0-1"));
     }

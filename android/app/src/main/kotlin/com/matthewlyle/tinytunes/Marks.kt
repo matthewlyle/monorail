@@ -128,7 +128,8 @@ fun Keep.words(here: Boolean = true): String? = when (this) {
         if (k.state == Keep.None) { Touch.tap(); Permits.ask(); d.keep(r); announce(Say.downloading) } else Spots.of(spot)?.let { deck.menu = Menu(it, { deck.keeping(r) }) }
     }.semantics { if (k.state == Keep.Going) stateDescription = Say.percent((p * 100).roundToInt()) }.spot(spot), Alignment.Center) {
         Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }.layout { m, _ ->
-            val w = mix(wide, 32.dp.toPx(), small()).roundToInt(); val x = m.measure(Constraints.fixed(w, 32.dp.roundToPx())); layout(w, x.height) { x.place(0, 0) }
+            // A longer word never sticks out while the button grows.
+            val w = mix(maxOf(wide, words + 36.dp.toPx()), 32.dp.toPx(), small()).roundToInt(); val x = m.measure(Constraints.fixed(w, 32.dp.roundToPx())); layout(w, x.height) { x.place(0, 0) }
         }.clip(CircleShape).drawBehind { drawRect(c.ink, alpha = 0.16f); drawRect(c.ink, size = Size(size.width * p, size.height)) }.clearAndSetSemantics { }) {
             // Twice: on the button, and on the part that's filled.
             Label(icon, text, style, c.ink, small)

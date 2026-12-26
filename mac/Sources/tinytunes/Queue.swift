@@ -137,7 +137,7 @@ final class QueueView: NSView {
         let own = now.map { n in model.played.reversed().prefix { $0.album.id == n.album.id }.count } ?? 0
         func put(_ q: Queued, _ p: Part, joins: Bool, plain: Bool = false) {
             let same = joins && runs.last?.album.id == q.album.id, h: CGFloat = same || plain ? 36 : 56, can = p == .now || p == .played || model.canPlay(q.track)
-            if !same, !plain, !lines.isEmpty, p == .after ? lines.last?.part == p && model.radio == nil : true { y += lines.last!.height == 36 && lines.last!.part == .played ? 6 : 14 }
+            if !same, !plain, !lines.isEmpty, p != .after { y += lines.last!.height == 36 && lines.last!.part == .played ? 6 : 14 }
             lines.append(Line(song: q, part: p, y: y, height: h, head: h == 56, can: can))
             if h == 56 { runs.append(Run(id: q.id, album: q.album, part: p, y: y, end: y + h, songs: [q.id], can: can)) } else if same {
                 runs[runs.count - 1].end = y + h
@@ -301,7 +301,7 @@ final class QueueView: NSView {
             if l.part == .next { end = at }
         }
         let n = model.queue.count
-        until.string = n > 0 ? Say.songsUntil(n, text(end)) : model.player.song == nil ? Say.nothingQueued : model.radio != nil && model.goesOn ? Say.keepsGoing : Say.lastSong
+        until.string = n > 0 ? Say.songsUntil(n, text(end)) : model.player.song == nil ? Say.nothingQueued : (model.radio != nil || model.player.song!.stray) && model.goesOn ? Say.keepsGoing : Say.lastSong
         empty.string = lines.isEmpty ? Say.queueHintMac : ""
     }
 
@@ -419,7 +419,7 @@ final class QueueView: NSView {
             l.opacity = to
         }
         /// One cover softens, melts into the next and sharpens again. The blurred pictures are made once, up front, so macOS only fades between them.
-        func melt(_ l: CALayer, _ a: CALayer?, _ b: CALayer?) {
+        func melt(_ l: CALayer, _ a: CALayer?, _ b: CALayer?, _ after: Double) {
             let long = 0.62 * slow
             // Pressed again part way, it carries on from the blur instead of snapping sharp first.
             let was = Blurred.steps(a?.contents).dropFirst(a?.animation(forKey: "melt") == nil ? 0 : 2), next = Blurred.steps(b?.contents).reversed()
@@ -429,11 +429,11 @@ final class QueueView: NSView {
                 k.values = values
                 k.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 k.duration = long
-                k.beginTime = now
+                k.beginTime = now + after * slow
                 k.fillMode = .both
                 l.add(k, forKey: "melt")
             }
-            if b == nil { fade(l, l.presentation()?.opacity ?? l.opacity, 0, 0.12) } else { glow(l, from: a == nil ? 0 : strength(.after), 0) }
+            if b == nil { fade(l, l.presentation()?.opacity ?? l.opacity, 0, after) } else { glow(l, from: a == nil ? 0 : strength(.after), after) }
         }
         func drift(_ l: CALayer, _ from: CGFloat, _ to: CGFloat, _ after: Double, _ long: Double) {
             let a = CABasicAnimation(keyPath: "transform.translation.y")
@@ -470,13 +470,13 @@ final class QueueView: NSView {
             leaving.append(l)
         }
         CATransaction.begin()
-        let last = old.first { $0.cover }?.layer, new = runs.first { $0.part == .after }.flatMap { covers[$0.id]?.layer }
+        let were = old.filter { $0.cover && view.contains($0.y) }, new = runs.filter { $0.part == .after && view.contains($0.y) }.compactMap { r in covers[r.id].map { (y: r.y, layer: $0.layer) } }
         CATransaction.setCompletionBlock { [weak self] in quietly {
             for l in mine { l.removeFromSuperlayer() }
             self?.leaving.removeAll { l in mine.contains { $0 === l } }
         } }
         for o in old {
-            if o.cover { if new == nil { melt(o.layer, o.layer, nil) } else { o.layer.isHidden = true }; continue }
+            if o.cover { if new.isEmpty { melt(o.layer, o.layer, nil, wait(o.y)) } else { o.layer.isHidden = true }; continue }
             let after = wait(o.y)
             o.layer.removeAllAnimations()
             drift(o.layer, 0, -5, after, 0.4)
@@ -492,7 +492,7 @@ final class QueueView: NSView {
             drift(l, 5, 0, after - 0.12, 0.5)
             glow(l, from: 0, after)
         }
-        if let new { melt(new, last, new) }
+        for (i, n) in new.enumerated() { melt(n.layer, i < were.count ? were[i].layer : nil, n.layer, max(0, wait(n.y) - 0.06)) }
         CATransaction.commit()
     }
 
