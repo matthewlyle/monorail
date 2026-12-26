@@ -127,6 +127,16 @@ pub struct Item {
     pub genres: Vec<Tag>,
 }
 
+/// What Plex sends for an item is many times the size of what's kept, so each is cut down as it's read. A large library's songs
+/// would take several gigabytes otherwise, and Android ends the app. One in a shape we don't expect has no item, only its key.
+struct Loose(Option<String>, Option<Item>);
+impl<'a> Deserialize<'a> for Loose {
+    fn deserialize<D: serde::Deserializer<'a>>(d: D) -> std::result::Result<Self, D::Error> {
+        let v = Value::deserialize(d)?;
+        Ok(Loose(v["ratingKey"].as_str().map(Into::into), item(v)))
+    }
+}
+
 impl Item { pub fn place(&self) -> String { self.playlist_item.as_u64().map_or_else(String::new, |n| n.to_string()) } }
 
 #[derive(Default, Deserialize)]
@@ -386,9 +396,9 @@ impl Client {
         let path = format!("/library/sections/{}/all?type={kind}&sort={sort}", s.section);
         let (got, whole) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let wanted = || watch(got.load(Ordering::Relaxed), whole.load(Ordering::Relaxed));
-        let page = |start: usize| -> Result<Container<Value>> {
+        let page = |start: usize| -> Result<Container<Loose>> {
             if !wanted() { return Err("stopped".into()) }
-            let r: Reply<Value> = self.get(&format!("{}{path}&X-Plex-Container-Start={start}&X-Plex-Container-Size={PAGE}", s.url), Some(&s.token))?;
+            let r: Reply<Loose> = self.get(&format!("{}{path}&X-Plex-Container-Start={start}&X-Plex-Container-Size={PAGE}", s.url), Some(&s.token))?;
             whole.store(r.container.total as usize, Ordering::Relaxed);
             got.fetch_add(r.container.metadata.len(), Ordering::Relaxed);
             wanted();
@@ -399,7 +409,7 @@ impl Client {
         let mut all = first.metadata;
         let next = AtomicUsize::new(1);
         // Three at a time, to go easy on someone's server.
-        let rest: Vec<Result<Vec<(usize, Vec<Value>)>>> = thread::scope(|sc| {
+        let rest: Vec<Result<Vec<_>>> = thread::scope(|sc| {
             let l: Vec<_> = (0..3).map(|_| sc.spawn(|| {
                 let mut mine = Vec::new();
                 loop {
@@ -417,10 +427,10 @@ impl Client {
         rest.sort_by_key(|p| p.0);
         all.extend(rest.into_iter().flat_map(|p| p.1));
         let mut seen = HashSet::new();
-        all.retain(|v| v["ratingKey"].as_str().is_none_or(|k| seen.insert(k.to_string())));
-        // Something moved between two pages. All at once can't miss any.
-        if all.len() < total { return self.items(s, &path) }
-        Ok(all.into_iter().filter_map(item).collect())
+        all.retain(|x| x.0.as_ref().is_none_or(|k| seen.insert(k.clone())));
+        // Something moved between two pages. All at once can't miss any, but a large library may be too much for one answer.
+        if all.len() < total && let Ok(l) = self.items(s, &path) { return Ok(l) }
+        Ok(all.into_iter().filter_map(|x| x.1).collect())
     }
 
     pub fn glimpse(&self, s: &Server, sort: &str, count: usize) -> Result<Vec<Item>> {
@@ -429,8 +439,8 @@ impl Client {
 
     /// An item Plex sends in a shape we don't expect is left out, so it can't cost the whole library.
     pub fn items(&self, s: &Server, path: &str) -> Result<Vec<Item>> {
-        let r: Reply<Value> = self.get(&format!("{}{path}", s.url), Some(&s.token))?;
-        Ok(r.container.metadata.into_iter().filter_map(item).collect())
+        let r: Reply<Loose> = self.get(&format!("{}{path}", s.url), Some(&s.token))?;
+        Ok(r.container.metadata.into_iter().filter_map(|x| x.1).collect())
     }
 
     pub fn playlist_items(&self, s: &Server, id: &str) -> Result<Vec<Item>> { self.items(s, &format!("/playlists/{id}/items")) }

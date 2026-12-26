@@ -25,7 +25,7 @@ pub use libraries::App;
 use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}, Arc, Mutex, RwLock}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}, Arc, Mutex, MutexGuard, RwLock}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 /// The size a grid cover is stored at. Colours are always worked out from this copy.
 const SMALL: u32 = 320;
@@ -159,6 +159,10 @@ pub struct Engine {
     learning: Mutex<()>,
     /// Set when the library has just been fetched, so opening it doesn't fetch it again.
     fresh: AtomicBool,
+    /// Its playlists and collections are still to come. Locked while they're being read.
+    lists_due: Mutex<bool>,
+    /// Goes up when nobody waits for the library any more.
+    turn: AtomicU64,
     reached: AtomicU32,
     desk: Mutex<desk::Desk>,
     keep: Mutex<keep::Keep>,
@@ -337,6 +341,8 @@ impl Engine {
             edits: AtomicU64::new(0),
             learning: Mutex::new(()),
             fresh: AtomicBool::new(false),
+            lists_due: Mutex::new(false),
+            turn: AtomicU64::new(0),
             reached: AtomicU32::new(0),
             desk: Mutex::new(desk::Desk::new()),
             keep: Mutex::default(),
@@ -408,13 +414,25 @@ impl Engine {
     }
 
     fn sync(&self) -> Result<()> {
-        if self.fresh.swap(false, Ordering::Relaxed) { return Ok(()) }
+        let turn = self.turn.load(Ordering::Relaxed);
+        if self.fresh.swap(false, Ordering::Relaxed) { return self.fetch_lists(turn) }
+        self.read_all(turn, true)
+    }
+
+    fn wanted(&self, turn: u64) -> Result<()> {
+        if self.turn.load(Ordering::Relaxed) != turn { return Err("stopped".into()) }
+        self.server().map(drop)
+    }
+
+    /// Reads the whole library, or all but its playlists and collections, which `fetch_lists` brings.
+    fn read_all(&self, turn: u64, lists: bool) -> Result<()> {
         // First, so the library that comes back already knows about them.
         self.report();
         self.send_likes();
         let begun = now();
         let s = self.server()?;
-        let wanted = |_, _| self.server().is_ok();
+        self.reached.store(0, Ordering::Relaxed);
+        let wanted = |_, _| self.wanted(turn).is_ok();
         let (artists, albums, tracks) = thread::scope(|sc| {
             let a = sc.spawn(|| self.client.all(&s, 8, "titleSort", wanted));
             let t = sc.spawn(|| self.client.all(&s, 10, "id", |n, all| {
@@ -433,19 +451,10 @@ impl Engine {
                 .map(|t| (t.rating_key.clone(), t.last_rated_at.as_u64().or_else(|| old.liked.get(&t.rating_key).copied()).unwrap_or(0))).collect()
         };
         let (albums, tracks) = arrange(artists, albums?, tracks);
-        let mut edits = self.edits.load(Ordering::SeqCst);
-        let (mut playlists, mut collections) = self.lists(&s, &albums)?;
-        // A playlist changed while they were being read, so what was read may be from before.
-        let _still = loop {
-            let g = self.editing.lock().unwrap();
-            if edits == self.edits.load(Ordering::SeqCst) { break g }
-            edits = self.edits.load(Ordering::SeqCst);
-            drop(g);
-            (playlists, collections) = self.lists(&s, &albums)?;
-        };
+        let (playlists, collections, _still) = if lists { let (p, c, g) = self.settled_lists(&s, &albums, turn)?; (p, c, Some(g)) } else { (vec![], vec![], None) };
         let mut l = Library { server: s.id, albums, tracks, playlists, collections, artists: people, liked };
         // Signed out, or moved to another library, in the meantime.
-        self.server()?;
+        self.wanted(turn)?;
         save(&self.dir.join("library.json"), &l)?;
         let mut index = search::Index::new(&l);
         let mut mine = self.likes.lock().unwrap();
@@ -458,14 +467,44 @@ impl Engine {
         Ok(())
     }
 
-    fn lists(&self, s: &Server, albums: &[Album]) -> Result<(Vec<Playlist>, Vec<Collection>)> {
+    fn fetch_lists(&self, turn: u64) -> Result<()> {
+        let mut due = self.lists_due.lock().unwrap();
+        if !*due { return Ok(()) }
+        let s = self.server()?;
+        let albums = self.library.read().unwrap().albums.clone();
+        let (playlists, collections, _still) = self.settled_lists(&s, &albums, turn)?;
+        self.wanted(turn)?;
+        let mine = self.likes.lock().unwrap();
+        let mut l = self.library.write().unwrap();
+        (l.playlists, l.collections) = (playlists, collections);
+        save(&self.dir.join("library.json"), &*l)?;
+        likes::over(&mut l, &mine);
+        *self.index.write().unwrap() = search::Index::new(&l);
+        likes::index(&mut self.index.write().unwrap(), &l);
+        *due = false;
+        Ok(())
+    }
+
+    /// No playlist changes until the guard is let go of.
+    fn settled_lists(&self, s: &Server, albums: &[Album], turn: u64) -> Result<(Vec<Playlist>, Vec<Collection>, MutexGuard<'_, ()>)> {
+        loop {
+            let edits = self.edits.load(Ordering::SeqCst);
+            let (playlists, collections) = self.lists(s, albums, turn)?;
+            let g = self.editing.lock().unwrap();
+            // A playlist changed while they were being read, so what was read may be from before.
+            if edits == self.edits.load(Ordering::SeqCst) { return Ok((playlists, collections, g)) }
+        }
+    }
+
+    fn lists(&self, s: &Server, albums: &[Album], turn: u64) -> Result<(Vec<Playlist>, Vec<Collection>)> {
         let known: HashSet<&str> = albums.iter().map(|a| a.id.as_str()).collect();
         let playlists = self.client.items(s, "/playlists?playlistType=audio")?;
         let collections = self.client.items(s, &format!("/library/sections/{}/collections", s.section))?;
         let paths: Vec<String> = playlists.iter().map(|p| format!("/playlists/{}/items", p.rating_key))
             .chain(collections.iter().map(|c| format!("/library/collections/{}/children", c.rating_key))).collect();
         // One that can't be read keeps what was saved last time, so a dropped request never empties a tab.
-        let mut inside = self.together(&paths, |p| again(|| self.client.items(s, p)).ok()).into_iter();
+        let mut inside = self.together(&paths, |p| self.wanted(turn).and_then(|()| again(|| self.client.items(s, p))).ok()).into_iter();
+        self.wanted(turn)?;
         let old = self.library.read().unwrap();
         let mut p: Vec<Playlist> = playlists.into_iter().zip(&mut inside).filter_map(|(p, items)| {
             let Some(items) = items else { return old.playlists.iter().find(|o| o.id == p.rating_key).cloned() };

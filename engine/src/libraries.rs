@@ -48,6 +48,9 @@ struct Card {
     place: Option<usize>,
 }
 
+/// How long a new library waits for its playlists and collections. Some have thousands, and each is a question of its own.
+const LISTS: Duration = Duration::from_secs(4);
+
 /// Enough to cover the wall the first library arrives on.
 const PILE: usize = 60;
 
@@ -172,14 +175,20 @@ impl App {
             None => { self.look(account)?; known().ok_or("unreachable")? }
         };
         let e = self.engine(&s)?;
-        {
+        let turn = {
             let mut next = self.next.lock().unwrap();
             if self.turn.load(Ordering::Relaxed) != mine { return Err("stopped".into()) }
             next.insert(k.clone(), (e.clone(), false));
-        }
+            e.turn.load(Ordering::Relaxed)
+        };
         if e.library.read().unwrap().albums.is_empty() {
-            e.sync()?;
+            e.read_all(turn, false)?;
+            *e.lists_due.lock().unwrap() = true;
             e.fresh.store(true, Ordering::Relaxed);
+            let (tx, rx) = mpsc::channel();
+            let e = e.clone();
+            thread::spawn(move || { let _ = tx.send(e.fetch_lists(turn)); });
+            let _ = rx.recv_timeout(LISTS);
         }
         self.next.lock().unwrap().get_mut(&k).filter(|n| Arc::ptr_eq(&n.0, &e)).ok_or("stopped")?.1 = true;
         Ok(s)
@@ -236,6 +245,8 @@ impl App {
         self.turn.fetch_add(1, Ordering::Relaxed);
         let now = self.now.read().unwrap();
         for (_, (e, _)) in next.drain() {
+            // The first library is fetched by the engine that's already open.
+            e.turn.fetch_add(1, Ordering::Relaxed);
             if !Arc::ptr_eq(&e, &now) { *e.server.write().unwrap() = None }
         }
     }
@@ -324,6 +335,71 @@ mod tests {
         a.call(r#"{"op":"forget"}"#);
         a.adopt(&server("home", "5")).unwrap();
         assert!(!heard(&a) && !dir.join("libraries").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A server with one album and twelve collections. Each collection takes `slow` to answer, and is counted.
+    fn plex(slow: Duration) -> (Server, Arc<AtomicU64>) {
+        use std::io::{BufRead, BufReader, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (url, asked) = (format!("http://{}", l.local_addr().unwrap()), Arc::new(AtomicU64::new(0)));
+        let count = asked.clone();
+        thread::spawn(move || for c in l.incoming().flatten() {
+            let count = count.clone();
+            thread::spawn(move || {
+                let mut r = BufReader::new(c);
+                let mut first = String::new();
+                let _ = r.read_line(&mut first);
+                let mut line = String::new();
+                while r.read_line(&mut line).is_ok_and(|n| n > 2) { line.clear() }
+                let all = if first.contains("/children") {
+                    count.fetch_add(1, Ordering::Relaxed);
+                    thread::sleep(slow);
+                    json!([{ "ratingKey": "7" }])
+                } else if first.contains("/collections") { (100..112).map(|i| json!({ "ratingKey": i.to_string(), "title": format!("Collection {i}") })).collect() }
+                else if first.contains("type=9") { json!([{ "ratingKey": "7", "title": "Album", "parentTitle": "Someone", "parentRatingKey": "1" }]) }
+                else if first.contains("type=10") { json!([{ "ratingKey": "8", "title": "Song", "parentRatingKey": "7", "Media": [{ "Part": [{ "key": "/p" }] }] }]) }
+                else { json!([]) };
+                let b = json!({ "MediaContainer": { "totalSize": all.as_array().unwrap().len(), "Metadata": all } }).to_string();
+                let _ = write!(r.get_mut(), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{b}", b.len());
+            });
+        });
+        (Server { url, ..server("home", "5") }, asked)
+    }
+
+    fn found(name: &str, s: &Server) -> (App, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("tinytunes-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let a = App::open(&dir, "test");
+        a.found.lock().unwrap().insert(key(&s.id, &s.section), s.clone());
+        (a, dir)
+    }
+
+    #[test]
+    fn a_library_opens_before_slow_collections_and_they_follow() {
+        let (s, _) = plex(LISTS);
+        let (a, dir) = found("slow", &s);
+        let sizes = |a: &App| { let e = a.now.read().unwrap().clone(); let l = e.library.read().unwrap(); (l.albums.len(), l.collections.len()) };
+        a.prepare("t", "home", "5").unwrap();
+        assert!(a.call(r#"{"op":"open_library","server":"home","section":"5"}"#).contains("ok"));
+        assert_eq!(sizes(&a), (1, 0));
+        assert!(a.call(r#"{"op":"sync"}"#).contains("ok"));
+        assert_eq!(sizes(&a), (1, 12));
+        assert_eq!(sizes(&App::open(&dir, "test")), (1, 12));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn choosing_another_library_stops_the_first_one() {
+        let (s, asked) = plex(Duration::from_millis(500));
+        let (a, dir) = found("stops", &s);
+        thread::scope(|sc| {
+            sc.spawn(|| a.prepare("t", "home", "5"));
+            while asked.load(Ordering::Relaxed) == 0 { thread::yield_now() }
+            a.stop_preparing();
+        });
+        thread::sleep(Duration::from_millis(700));
+        assert!(asked.load(Ordering::Relaxed) <= 6);
         let _ = fs::remove_dir_all(&dir);
     }
 }

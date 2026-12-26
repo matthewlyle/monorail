@@ -329,6 +329,7 @@ The first time anyone sees the app. Built on 24 December 2026 from `mockups/welc
 - While the first library is fetched, its albums come up out of the dark, the nearest first, on a wall that turns away from you and drifts. The far side is dimmer and softer. When it's ready the wall comes round to face you, Home's covers slide to their own places, and the rest fade. A click or Space skips the wait.
 - An album is only on the wall twice if the copies are well apart, so a small library leaves some places black.
 - Nothing is written over the wall unless it takes a while: the count after 3 seconds, and "Choose another" after 5.
+- A new library opens once its albums and songs are here. Playlists and collections get 4 seconds more, and after that they turn up by themselves, because some libraries have thousands and each is asked for separately.
 - With no music libraries, or a server or Plex that can't be reached, the page is plain black. It says what's wrong and lets you try again or sign out.
 - With Reduce Motion there's no wall, and everything only fades.
 - It keeps the sign-in in the Mac's Keychain, so you only do this once.
