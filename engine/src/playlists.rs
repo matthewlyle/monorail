@@ -228,7 +228,7 @@ impl Engine {
         self.server()?;
         let mut l = self.library.write().unwrap();
         let p = p.filter(|p| !p.tracks.is_empty());
-        self.index.write().unwrap().playlist(id, p.as_ref());
+        if let Some(i) = &mut *self.index.write().unwrap() { i.playlist(id, p.as_ref()) }
         let at = l.playlists.iter().position(|x| x.id == id);
         match (at, p) {
             (Some(i), Some(p)) => l.playlists[i] = p,

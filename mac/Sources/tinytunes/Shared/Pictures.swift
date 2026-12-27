@@ -14,10 +14,12 @@ enum WashPicture {
     static func clear() { kept = [:] }
 
     static func of(_ a: Album?, _ c: Colours) -> CGImage {
-        if let a, let i = kept[a.id + c.tone] { return i }
+        // An album is plain until its colours are known, and mustn't stay that way.
+        let k = a.map { $0.id + (c.key == Colours.plain.key ? "plain" : c.tone) }
+        if let k, let i = kept[k] { return i }
         let i = draw(c.wash.map { let (r, g, b) = Device.parts($0); return lab(r, g, b) })
         if kept.count > 60 { kept = [:] }
-        if let a { kept[a.id + c.tone] = i }
+        if let k { kept[k] = i }
         return i
     }
 

@@ -117,6 +117,7 @@ pub struct Item {
     pub rating_count: Value,
     pub user_rating: Value,
     pub last_rated_at: Value,
+    pub updated_at: Value,
     pub smart: Value,
     /// Which of a playlist's songs this is, as the same one can be there twice.
     #[serde(rename = "playlistItemID")]
@@ -392,7 +393,8 @@ impl Client {
     /// `kind` is Plex's number for a type: 8 artist, 9 album, 10 track.
     /// Fetched in pages, since a server can take minutes over a large library in one go.
     /// `watch` hears how many there are so far, out of how many. It stops early once that says no.
-    pub fn all(&self, s: &Server, kind: u8, sort: &str, watch: impl Fn(usize, usize) -> bool + Sync) -> Result<Vec<Item>> {
+    /// The answer also has how many the server says there are.
+    pub fn all(&self, s: &Server, kind: u8, sort: &str, watch: impl Fn(usize, usize) -> bool + Sync) -> Result<(Vec<Item>, usize)> {
         let path = format!("/library/sections/{}/all?type={kind}&sort={sort}", s.section);
         let (got, whole) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let wanted = || watch(got.load(Ordering::Relaxed), whole.load(Ordering::Relaxed));
@@ -429,8 +431,14 @@ impl Client {
         let mut seen = HashSet::new();
         all.retain(|x| x.0.as_ref().is_none_or(|k| seen.insert(k.clone())));
         // Something moved between two pages. All at once can't miss any, but a large library may be too much for one answer.
-        if all.len() < total && let Ok(l) = self.items(s, &path) { return Ok(l) }
-        Ok(all.into_iter().filter_map(|x| x.1).collect())
+        if all.len() < total && let Ok(l) = self.items(s, &path) { return Ok((l, total)) }
+        Ok((all.into_iter().filter_map(|x| x.1).collect(), total))
+    }
+
+    /// Those with the latest of something, such as `updatedAt`, and how many there are in all.
+    pub fn latest(&self, s: &Server, kind: u8, by: &str, start: usize, count: usize) -> Result<(Vec<Item>, usize)> {
+        let r: Reply<Loose> = self.get(&format!("{}/library/sections/{}/all?type={kind}&sort={by}:desc&X-Plex-Container-Start={start}&X-Plex-Container-Size={count}", s.url, s.section), Some(&s.token))?;
+        Ok((r.container.metadata.into_iter().filter_map(|x| x.1).collect(), r.container.total as usize))
     }
 
     pub fn glimpse(&self, s: &Server, sort: &str, count: usize) -> Result<Vec<Item>> {

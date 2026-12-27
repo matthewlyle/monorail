@@ -19,6 +19,7 @@ import Observation
         }
     }
     var offline: Bool { net == .none }
+    override var mayCover: Bool { net == .wifi }
     @ObservationIgnored private let paths = NWPathMonitor()
     @ObservationIgnored private var settling: Task<Void, Never>?
     /// The song broke off, so playing again has to load it again.
@@ -73,6 +74,8 @@ import Observation
             // The next song may have to be another size.
             player.moved()
             downloads.check()
+            askAgain()
+            coverRest()
         }
         speakers.find()
     }

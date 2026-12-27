@@ -90,8 +90,10 @@ impl App {
         let client = Client::new(client_id.into());
         let speakers = Arc::new(Speakers::new(client_id, dir));
         let folders: Folders = read(&dir.join("folders.json")).unwrap_or_default();
-        let now = Engine::new(&dir.join(&folders.current), client.clone(), speakers.clone());
-        App { dir: dir.into(), client, speakers, now: RwLock::new(Arc::new(now)), next: Mutex::default(), turn: AtomicU64::new(0), outs: AtomicU64::new(0), folders: Mutex::new(folders), found: Mutex::default() }
+        let now = Arc::new(Engine::new(&dir.join(&folders.current), client.clone(), speakers.clone()));
+        let e = now.clone();
+        thread::spawn(move || e.warm());
+        App { dir: dir.into(), client, speakers, now: RwLock::new(now), next: Mutex::default(), turn: AtomicU64::new(0), outs: AtomicU64::new(0), folders: Mutex::new(folders), found: Mutex::default() }
     }
 
     /// A library's engine, and its folder. The first library anyone uses gets the app's own folder.
@@ -258,7 +260,7 @@ impl App {
         self.stop_preparing();
         self.found.lock().unwrap().clear();
         self.speakers.forget();
-        for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "likes.json", "folders.json", "listing.json", "pile.json", "perks.json"] { let _ = fs::remove_file(self.dir.join(n)); }
+        for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "likes.json", "folders.json", "listing.json", "pile.json", "perks.json", crate::marks::FILE] { let _ = fs::remove_file(self.dir.join(n)); }
         for n in ["covers", "artists", "libraries"] { let _ = fs::remove_dir_all(self.dir.join(n)); }
         *f = Folders::default();
         *self.now.write().unwrap() = Arc::new(Engine::new(&self.dir, self.client.clone(), self.speakers.clone()));
@@ -295,7 +297,17 @@ impl App {
     }
 
     pub fn call(&self, request: &str) -> String {
-        match serde_json::from_str(request).map_err(|e| e.to_string()).and_then(|r| self.handle(r)) {
+        let done = match serde_json::from_str(request).map_err(|e| e.to_string()) {
+            Ok(Request::Library) => {
+                let e = self.now.read().unwrap().clone();
+                match e.shelves() {
+                    Ok(l) => return format!("{{\"ok\":{l}}}"),
+                    Err(e) => Err(e),
+                }
+            }
+            r => r.and_then(|r| self.handle(r)),
+        };
+        match done {
             Ok(v) => json!({ "ok": v }),
             Err(e) => json!({ "error": e }),
         }.to_string()

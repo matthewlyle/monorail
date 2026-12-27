@@ -458,6 +458,15 @@ final class RoomController: UIViewController, UITableViewDataSource, UITableView
         return Front(album: a, art: s, wash: wash(a))
     }
 
+    /// The colours of the album on show arrived after it opened.
+    func recolour() {
+        guard isViewLoaded, let f = front, f.album.id == state.face?.id, f.wash.colours != tone else { return }
+        UIView.transition(with: f.wash, duration: model.calm ? 0 : 0.5, options: [.transitionCrossDissolve, .allowUserInteraction]) { f.wash.paint(f.album) }
+        f.art.tint(f.album)
+        fill()
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
     private func wash(_ a: Album) -> Wash {
         let w = Wash(a)
         w.frame = washes.bounds
@@ -726,8 +735,18 @@ nonisolated enum Halo {
 private final class Wash: UIImageView {
     private var veil: Fade?
 
-    init(_ a: Album) { super.init(image: UIImage(cgImage: WashPicture.of(a, model.colours(a)))) }
+    private(set) var colours = Colours.plain
+
+    init(_ a: Album) {
+        super.init(frame: .zero)
+        paint(a)
+    }
     required init?(coder: NSCoder) { fatalError() }
+
+    func paint(_ a: Album) {
+        colours = model.colours(a)
+        image = UIImage(cgImage: WashPicture.of(a, colours))
+    }
 
     /// `p` is how much of it shows. `way` is 1 when it comes from the right.
     func sweep(_ p: CGFloat, _ way: Int) {

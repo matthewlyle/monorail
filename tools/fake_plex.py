@@ -70,7 +70,7 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith(('/photo','/library/metadata','/audiodb')):time.sleep(float(os.environ.get('LAG','0')))
         if q.get('type')==['10'] and u.path.endswith('/all'):time.sleep(float(os.environ.get('SLOWALL','0'))*(1+int(q.get('X-Plex-Container-Start',['0'])[0])/4000))
         def j(d):
-            for f in('addedAt','lastViewedAt'):
+            for f in('addedAt','lastViewedAt','lastRatedAt','updatedAt'):
                 if q.get('sort')==[f+':desc']:d=dict(d,Metadata=sorted(d['Metadata'],key=lambda m:-m.get(f,0)))
             if 'Metadata' in d and 'X-Plex-Container-Start' in q:
                 b,n=int(q['X-Plex-Container-Start'][0]),int(q['X-Plex-Container-Size'][0]);d=dict(d,totalSize=len(d['Metadata']),Metadata=d['Metadata'][b:b+n])
@@ -187,7 +187,7 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/library/sections/5/all' and q.get('X-Plex-Container-Size',[''])[0] not in ('0','9','60'):
             if HOW.get('broken'):return s.out(b'','text/plain',500)
             if HOW.get('late'):time.sleep(4)
-        if u.path=='/library/sections/5/all':return j({'Metadata':meta(q['type'][0])})
+        if u.path=='/library/sections/5/all':return j({'Metadata':[dict(m,updatedAt=1700000000) for m in meta(q['type'][0])]})
         if m:=re.match(r'/library/metadata/(\d+)/nearest$',u.path):
             if HOW.get('busy'):return s.out(b'','text/plain',503)
             if int(m[1]) in TR:

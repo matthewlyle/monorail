@@ -27,7 +27,8 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-class Art(private val engine: Engine) {
+class Art(engine: Lazy<Engine>) {
+    private val engine by engine
     private val cache = object : LruCache<String, ImageBitmap>(160 shl 20) { override fun sizeOf(key: String, v: ImageBitmap) = v.width * v.height * 4 }
     private val files = ConcurrentHashMap<String, String>()
     private val busy = Semaphore(6)

@@ -20,17 +20,19 @@ val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefault
 class Engine(folder: String, client: String) {
     val raw = Native.open(folder.toByteArray(), client.toByteArray())
 
-    @Serializable class Reply(val ok: JsonElement? = null, val error: String? = null)
+    @Serializable class Reply<T>(val ok: T? = null, val error: String? = null)
 
-    fun ask(op: String, args: JsonObjectBuilder.() -> Unit): JsonElement {
-        val request = buildJsonObject { put("op", op); args() }
-        val r = json.decodeFromString<Reply>(String(Native.call(raw, request.toString().toByteArray())))
+    fun reply(op: String, args: JsonObjectBuilder.() -> Unit) = String(Native.call(raw, buildJsonObject { put("op", op); args() }.toString().toByteArray()))
+    /** Read straight into what it is. A large library's reply is megabytes, and going through a tree of it takes twice as long. */
+    inline fun <reified T> read(reply: String): T {
+        val r = json.decodeFromString<Reply<T>>(reply)
         r.error?.let { throw EngineError(it) }
-        return r.ok ?: JsonNull
+        return r.ok ?: json.decodeFromJsonElement(JsonNull)
     }
+    fun ask(op: String, args: JsonObjectBuilder.() -> Unit): JsonElement = read<JsonElement?>(reply(op, args)) ?: JsonNull
 
     /** For answers already in memory. */
-    inline fun <reified T> now(op: String, noinline args: JsonObjectBuilder.() -> Unit = {}): T = json.decodeFromJsonElement(ask(op, args))
+    inline fun <reified T> now(op: String, noinline args: JsonObjectBuilder.() -> Unit = {}): T = read(reply(op, args))
     suspend inline fun <reified T> call(op: String, noinline args: JsonObjectBuilder.() -> Unit = {}): T = withContext(Dispatchers.IO) { now<T>(op, args) }
     /** For calls that only say whether they worked. */
     suspend fun tell(op: String, args: JsonObjectBuilder.() -> Unit = {}): Boolean = withContext(Dispatchers.IO) { runCatching { ask(op, args) }.isSuccess }
@@ -48,6 +50,8 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
 )
 @Serializable data class Playlist(val id: String, val title: String, val count: Int, val covers: List<String>, val added: Long = 0, val played: Long? = null, /** You may change it. */ val yours: Boolean = false)
 @Serializable data class Collection(val id: String, val title: String, val albums: List<String>, val added: Long = 0)
+/** `more` is whether there are others still to get. */
+@Serializable data class Covers(val new: Int, val more: Boolean)
 @Serializable data class Person(val name: String, val photo: String? = null)
 @Serializable data class Library(
     val albums: List<Album> = emptyList(), val playlists: List<Playlist> = emptyList(), val collections: List<Collection> = emptyList(), val artists: List<Person> = emptyList(),

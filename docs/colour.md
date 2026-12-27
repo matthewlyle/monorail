@@ -75,7 +75,7 @@ The queue is black with white text, on every album. It takes no colour from the 
 
 ## When it runs
 
-- Once per cover, in the background, when the cover is first seen. The answer is saved.
+- Once per cover, in the background: Home's first, then any that are on screen, then the rest. The answer is saved.
 - Again only when the cover changes or the rules' `version` goes up.
 - If an album plays before its colours are ready, keep the current wash and flow when they arrive.
 - With no cover, use a neutral dark wash.

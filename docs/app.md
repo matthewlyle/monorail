@@ -142,7 +142,7 @@ Built on 23 December 2026 from `mockups/likes`, on all three.
 - A song on several albums is there once, from the first full album it was on. Songs by someone else are left out. An artist with one album, or fewer than three songs anyone counted, has no Popular, because it would only repeat the album.
 - "Similar artists you have" is one row at the bottom, after Popular. Click one to open their page, and Back returns to this one.
 - Scrolling shrinks the logo into the top, in the middle, level with the back button. The photo falls back behind it, at under half the page's speed, growing slightly and going a little soft. It's gone before the logo lands, and only then does the top turn solid, with a faint glow of the photo's colours. Rows of albums after the first rise into place as they come in. With Reduce Motion, the photo only fades and the rows stay put. **Decided** on 22 December 2026, between how it was and a stronger version.
-- Pages open from what's saved. The app learns about every artist slowly in the background after reading the library, and again after 60 days.
+- Pages open from what's saved. The app learns about the 40 artists you played last, slowly in the background after reading the library, and again after 60 days. Anyone else is looked up when you open their page.
 - It has a Play button, and it closes back to wherever you came from.
 
 ## Opening something
@@ -382,6 +382,10 @@ Friends' copies keep themselves up to date from the repo's Releases page on GitH
 
 - One plain line of text for the first version.
 - If only some playlists or collections can't be read, it tries again, then keeps the last ones it saved.
+
+When the app opens, and when you come back to it after ten minutes, it asks the server for the newest change to an artist, an album and a song, and how many there are. If that's all as it was, it only fetches new plays and likes, and the playlists and collections. If anything was added, edited or removed, it reads the whole library, and it does that once a day in any case. A play or a like taken back in another app may only show then, and so may a collection put in another order.
+
+Home's covers come first, with their colours. Any other album's colours are worked out when it's first on screen. The rest of the covers follow 240 at a time, saved as they come, and phones wait for Wi-Fi.
 
 The server is reached at its home address whenever that answers, and at one that works from outside otherwise. It's checked at launch and when the network changes. Only plex.tv can end a sign-in: a server that refuses or doesn't answer leaves the albums and the account as they are.
 

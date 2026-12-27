@@ -6,6 +6,8 @@ use std::io::Cursor;
 
 pub const VERSION: u32 = 1;
 pub const KEEPS: u64 = 60 * 86400;
+/// How many artists you've played lately are looked up ahead of time.
+pub const LATELY: usize = 40;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Person {

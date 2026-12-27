@@ -324,6 +324,8 @@ let settings: UserDefaults = {
 
     private func leaveLibrary() {
         era += 1
+        (covering, colouring) = (nil, nil)
+        (wanted, asked) = ([], [])
         heading = nil
         tell("clear")
         items = [:]
@@ -376,7 +378,59 @@ let settings: UserDefaults = {
     /// The player moved to another song, by itself or because you asked, or it stopped.
     func follow() { queueChanged() }
 
-    func colours(_ a: Album) -> Colours { palettes[a.id] ?? .plain }
+    /// One that isn't known yet is worked out, and is plain until then.
+    func colours(_ a: Album) -> Colours {
+        if let c = palettes[a.id] { return c }
+        want(a)
+        return .plain
+    }
+    @ObservationIgnored private var wanted: Set<String> = []
+    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored private var colouring: Task<Void, Never>?
+    private func want(_ a: Album) {
+        guard a.thumb != nil, asked.insert(a.id).inserted else { return }
+        wanted.insert(a.id)
+        guard colouring == nil else { return }
+        let mine = era
+        colouring = Task {
+            while !wanted.isEmpty {
+                // A page asks for all of its covers at once.
+                try? await Task.sleep(for: .milliseconds(100))
+                let some = Array(wanted)
+                wanted = []
+                let new: [String: Colours] = (try? await engine.call("colours", ["albums": some])) ?? [:]
+                guard mine == era else { return }
+                guard !new.isEmpty else { continue }
+                palettes.merge(new) { $1 }
+                recoloured()
+            }
+            colouring = nil
+        }
+    }
+    /// What couldn't be had before may be reachable now.
+    func askAgain() { asked = [] }
+
+    nonisolated private struct Covers: Decodable, Sendable { let new: Int, more: Bool }
+    /// A large library has thousands of covers, so a phone waits for Wi-Fi.
+    var mayCover: Bool { true }
+    @ObservationIgnored private var covering: Task<Void, Never>?
+    /// Every other cover and its colours.
+    func coverRest() {
+        guard covering == nil, stage == .ready, mayCover else { return }
+        let mine = era
+        covering = Task {
+            var new = 0
+            while mine == era, mayCover, let c: Covers = try? await engine.call("prepare_covers", ["count": 240]) {
+                new += c.new
+                if !c.more { break }
+            }
+            guard mine == era else { return }
+            covering = nil
+            guard new > 0, let all: [String: Colours] = try? await engine.call("palettes"), mine == era else { return }
+            palettes = all
+            recoloured()
+        }
+    }
 
 
     @ObservationIgnored private let paths = NWPathMonitor()
@@ -496,11 +550,13 @@ let settings: UserDefaults = {
                 filled()
             }
             // With nothing new, what you're looking at is left alone.
-            let new: Int = try await engine.call("prepare_covers")
+            askAgain()
+            let new = (try await engine.call("prepare_covers", ["count": 0]) as Covers).new
             Task { [engine] in let _: Done? = try? await engine.call("prepare_artists") }
             let had = palettes.count, all: [String: Colours] = try await engine.call("palettes")
             guard mine == era else { return }
             palettes = all
+            coverRest()
             guard new > 0 || palettes.count != had else { return }
             recoloured()
             filled()

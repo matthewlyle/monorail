@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +22,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,8 +55,12 @@ class Music(val app: Application) {
     private val client = if (Checks.server != null) "tinytunes-test" else app.getSharedPreferences("settings", Context.MODE_PRIVATE).run {
         getString("client", null) ?: UUID.randomUUID().toString().also { edit().putString("client", it).apply() }
     }
-    val engine = Engine(folder.path, client)
-    val art = Art(engine)
+    /** A large library takes a while to open, so it does while the rest of the app is made. */
+    private var opening: Deferred<Pair<Engine, Library>>? = scope.async(Dispatchers.Default) { Engine(folder.path, client).let { it to runCatching { it.now<Library>("library") }.getOrDefault(Library()) } }
+    private fun opened() = runBlocking { opening!!.await() }
+    private val soon = lazy { opened().first }
+    val engine by soon
+    val art = Art(soon)
 
     var stage by mutableStateOf(Stage.Ready); private set
     var trouble by mutableStateOf<String?>(null); private set
@@ -63,7 +69,44 @@ class Music(val app: Application) {
     var palettes by mutableStateOf<Map<String, Colours>>(emptyMap()); private set
     /** Goes up when lists on screen have to be made again. */
     var filled by mutableIntStateOf(0); private set
-    fun colours(a: Album?) = a?.let { palettes[it.id] } ?: Colours.plain
+    /** One that isn't known yet is worked out, and is plain until then. */
+    fun colours(a: Album?) = a?.let { palettes[it.id] ?: run { want(it); null } } ?: Colours.plain
+    private val wanted = mutableSetOf<String>()
+    private val asked = mutableSetOf<String>()
+    private var asking: Job? = null
+    private fun want(a: Album) {
+        if (a.thumb == null || !asked.add(a.id)) return
+        wanted += a.id
+        if (asking?.isActive == true) return
+        val mine = era
+        asking = scope.launch {
+            while (wanted.isNotEmpty()) {
+                // A page asks for all of its covers at once.
+                delay(100)
+                val some = wanted.toList()
+                wanted.clear()
+                val p = runCatching { engine.call<Map<String, Palette>>("colours") { put("albums", some) } }.getOrDefault(emptyMap())
+                if (mine != era) return@launch
+                if (p.isNotEmpty()) palettes = palettes + p.mapValues { Colours(it.value) }
+            }
+        }
+    }
+
+    private var covering: Job? = null
+    /** Every other cover and its colours. A large library has thousands, so they wait for Wi-Fi. */
+    private fun coverRest() {
+        if (covering?.isActive == true || stage != Stage.Ready || net != Net.Wifi) return
+        val mine = era
+        covering = scope.launch {
+            var new = 0
+            while (mine == era && net == Net.Wifi) {
+                val c = runCatching { engine.call<Covers>("prepare_covers") { put("count", 240) } }.getOrNull() ?: break
+                new += c.new
+                if (!c.more) break
+            }
+            if (mine == era && new > 0) palettesNow().let { if (mine == era) colour(it) }
+        }
+    }
 
     var account: Account? = null; private set
     var shelfmark by mutableStateOf<Shelfmark?>(null); private set
@@ -76,7 +119,9 @@ class Music(val app: Application) {
     fun start() {
         account = Checks.server?.takeIf { !Checks.fresh }?.let { Account("test", Server("fake", "Test", it, "test", "5")) } ?: safe.load() ?: if (Checks.half) Account("test") else null
         shelfmark = account?.library?.let { Shelfmark(it.id, it.section) }
-        read(runCatching { engine.now<Library>("library") }.getOrDefault(Library()))
+        read(opened().second)
+        engine
+        opening = null
         knownPerks()
         colour(runCatching { engine.now<Map<String, Palette>>("palettes") }.getOrDefault(emptyMap()))
         similar = settings.getBoolean("similar", true)
@@ -148,6 +193,8 @@ class Music(val app: Application) {
         if (!offline) { player.moved(); sendLikes() }
         player.report()
         downloads.check()
+        asked.clear()
+        coverRest()
         filled++
     }
 
@@ -284,10 +331,12 @@ class Music(val app: Application) {
             if (l != library) { read(l); filled++ }
             downloads.check()
             // With nothing new, what you're looking at is left alone.
-            val new = runCatching { engine.call<Int>("prepare_covers") }.getOrDefault(0)
+            asked.clear()
+            val new = runCatching { engine.call<Covers>("prepare_covers") { put("count", 0) }.new }.getOrDefault(0)
             scope.launch { engine.tell("prepare_artists") }
             val p = engine.call<Map<String, Palette>>("palettes")
             if (mine == era && (new > 0 || p.size != palettes.size)) colour(p)
+            coverRest()
         } catch (e: EngineError) { if (mine == era) trouble = Say.cantReachServerNow } finally { if (updating == mine) updating = -1 }
     }
 
@@ -367,7 +416,7 @@ class Music(val app: Application) {
                 stage = Stage.Ready
                 val now = era
                 if (palettes.isEmpty()) scope.launch {
-                    val all = launch { engine.tell("prepare_covers") }
+                    val all = launch { engine.tell("prepare_covers") { put("count", 0) } }
                     val large = Lists.home().first.firstOrNull()?.covers?.firstOrNull()?.id
                     while (all.isActive) { delay(250); val p = palettesNow(); if (now != era) return@launch; if (large in p) { colour(p); break } }
                     all.join()
@@ -447,6 +496,10 @@ class Music(val app: Application) {
 
     private fun leaveLibrary() {
         era++
+        covering?.cancel()
+        asking?.cancel()
+        wanted.clear()
+        asked.clear()
         heading = null
         tell("clear", quiet = true)
         player.stop()

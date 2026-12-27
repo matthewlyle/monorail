@@ -23,7 +23,7 @@ final class Widgets {
                 l += model.here(model.lists.home(h).again).compactMap { e in e.covers.first.map { ($0, e.paused) } }
             }
             for (a, song) in l.prefix(3) {
-                let c = model.colours(a), name = Self.name(mine + a.id), cover = name + ".jpg", wash = name + c.tone + ".png"
+                let c = model.colours(a), name = Self.name(mine + a.id), cover = name + ".jpg", wash = name + (c == .plain ? "plain" : c.tone) + ".png"
                 if !files.fileExists(atPath: folder.appending(path: cover).path), let i = await model.art.load(a, ArtStore.large) { try? Self.small(i)?.write(to: folder.appending(path: cover), options: .atomic) }
                 if !files.fileExists(atPath: folder.appending(path: wash).path) { try? UIImage(cgImage: WashPicture.of(a, c)).pngData()?.write(to: folder.appending(path: wash), options: .atomic) }
                 guard !Task.isCancelled else { return }

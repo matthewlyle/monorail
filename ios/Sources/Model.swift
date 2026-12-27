@@ -180,6 +180,7 @@ import SwiftUI
 
     /// Apple's own browser view, inside the app. Leaving for Safari would pause the app while it waits for the answer.
     override func showSignIn(_ page: URL) { welcoming?.show(page) }
+    override func recoloured() { room?.recolour() }
     override func filled() { screens?.retab(); screens?.fill(); widgets.changed(); spotlight.changed() }
 
     /// The tabs beside search. Apple's bar fits four, and turns a fifth into a list of its own.

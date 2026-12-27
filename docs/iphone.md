@@ -279,5 +279,5 @@ Not confirmed:
 - **The gap between songs with the phone locked.** If nothing is ready in time, iOS could pause the app there. The next song is already loaded ahead, and this needs testing on a weak signal.
 - **The key for streaming** goes to Apple's player through an option that isn't in Apple's public headers. It works on the Mac today. If it stops, the app has to fetch the sound itself.
 - **Converted songs** from Matt's real server haven't been tried, on Mac or iPhone.
-- **Speed.** Colours should take under 5 ms a cover on iPhone, which hasn't been measured. The first launch prepares nearly 1,000 covers and should be done on Wi-Fi.
+- **Speed.** Colours should take under 5 ms a cover on iPhone, which hasn't been measured. The first launch prepares nearly 1,000 covers. Away from Wi-Fi it only gets the ones on Home and those you scroll to.
 - **Signing in** must show Plex's page inside the app. Sending you to Safari would pause Monorail while it waits for the answer.

@@ -8,6 +8,7 @@ mod genre;
 pub mod home;
 mod keep;
 mod likes;
+mod marks;
 mod libraries;
 mod lists;
 mod live;
@@ -25,7 +26,7 @@ pub use libraries::App;
 use plex::{Client, Item, Play, Result, Server};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}, Arc, Mutex, MutexGuard, RwLock}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{collections::{HashMap, HashSet}, ffi::{CStr, CString, c_char}, fs, path::{Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}, Arc, Condvar, Mutex, MutexGuard, RwLock}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 /// The size a grid cover is stored at. Colours are always worked out from this copy.
 const SMALL: u32 = 320;
@@ -142,8 +143,16 @@ pub struct Engine {
     speakers: Arc<sonos::Speakers>,
     server: RwLock<Option<Server>>,
     library: RwLock<Library>,
-    index: RwLock<search::Index>,
+    /// Made when it's first needed, because a large library's takes a while. Locked after the library.
+    index: RwLock<Option<search::Index>>,
     palettes: RwLock<Palettes>,
+    /// Colours that aren't saved yet.
+    unsaved: AtomicUsize,
+    /// Covers that can't be had, so they aren't asked for again and again.
+    hopeless: Mutex<HashSet<String>>,
+    preparing: Mutex<()>,
+    /// Pictures on their way, so two places that want the same one don't both fetch it.
+    coming: (Mutex<HashSet<PathBuf>>, Condvar),
     heard: RwLock<HashMap<String, Heard>>,
     aired: RwLock<HashMap<String, Aired>>,
     /// Plays the server hasn't been told about, oldest first.
@@ -221,7 +230,10 @@ enum Request {
     Picture { path: String, width: u32, height: u32 },
     Cover { album: String, size: u32 },
     Palettes,
-    PrepareCovers,
+    /// Home's covers and their colours, and `count` others.
+    PrepareCovers { count: usize },
+    /// The colours of these albums, worked out now if they have to be.
+    Colours { albums: HashSet<String> },
     Stream { part: String },
     /// A song the server makes smaller as it sends it, from a given second. It can't be moved around in.
     SmallStream { track: String, at: f64 },
@@ -314,6 +326,14 @@ fn arrange(artists: Vec<Item>, albums: Vec<Item>, tracks: Vec<Item>) -> (Vec<Alb
     (keyed.into_iter().map(|k| k.1).collect(), by_album)
 }
 
+/// The library as the apps see it, without its songs.
+#[derive(Serialize)]
+struct Shelves<'a> { albums: Vec<Shown<'a>>, playlists: Vec<Value>, collections: &'a [Collection], artists: Vec<Face<'a>>, liked: &'a HashMap<String, u64> }
+#[derive(Serialize)]
+struct Shown<'a> { id: &'a str, title: &'a str, artist: &'a str, year: Option<u32>, added: u64, played: Option<u64>, thumb: &'a Option<String>, tracks: usize, letter: &'a str, genres: &'a [String], released: &'a Option<String>, lossless: bool }
+#[derive(Serialize)]
+struct Face<'a> { name: &'a str, photo: &'a Option<String> }
+
 impl Engine {
     fn new(dir: &Path, client: Client, speakers: Arc<sonos::Speakers>) -> Self {
         let _ = fs::create_dir_all(dir.join("covers"));
@@ -324,7 +344,11 @@ impl Engine {
         likes::over(&mut library, &likes);
         Engine {
             dir: dir.into(),
-            index: RwLock::new(search::Index::new(&library)),
+            index: RwLock::new(None),
+            unsaved: AtomicUsize::new(0),
+            hopeless: Mutex::default(),
+            preparing: Mutex::new(()),
+            coming: Default::default(),
             live: Arc::new(live::Live::new(client.clone())),
             client,
             speakers,
@@ -348,6 +372,18 @@ impl Engine {
             keep: Mutex::default(),
             perks: Mutex::new(read(&dir.join("perks.json")).unwrap_or_default()),
         }
+    }
+
+    /// Megabytes for a large library, so it's written straight out.
+    fn shelves(&self) -> Result<String> {
+        let (l, heard) = (self.library.read().unwrap(), self.heard.read().unwrap());
+        let albums = l.albums.iter().map(|a| Shown {
+            id: &a.id, title: &a.title, artist: &a.artist, year: a.year, added: a.added, played: home::last_played(a, &heard), thumb: &a.thumb, tracks: l.tracks.get(&a.id).map_or(0, Vec::len),
+            letter: &a.letter, genres: &a.genres, released: &a.released, lossless: a.lossless,
+        }).collect();
+        let artists = l.artists.iter().map(|p| Face { name: &p.name, photo: &p.photo }).collect();
+        let s = Shelves { albums, playlists: l.playlists.iter().map(shown).collect(), collections: &l.collections, artists, liked: &l.liked };
+        serde_json::to_string(&s).map_err(|e| e.to_string())
     }
 
     fn server(&self) -> Result<Server> {
@@ -392,7 +428,7 @@ impl Engine {
         likes.push(x.clone());
         save(&self.dir.join("likes.json"), &*likes)?;
         likes::over(&mut l, &[x.clone()]);
-        likes::index(&mut self.index.write().unwrap(), &l);
+        if let Some(i) = &mut *self.index.write().unwrap() { likes::index(i, &l) }
         Ok(json!({ "at": on.then_some(x.at), "playlist": l.playlists.iter().find(|p| p.id == likes::ID).map(shown) }))
     }
 
@@ -416,8 +452,19 @@ impl Engine {
     fn sync(&self) -> Result<()> {
         let turn = self.turn.load(Ordering::Relaxed);
         if self.fresh.swap(false, Ordering::Relaxed) { return self.fetch_lists(turn) }
+        // First, so the library that comes back already knows about them.
+        self.report();
+        self.send_likes();
+        if self.catch_up(turn)? { return Ok(()) }
         self.read_all(turn, true)
     }
+
+    fn indexed(&self, l: &Library) {
+        if self.index.read().unwrap().is_some() { return }
+        self.index.write().unwrap().get_or_insert_with(|| search::Index::new(l));
+    }
+    /// Makes what search needs before anyone types.
+    fn warm(&self) { self.indexed(&self.library.read().unwrap()) }
 
     fn wanted(&self, turn: u64) -> Result<()> {
         if self.turn.load(Ordering::Relaxed) != turn { return Err("stopped".into()) }
@@ -426,9 +473,6 @@ impl Engine {
 
     /// Reads the whole library, or all but its playlists and collections, which `fetch_lists` brings.
     fn read_all(&self, turn: u64, lists: bool) -> Result<()> {
-        // First, so the library that comes back already knows about them.
-        self.report();
-        self.send_likes();
         let begun = now();
         let s = self.server()?;
         self.reached.store(0, Ordering::Relaxed);
@@ -441,29 +485,33 @@ impl Engine {
             }));
             (a.join().unwrap(), self.client.all(&s, 9, "titleSort", wanted), t.join().unwrap())
         });
-        let artists = artists?;
+        let ((artists, n8), (albums, n9), (tracks, n10)) = (artists?, albums?, tracks?);
+        let marks = marks::Marks::new(begun, [(&artists, n8), (&albums, n9), (&tracks, n10)]);
         let people = artists.iter().map(|a| Person { id: a.rating_key.clone(), name: a.title.clone(), photo: a.thumb.clone(), art: a.art.clone() }).collect();
-        let tracks = tracks?;
         // A server that doesn't say when leaves the date there was.
         let liked = {
             let old = self.library.read().unwrap();
             tracks.iter().filter(|t| t.user_rating.as_f64().is_some_and(|r| r >= likes::STARS))
                 .map(|t| (t.rating_key.clone(), t.last_rated_at.as_u64().or_else(|| old.liked.get(&t.rating_key).copied()).unwrap_or(0))).collect()
         };
-        let (albums, tracks) = arrange(artists, albums?, tracks);
+        let (albums, tracks) = arrange(artists, albums, tracks);
         let (playlists, collections, _still) = if lists { let (p, c, g) = self.settled_lists(&s, &albums, turn)?; (p, c, Some(g)) } else { (vec![], vec![], None) };
         let mut l = Library { server: s.id, albums, tracks, playlists, collections, artists: people, liked };
         // Signed out, or moved to another library, in the meantime.
         self.wanted(turn)?;
+        // Without it, the next time reads everything too.
+        let _ = fs::remove_file(self.dir.join(marks::FILE));
         save(&self.dir.join("library.json"), &l)?;
+        save(&self.dir.join(marks::FILE), &marks)?;
         let mut index = search::Index::new(&l);
         let mut mine = self.likes.lock().unwrap();
         mine.retain(|x| !x.sent || x.at >= begun);
         let _ = save(&self.dir.join("likes.json"), &*mine);
         likes::over(&mut l, &mine);
         likes::index(&mut index, &l);
-        *self.library.write().unwrap() = l;
-        *self.index.write().unwrap() = index;
+        let mut lib = self.library.write().unwrap();
+        *lib = l;
+        *self.index.write().unwrap() = Some(index);
         Ok(())
     }
 
@@ -479,8 +527,7 @@ impl Engine {
         (l.playlists, l.collections) = (playlists, collections);
         save(&self.dir.join("library.json"), &*l)?;
         likes::over(&mut l, &mine);
-        *self.index.write().unwrap() = search::Index::new(&l);
-        likes::index(&mut self.index.write().unwrap(), &l);
+        *self.index.write().unwrap() = Some(search::Index::new(&l));
         *due = false;
         Ok(())
     }
@@ -543,10 +590,17 @@ impl Engine {
 
     fn picture(&self, path: &str, size: (u32, u32), name: String, upscale: bool) -> Result<PathBuf> {
         let p = picture_file(&self.dir, path, &name);
-        if !p.exists() {
-            write(&p, &self.client.picture(&self.server()?, path, size, upscale)?)?;
-        }
-        Ok(p)
+        if p.exists() { return Ok(p) }
+        let (all, done) = &self.coming;
+        let mut l = all.lock().unwrap();
+        while l.contains(&p) { l = done.wait(l).unwrap() }
+        if p.exists() { return Ok(p) }
+        l.insert(p.clone());
+        drop(l);
+        let got = self.server().and_then(|s| self.client.picture(&s, path, size, upscale)).and_then(|b| write(&p, &b));
+        all.lock().unwrap().remove(&p);
+        done.notify_all();
+        got.map(|()| p)
     }
 
     fn facts(&self, id: &str) -> Option<Facts> {
@@ -581,9 +635,17 @@ impl Engine {
         Ok(f)
     }
 
+    /// Learns about the artists you've played lately. The rest wait until their page is opened.
     fn prepare_artists(&self) {
         let Ok(_one) = self.learning.try_lock() else { return };
-        let all = self.library.read().unwrap().artists.clone();
+        let all: Vec<Person> = {
+            let (l, heard) = (self.library.read().unwrap(), self.heard.read().unwrap());
+            let mut played: Vec<_> = l.albums.iter().filter_map(|a| Some((home::last_played(a, &heard)?, a.artist.as_str()))).collect();
+            played.sort_by(|a, b| b.cmp(a));
+            let mut seen = HashSet::new();
+            let who: HashMap<&str, &Person> = l.artists.iter().map(|p| (p.name.as_str(), p)).collect();
+            played.into_iter().filter(|p| seen.insert(p.1)).filter_map(|p| who.get(p.1).map(|p| (*p).clone())).take(artist::LATELY).collect()
+        };
         let mut missed = 0;
         for p in all.iter().filter(|p| self.facts(&p.id).is_none_or(|f| f.at + artist::KEEPS < now())) {
             match self.learn(p) {
@@ -618,18 +680,48 @@ impl Engine {
         if i.width() < 64 || i.height() < 64 { return Err("cover too small".into()) }
         let p = colour::palette(i.as_raw(), i.width() as usize, i.height() as usize);
         self.palettes.write().unwrap().all.insert(thumb.into(), p);
+        self.unsaved.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 
-    fn prepare(&self) -> Result<usize> {
-        let todo: Vec<String> = {
-            let known = self.palettes.read().unwrap();
-            self.library.read().unwrap().albums.iter().filter_map(|a| a.thumb.clone()).filter(|t| !known.all.contains_key(t)).collect()
+    fn save_colours(&self, least: usize) -> Result<()> {
+        if self.unsaved.load(Ordering::Relaxed) < least { return Ok(()) }
+        self.unsaved.store(0, Ordering::Relaxed);
+        save(&self.dir.join("palettes.json"), &*self.palettes.read().unwrap())
+    }
+
+    /// The colours of albums on screen.
+    fn colours(&self, albums: &HashSet<String>) -> Result<HashMap<String, Palette>> {
+        let thumbs: Vec<(String, String)> = self.library.read().unwrap().albums.iter().filter(|a| albums.contains(&a.id)).filter_map(|a| Some((a.id.clone(), a.thumb.clone()?))).collect();
+        self.together(&thumbs, |t| self.colour(&t.1));
+        let _ = self.save_colours(40);
+        let known = self.palettes.read().unwrap();
+        Ok(thumbs.into_iter().filter_map(|(id, t)| Some((id, known.all.get(&t)?.clone()))).collect())
+    }
+
+    /// Covers and their colours, Home's first and then `count` of the rest. The reply is how many are new, and whether there are more to get.
+    fn prepare(&self, count: usize) -> Result<Value> {
+        let Ok(_one) = self.preparing.try_lock() else { return Ok(json!({ "new": 0, "more": false })) };
+        let left = || -> (Vec<String>, Vec<String>) {
+            let l = self.library.read().unwrap();
+            let h = home::home(&l, &self.heard.read().unwrap(), &self.aired.read().unwrap(), None);
+            let home: HashSet<String> = h.again.into_iter().map(|a| a.album).chain(h.new.into_iter().flat_map(|n| n.albums)).collect();
+            let (known, no) = (self.palettes.read().unwrap(), self.hopeless.lock().unwrap());
+            let (a, b): (Vec<_>, Vec<_>) = l.albums.iter().filter(|a| a.thumb.as_ref().is_some_and(|t| !known.all.contains_key(t) && !no.contains(t))).partition(|a| home.contains(&a.id));
+            let thumbs = |v: Vec<&Album>| v.into_iter().filter_map(|a| a.thumb.clone()).collect();
+            (thumbs(a), thumbs(b))
         };
-        if todo.is_empty() { return Ok(0) }
-        let done = self.together(&todo, |t| self.colour(t).is_ok()).into_iter().filter(|ok| *ok).count();
-        save(&self.dir.join("palettes.json"), &*self.palettes.read().unwrap())?;
-        Ok(done)
+        let (mut todo, rest) = left();
+        let more = rest.len() > count;
+        todo.extend(rest.into_iter().take(count));
+        if todo.is_empty() { return Ok(json!({ "new": 0, "more": more })) }
+        let ok = self.together(&todo, |t| self.colour(t).is_ok());
+        let new = ok.iter().filter(|ok| **ok).count();
+        // None at all is the connection, not the covers.
+        if new == 0 { return Ok(json!({ "new": 0, "more": false })) }
+        self.hopeless.lock().unwrap().extend(todo.into_iter().zip(ok).filter(|x| !x.1).map(|x| x.0));
+        self.save_colours(1)?;
+        Ok(json!({ "new": new, "more": more }))
     }
 
     fn perks(&self) -> Perks { *self.perks.lock().unwrap() }
@@ -749,16 +841,6 @@ impl Engine {
             Request::RoomState { room } => v(serde_json::to_value(self.speakers.state(&room)?)),
             Request::RoomVolume { room } => Ok(json!(self.speakers.volume(&room)?)),
             Request::SetRoomVolume { room, to } => { self.speakers.set_volume(&room, to)?; Ok(Value::Null) }
-            Request::Library => {
-                let (l, heard) = (self.library.read().unwrap(), self.heard.read().unwrap());
-                let albums: Vec<Value> = l.albums.iter().map(|a| {
-                    let tracks = l.tracks.get(&a.id).map_or(0, Vec::len);
-                    json!({ "id": a.id, "title": a.title, "artist": a.artist, "year": a.year, "added": a.added, "played": home::last_played(a, &heard), "thumb": a.thumb, "tracks": tracks, "letter": a.letter, "genres": a.genres, "released": a.released, "lossless": a.lossless })
-                }).collect();
-                let playlists: Vec<Value> = l.playlists.iter().map(shown).collect();
-                let artists: Vec<Value> = l.artists.iter().map(|p| json!({ "name": p.name, "photo": p.photo })).collect();
-                Ok(json!({ "albums": albums, "playlists": playlists, "collections": l.collections, "artists": artists, "liked": l.liked }))
-            }
             Request::Tracks { albums } => {
                 let l = self.library.read().unwrap();
                 v(serde_json::to_value(albums.iter().filter_map(|a| l.tracks.get(a)).flatten().collect::<Vec<_>>()))
@@ -798,7 +880,10 @@ impl Engine {
                 if quitting { self.live.finish(Duration::from_secs(1)) }
                 Ok(json!(over))
             }
-            Request::Search { text, limit } => v(serde_json::to_value(self.index.read().unwrap().find(&text, limit))),
+            Request::Search { text, limit } => {
+                self.warm();
+                v(serde_json::to_value(self.index.read().unwrap().as_ref().map(|i| i.find(&text, limit)).unwrap_or_default()))
+            }
             Request::RadioStart { artist, only } => {
                 Ok(json!(self.first(&artist, only.as_ref())))
             }
@@ -830,8 +915,9 @@ impl Engine {
             Request::FindSongs { text } => {
                 // In the order everything else locks them.
                 let l = self.library.read().unwrap();
+                self.indexed(&l);
                 let i = self.index.read().unwrap();
-                v(serde_json::to_value(playlists::matching(&l, i.find(&text, 100))))
+                v(serde_json::to_value(playlists::matching(&l, i.as_ref().map(|i| i.find(&text, 100)).unwrap_or_default())))
             }
             Request::Sync => { self.sync()?; Ok(Value::Null) }
             Request::Artist { name, ask } => self.artist(&name, ask),
@@ -850,7 +936,8 @@ impl Engine {
                 let m: HashMap<&str, &Palette> = l.albums.iter().filter_map(|a| Some((a.id.as_str(), known.all.get(a.thumb.as_ref()?)?))).collect();
                 v(serde_json::to_value(m))
             }
-            Request::PrepareCovers => Ok(json!(self.prepare()?)),
+            Request::PrepareCovers { count } => self.prepare(count),
+            Request::Colours { albums } => v(serde_json::to_value(self.colours(&albums)?)),
             Request::Stream { part } => {
                 let s = self.server()?;
                 if !part.starts_with('/') { return Err("bad part".into()) }
