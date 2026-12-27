@@ -241,10 +241,13 @@ let settings: UserDefaults = {
         Task {
             do {
                 let new: Server = try await engine.call("prepare_library", ["account": a.token, "server": s.server, "section": s.section])
+                async let covers = homeCovers(s)
                 if a.library == nil { await poured() }
+                let first = await covers
                 guard heading == s, mine == choices, account?.token == a.token else { return }
                 leaving(for: s)
                 leaveLibrary()
+                art.keep(first)
                 let _: Done? = try engine.now("open_library", ["server": s.server, "section": s.section])
                 account?.library = new
                 remember()
@@ -261,6 +264,40 @@ let settings: UserDefaults = {
                 refusal = Say.couldntGetLibrary
             }
         }
+    }
+
+    private nonisolated struct Early: Decodable, Sendable { let id: String, thumb: String, photo: Bool }
+    private final class Earlies { var all: [ArtStore.Early] = [], waiting: CheckedContinuation<Void, Never>? }
+
+    /// What Home will show first, so its covers are there before they move. A slow server only gets so long, and the rest turn up by themselves.
+    private func homeCovers(_ m: Shelfmark) async -> [ArtStore.Early] {
+        let got = Earlies(), rows = Tab.allCases.filter { $0 != .home && !picked.contains($0) }.map { "\($0)" }
+        // On its own, because a question to a server that has stalled can't be called off, and would hold up the time limit too.
+        let job = Task {
+            let l: [Early] = (try? await engine.call("home_covers", ["server": m.server, "section": m.section, "rows": rows, "across": Device.across])) ?? []
+            await withTaskGroup(of: Void.self) { g in
+                for (n, k) in l.enumerated() {
+                    if n >= 6 { await g.next() }
+                    if Task.isCancelled { break }
+                    g.addTask { await self.get(k, m, got) }
+                }
+            }
+            got.waiting?.resume()
+            got.waiting = nil
+        }
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(2))
+            got.waiting?.resume()
+            got.waiting = nil
+        }
+        await withCheckedContinuation { got.waiting = $0 }
+        job.cancel()
+        limit.cancel()
+        return got.all
+    }
+    private func get(_ k: Early, _ m: Shelfmark, _ got: Earlies) async {
+        guard let p: String = try? await engine.call("home_cover", ["server": m.server, "section": m.section, "thumb": k.thumb, "photo": k.photo]), let i = await ArtStore.decode(p) else { return }
+        got.all.append(.init(id: k.id, isPhoto: k.photo, image: i))
     }
 
     enum Welcome: Equatable {

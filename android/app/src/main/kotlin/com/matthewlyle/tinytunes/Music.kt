@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +25,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -397,7 +400,9 @@ class Music(val app: Application) {
             fun args(b: JsonObjectBuilder) { b.put("server", to.server); b.put("section", to.section) }
             try {
                 val new = engine.call<Server>("prepare_library") { put("account", a.token); args(this) }
+                val covers = async { homeCovers(to) }
                 if (a.library == null) poured()
+                val first = covers.await()
                 if (heading != to || mine != choices || account?.token != a.token) return@launch
                 if (a.library != null) {
                     // Opening the library holds up drawing, so the line gets to finish first.
@@ -408,6 +413,7 @@ class Music(val app: Application) {
                     leaving()
                 }
                 leaveLibrary()
+                art.keep(first)
                 engine.ask("open_library") { args(this) }
                 account = a.copy(library = new)
                 remember()
@@ -432,6 +438,22 @@ class Music(val app: Application) {
                 if (heading == to && mine == choices) { heading = null; refusal = Say.couldntGetLibrary }
             }
         }
+    }
+
+    /** What Home will show first, so its covers are there before they move. A slow server only gets so long, and the rest turn up by themselves. */
+    private suspend fun homeCovers(m: Shelfmark): Map<Early, ImageBitmap> {
+        val got = java.util.concurrent.ConcurrentHashMap<Early, ImageBitmap>()
+        val rows = Tab.entries.filter { it != Tab.Home && it !in chosen }.map { it.name.lowercase() }
+        fun JsonObjectBuilder.at() { put("server", m.server); put("section", m.section) }
+        // On its own, because a question to a server that has stalled can't be called off, and would hold up the time limit too.
+        val job = scope.launch {
+            val turns = Semaphore(6)
+            val all = runCatching { engine.call<List<Early>>("home_covers") { at(); putJsonArray("rows") { rows.forEach { add(it) } }; put("across", 8) } }.getOrDefault(emptyList())
+            coroutineScope { for (k in all) launch { turns.withPermit { runCatching { engine.call<String>("home_cover") { at(); put("thumb", k.thumb); put("photo", k.photo) } }.getOrNull()?.let { art.decode(it) }?.let { got[k] = it } } } }
+        }
+        withTimeoutOrNull(2000) { job.join() }
+        job.cancel()
+        return got.toMap()
     }
 
     /** The first library is ready. Returns once the welcome has shown enough of its covers. */

@@ -46,6 +46,8 @@ class Art(engine: Lazy<Engine>) {
         runCatching { engine.call<String>("cover") { put("album", a.id); put("size", size) } }.getOrNull()?.also { files[key(a, size)] = it }
 
     suspend fun cover(a: Album, size: Int): ImageBitmap? = ready(a, size) ?: keep(key(a, size)) { fetch(a, size) }
+    /** Pictures from a library that isn't open yet, for after `clear`. */
+    fun keep(l: Map<Early, ImageBitmap>) = l.forEach { (e, i) -> cache.put(if (e.photo) e.id else "${e.id}-$SMALL", i) }
     suspend fun photo(path: String): ImageBitmap? = ready(path) ?: keep(path) { picture(path, SMALL, SMALL) }
     suspend fun picture(path: String, w: Int, h: Int): String? = runCatching { engine.call<String>("picture") { put("path", path); put("width", w); put("height", h) } }.getOrNull()
 
