@@ -396,15 +396,35 @@ import SwiftUI
         return BarPlace(size: size, count: tabs.count, pill: (player.song ?? sinking) != nil && !here, small: here, speakers: !speakers.rooms.isEmpty)
     }
 
-    func fill() {
+    /// The window doesn't wait for pages nobody can see. Each fills just after it, or as you go there.
+    func fillFirst() {
+        fill(only: [.home])
+        unfilled = Tab.allCases.filter { $0 != .home }
+        Task {
+            while let t = unfilled.first {
+                try? await Task.sleep(for: .milliseconds(30))
+                fillLate(t)
+            }
+            view?.pages.warm()
+        }
+    }
+    @ObservationIgnored private var unfilled: [Tab] = []
+    private func fillLate(_ t: Tab) {
+        guard let i = unfilled.firstIndex(of: t) else { return }
+        unfilled.remove(at: i)
+        show(t)
+    }
+
+    func fill(only some: [Tab] = Tab.allCases) {
         guard let v = view else { return }
+        unfilled = []
         v.queue.isHidden = stage != .ready
         greet()
         (NSApp.delegate as? Delegate)?.retab()
         leaveMissingTab()
         showHome()
-        for t in Tab.allCases where t != .home { show(t) }
-        v.pages.warm()
+        for t in some where t != .home { show(t) }
+        if some.count > 1 { v.pages.warm() }
     }
 
     private func show(_ t: Tab, moving: Bool = false) { for p in view?.pages.lists(t) ?? [] { p.show(moving: moving) } }
@@ -465,6 +485,7 @@ import SwiftUI
 
     private func change(_ t: Tab) {
         if t == .home { showHome() }
+        fillLate(t)
         // One you've just played has moved to the front.
         if t == .playlists, order(t) == .played { show(t) }
         tab = t

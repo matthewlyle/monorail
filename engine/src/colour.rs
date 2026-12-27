@@ -15,6 +15,18 @@ pub struct Palette {
     pub wash: Vec<String>,
 }
 
+impl Palette {
+    /// As the apps get it: the tone, then every colour in the order above, six digits each. A large library has thousands, and reading them apart takes longer than all the rest of opening.
+    pub fn line(&self) -> String {
+        let all = [&self.key, &self.key_ink, &self.ink, &self.dim].into_iter().chain(&self.wash);
+        let mut s = String::with_capacity(250);
+        s.push_str(&self.tone);
+        s.push(' ');
+        for c in all { s.push_str(&c[1..]) }
+        s
+    }
+}
+
 pub fn palette(rgb: &[u8], width: usize, height: usize) -> Palette {
     let o = run(&load(rgb, width, height));
     Palette {
@@ -102,3 +114,15 @@ fn run(p:&[V])->Out{let nn=(N*N)as f32;let mut cs:Vec<f32>=p.iter().map(chroma).
  finish(g,key,t,mono)}
 fn km2(p:&[[f32;5]],k:usize)->(Vec<[f32;5]>,Vec<usize>){let mut q=p.to_vec();while q.len()<N/2+1{q.extend_from_slice(p)}km_at(&q,k)}
 fn km_at(p:&[[f32;5]],k:usize)->(Vec<[f32;5]>,Vec<usize>){km(p,k)}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_has_every_colour_in_order() {
+        let c = |n: usize| format!("#{n:06x}");
+        let p = Palette { tone: "vivid".into(), key: c(0), key_ink: c(1), ink: c(2), dim: c(3), wash: (4..40).map(c).collect() };
+        assert_eq!(p.line(), "vivid ".to_string() + &(0..40).map(|n| format!("{n:06x}")).collect::<String>());
+    }
+}

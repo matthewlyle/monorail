@@ -83,7 +83,7 @@ final class Bench: NSObject {
         cost("reading the library from the engine") { _ = try? m.engine.now("library") as Library }
         cost("indexing it") { _ = Lists(m.lists.library) }
         cost("comparing it") { let l = m.lists.library; _ = l == (try? m.engine.now("library")) }
-        cost("colours") { _ = try? m.engine.now("palettes") as [String: Colours] }
+        cost("colours") { _ = try? m.engine.now("palettes") as [String: String] }
         cost("Home") { _ = try? m.engine.now("home") as HomeList }
         for (n, l) in [("albums", PageList.albums), ("artists", .artists), ("playlists", .playlists), ("collections", .collections)] { cost("listing \(n)") { _ = m.entries(l, .artist) } }
         cost("albums by last played") { _ = m.entries(.albums, .played) }

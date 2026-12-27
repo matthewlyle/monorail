@@ -337,9 +337,12 @@ struct Face<'a> { name: &'a str, photo: &'a Option<String> }
 impl Engine {
     fn new(dir: &Path, client: Client, speakers: Arc<sonos::Speakers>) -> Self {
         let _ = fs::create_dir_all(dir.join("covers"));
-        let palettes = read::<Palettes>(&dir.join("palettes.json")).filter(|p| p.version == colour::VERSION)
-            .unwrap_or(Palettes { version: colour::VERSION, all: HashMap::new() });
-        let mut library: Library = read(&dir.join("library.json")).unwrap_or_default();
+        // Both are large, and nothing shows until they're read.
+        let (palettes, mut library) = thread::scope(|sc| {
+            let p = sc.spawn(|| read::<Palettes>(&dir.join("palettes.json")).filter(|p| p.version == colour::VERSION));
+            let l: Library = read(&dir.join("library.json")).unwrap_or_default();
+            (p.join().unwrap().unwrap_or(Palettes { version: colour::VERSION, all: HashMap::new() }), l)
+        });
         let likes: Vec<likes::Like> = read(&dir.join("likes.json")).unwrap_or_default();
         likes::over(&mut library, &likes);
         Engine {
@@ -691,12 +694,12 @@ impl Engine {
     }
 
     /// The colours of albums on screen.
-    fn colours(&self, albums: &HashSet<String>) -> Result<HashMap<String, Palette>> {
+    fn colours(&self, albums: &HashSet<String>) -> Result<HashMap<String, String>> {
         let thumbs: Vec<(String, String)> = self.library.read().unwrap().albums.iter().filter(|a| albums.contains(&a.id)).filter_map(|a| Some((a.id.clone(), a.thumb.clone()?))).collect();
         self.together(&thumbs, |t| self.colour(&t.1));
         let _ = self.save_colours(40);
         let known = self.palettes.read().unwrap();
-        Ok(thumbs.into_iter().filter_map(|(id, t)| Some((id, known.all.get(&t)?.clone()))).collect())
+        Ok(thumbs.into_iter().filter_map(|(id, t)| Some((id, known.all.get(&t)?.line()))).collect())
     }
 
     /// Covers and their colours, Home's first and then `count` of the rest. The reply is how many are new, and whether there are more to get.
@@ -933,7 +936,7 @@ impl Engine {
             Request::Palettes => {
                 let known = self.palettes.read().unwrap();
                 let l = self.library.read().unwrap();
-                let m: HashMap<&str, &Palette> = l.albums.iter().filter_map(|a| Some((a.id.as_str(), known.all.get(a.thumb.as_ref()?)?))).collect();
+                let m: HashMap<&str, String> = l.albums.iter().filter_map(|a| Some((a.id.as_str(), known.all.get(a.thumb.as_ref()?)?.line()))).collect();
                 v(serde_json::to_value(m))
             }
             Request::PrepareCovers { count } => self.prepare(count),

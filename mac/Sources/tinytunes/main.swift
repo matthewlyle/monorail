@@ -22,7 +22,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let stage = StageView(model: model)
         model.view = stage
         window.contentView = stage
-        model.fill()
+        model.fillFirst()
         Bench.note("pages made")
         retab()
         window.center()

@@ -66,11 +66,15 @@ class Music(val app: Application) {
     var trouble by mutableStateOf<String?>(null); private set
     var library by mutableStateOf(Library()); private set
     var byID: Map<String, Album> = emptyMap(); private set
-    var palettes by mutableStateOf<Map<String, Colours>>(emptyMap()); private set
+    /** Each album's colours as the engine sends them. They're only unpacked for albums on screen. */
+    var palettes by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    private val unpacked = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Colours>>()
+    /** The same object until the colours change, because pictures made from them are kept by it. */
+    private fun unpack(id: String, line: String) = (unpacked[id]?.takeIf { it.first == line } ?: (line to Colours(line)).also { unpacked[id] = it }).second
     /** Goes up when lists on screen have to be made again. */
     var filled by mutableIntStateOf(0); private set
     /** One that isn't known yet is worked out, and is plain until then. */
-    fun colours(a: Album?) = a?.let { palettes[it.id] ?: run { want(it); null } } ?: Colours.plain
+    fun colours(a: Album?) = a?.let { palettes[it.id]?.let { l -> unpack(it.id, l) } ?: run { want(it); null } } ?: Colours.plain
     private val wanted = mutableSetOf<String>()
     private val asked = mutableSetOf<String>()
     private var asking: Job? = null
@@ -85,9 +89,9 @@ class Music(val app: Application) {
                 delay(100)
                 val some = wanted.toList()
                 wanted.clear()
-                val p = runCatching { engine.call<Map<String, Palette>>("colours") { put("albums", some) } }.getOrDefault(emptyMap())
+                val p = runCatching { engine.call<Map<String, String>>("colours") { put("albums", some) } }.getOrDefault(emptyMap())
                 if (mine != era) return@launch
-                if (p.isNotEmpty()) palettes = palettes + p.mapValues { Colours(it.value) }
+                if (p.isNotEmpty()) palettes = palettes + p
             }
         }
     }
@@ -123,7 +127,7 @@ class Music(val app: Application) {
         engine
         opening = null
         knownPerks()
-        colour(runCatching { engine.now<Map<String, Palette>>("palettes") }.getOrDefault(emptyMap()))
+        colour(runCatching { engine.now<Map<String, String>>("palettes") }.getOrDefault(emptyMap()))
         similar = settings.getBoolean("similar", true)
         tell("set") { put("similar", similar) }
         rename()
@@ -139,8 +143,8 @@ class Music(val app: Application) {
     }
 
     private fun read(l: Library) { byID = l.albums.associateBy { it.id }; library = l }
-    private suspend fun palettesNow(): Map<String, Palette> = runCatching { engine.call<Map<String, Palette>>("palettes") }.getOrDefault(emptyMap())
-    private fun colour(p: Map<String, Palette>) { palettes = p.mapValues { Colours(it.value) } }
+    private suspend fun palettesNow(): Map<String, String> = runCatching { engine.call<Map<String, String>>("palettes") }.getOrDefault(emptyMap())
+    private fun colour(p: Map<String, String>) { palettes = p }
 
     private var reach by mutableStateOf(Net.Wifi)
     var staysOffline by mutableStateOf(settings.getBoolean("staysOffline", false)); private set
@@ -334,7 +338,7 @@ class Music(val app: Application) {
             asked.clear()
             val new = runCatching { engine.call<Covers>("prepare_covers") { put("count", 0) }.new }.getOrDefault(0)
             scope.launch { engine.tell("prepare_artists") }
-            val p = engine.call<Map<String, Palette>>("palettes")
+            val p = engine.call<Map<String, String>>("palettes")
             if (mine == era && (new > 0 || p.size != palettes.size)) colour(p)
             coverRest()
         } catch (e: EngineError) { if (mine == era) trouble = Say.cantReachServerNow } finally { if (updating == mine) updating = -1 }

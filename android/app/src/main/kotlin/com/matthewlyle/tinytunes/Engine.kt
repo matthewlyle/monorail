@@ -76,7 +76,6 @@ fun JsonObjectBuilder.put(key: String, l: Iterable<String>?) { put(key, l?.let {
 }
 data class Shelfmark(val server: String, val section: String)
 
-@Serializable data class Palette(val tone: String, val key: String, @SerialName("key_ink") val keyInk: String, val ink: String, val dim: String, val wash: List<String>)
 @Serializable data class Source(val kind: String, val id: String)
 @Serializable data class Item(val id: Long, val from: Source, val track: Track, val index: Int, val mine: Boolean, val stray: Boolean)
 @Serializable data class Radio(val name: String, val artist: String, val track: String? = null)

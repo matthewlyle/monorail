@@ -154,10 +154,11 @@ class Art(engine: Lazy<Engine>) {
 }
 
 class Colours(val key: Color, val keyInk: Color, val ink: Color, val dim: Color, val wash: List<Color>, val tone: String) {
-    constructor(p: Palette) : this(hex(p.key), hex(p.keyInk), hex(p.ink), hex(p.dim), p.wash.map(::hex), p.tone)
+    private constructor(c: List<Color>, tone: String) : this(c[0], c[1], c[2], c[3], c.drop(4), tone)
+    /** From the engine's line: the tone, then six digits for each colour. */
+    constructor(line: String) : this(line.substringAfter(' ').chunked(6) { Color(0xFF000000L or it.toString().toLong(16)) }, line.substringBefore(' '))
     val isLight get() = tone == "light"
     companion object {
         val plain = Colours(Color(0xFF2B2B2B), Color.White, Color.White, Color(0xFFABABAB), List(36) { Color(0xFF1C1C1C) }, "dark")
-        private fun hex(s: String) = Color(0xFF000000L or s.drop(1).toLong(16))
     }
 }

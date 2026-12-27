@@ -25,7 +25,9 @@ let settings: UserDefaults = {
 
     private(set) var trouble: String?
     private(set) var lists = Lists(Library())
-    private var palettes: [String: Colours] = [:]
+    /// Each album's colours as the engine sends them. They're only unpacked for albums on screen.
+    private var palettes: [String: String] = [:] { didSet { unpacked = [:] } }
+    @ObservationIgnored private var unpacked: [String: Colours] = [:]
 
     private(set) var played: [Queued] = []
     private(set) var queue: [Queued] = []
@@ -380,7 +382,11 @@ let settings: UserDefaults = {
 
     /// One that isn't known yet is worked out, and is plain until then.
     func colours(_ a: Album) -> Colours {
-        if let c = palettes[a.id] { return c }
+        // Read first, so what's on screen hears when they change.
+        if let l = palettes[a.id] {
+            if let c = unpacked[a.id] { return c }
+            if let c = Colours(l) { unpacked[a.id] = c; return c }
+        }
         want(a)
         return .plain
     }
@@ -398,7 +404,7 @@ let settings: UserDefaults = {
                 try? await Task.sleep(for: .milliseconds(100))
                 let some = Array(wanted)
                 wanted = []
-                let new: [String: Colours] = (try? await engine.call("colours", ["albums": some])) ?? [:]
+                let new: [String: String] = (try? await engine.call("colours", ["albums": some])) ?? [:]
                 guard mine == era else { return }
                 guard !new.isEmpty else { continue }
                 palettes.merge(new) { $1 }
@@ -426,7 +432,7 @@ let settings: UserDefaults = {
             }
             guard mine == era else { return }
             covering = nil
-            guard new > 0, let all: [String: Colours] = try? await engine.call("palettes"), mine == era else { return }
+            guard new > 0, let all: [String: String] = try? await engine.call("palettes"), mine == era else { return }
             palettes = all
             recoloured()
         }
@@ -553,7 +559,7 @@ let settings: UserDefaults = {
             askAgain()
             let new = (try await engine.call("prepare_covers", ["count": 0]) as Covers).new
             Task { [engine] in let _: Done? = try? await engine.call("prepare_artists") }
-            let had = palettes.count, all: [String: Colours] = try await engine.call("palettes")
+            let had = palettes.count, all: [String: String] = try await engine.call("palettes")
             guard mine == era else { return }
             palettes = all
             coverRest()
