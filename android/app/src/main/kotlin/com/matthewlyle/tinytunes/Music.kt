@@ -117,6 +117,8 @@ class Music(val app: Application) {
     /** Changes with the library, so nothing begun for one ends up in another. */
     var era by mutableIntStateOf(0); private set
 
+    /** The app is on screen. */
+    @Volatile var shown = false
     val player = Player(this)
     val downloads = Downloads(this)
 
@@ -134,6 +136,7 @@ class Music(val app: Application) {
         downloads.open()
         stage = if (account == null) Stage.SignedOut else if (account?.library == null) Stage.Choosing else Stage.Ready
         watchNet()
+        Checks.watchWords(scope, ::check)
         when (stage) {
             Stage.Ready -> scope.launch { update() }
             Stage.Choosing -> find()
@@ -163,6 +166,23 @@ class Music(val app: Application) {
         if (!on) scope.launch { update() }
     }
 
+    /** What `tools/bad_walk.py` asks a test build to do. */
+    private fun check(l: List<String>) {
+        when (l[0]) {
+            "play" -> byID[l[1]]?.let { begin(it.record(), l[2].toInt()) }
+            "seek" -> player.seek(l[1].toDouble())
+            "next" -> next()
+            "toggle" -> player.toggle()
+            "keep" -> byID[l[1]]?.let { downloads.keep(it.record()) }
+            "covers" -> for (a in library.albums.take(l[1].toInt())) scope.launch { art.cover(a, Art.SMALL); art.cover(a, Art.LARGE) }
+        }
+    }
+
+    /** A file with how playback went, to share. Nothing leaves this phone until then. */
+    suspend fun playbackLog(): String? = runCatching {
+        engine.call<String>("log_text") { put("about", "${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, Monorail ${BuildConfig.VERSION_CODE}"); put("zone", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000) }
+    }.getOrNull()
+
     private var settling: Job? = null
     private fun watchNet() {
         Checks.net?.let { n -> reach = n; Checks.watchNet(scope, ::reached); shifted(); return }
@@ -188,6 +208,7 @@ class Music(val app: Application) {
         settling = scope.launch {
             if (n == Net.None) delay(1000)
             reach = n
+            player.log("moved")
             shifted()
         }
     }

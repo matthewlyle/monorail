@@ -32,6 +32,8 @@ import Observation
             DispatchQueue.main.async { self?.reached(n) }
         }
         paths.start(queue: .main)
+        player.around = { [weak self] in (self.map { "\($0.net)" } ?? "none", Device.isAway) }
+        player.hurried = { [weak self] in self?.downloads.wait($0) }
         // Without a connection, songs that are here follow.
         player.stranded = { [weak self] in self.map { s in s.offline && (s.queue + s.after).contains { s.canPlay($0.track) } } ?? false }
     }
@@ -46,6 +48,7 @@ import Observation
             if n == .none { try? await Task.sleep(for: .seconds(Device.wait)) }
             guard !Task.isCancelled else { return }
             reach = n
+            player.log("moved")
             shifted()
         }
     }
@@ -108,6 +111,17 @@ import Observation
     override func startRadio(_ artist: String) {
         if offline, !downloads.ready(radio: artist).isEmpty { return play(radio: artist) }
         super.startRadio(artist)
+    }
+
+    // MARK: The log
+
+    /// A file with how playback went, to share. Nothing leaves this device until then.
+    func playbackLog() async -> URL? {
+        let v = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        let about = "\(Device.name), \(ProcessInfo.processInfo.operatingSystemVersionString), Monorail \(v)"
+        let f = URL.temporaryDirectory.appending(path: Say.playbackLogFile + ".txt")
+        guard let t: String = try? await engine.call("log_text", ["about": about, "zone": TimeZone.current.secondsFromGMT()]), (try? t.write(to: f, atomically: true, encoding: .utf8)) != nil else { return nil }
+        return f
     }
 
     // MARK: What's here

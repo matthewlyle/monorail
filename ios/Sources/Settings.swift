@@ -23,7 +23,7 @@ final class SettingsSheet: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(white: 0.08, alpha: 1)
-        page = UIHostingController(rootView: SettingsPage(state: state, grew: { [weak self] in self?.fit($0) }, close: { [weak self] in self?.dismiss(animated: true) }))
+        page = UIHostingController(rootView: SettingsPage(state: state, grew: { [weak self] in self?.fit($0) }, close: { [weak self] in self?.dismiss(animated: true) }, share: { [weak self] in self?.share($0) }))
         (page as? UIHostingController<SettingsPage>)?.safeAreaRegions = []
         page.view.backgroundColor = .clear
         addChild(page)
@@ -46,6 +46,12 @@ final class SettingsSheet: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); model.piles.clear() }
 
+    private func share(_ f: URL) {
+        let c = UIActivityViewController(activityItems: [f], applicationActivities: nil)
+        c.popoverPresentationController?.sourceView = view
+        present(c, animated: true)
+    }
+
     private func fit(_ h: CGFloat) {
         guard abs(h - tall) > 0.5 else { return }
         tall = h
@@ -56,7 +62,7 @@ final class SettingsSheet: UIViewController {
 }
 
 private struct SettingsPage: View {
-    let state: SettingsSheet.State, grew: (CGFloat) -> Void, close: () -> Void
+    let state: SettingsSheet.State, grew: (CGFloat) -> Void, close: () -> Void, share: (URL) -> Void
     @State private var choosing = false
     @State private var asking = false
     @State private var clearing = false
@@ -119,6 +125,15 @@ private struct SettingsPage: View {
             choice(Say.popularSongs, Say.onArtistPage, Bindable(model).showsPopular)
         }
         .background(panel).clipShape(.rect(cornerRadius: 18))
+        beside {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Say.playbackLog).font(strong).fixedSize(horizontal: false, vertical: true)
+                Text(Say.playbackLogWhy).font(small).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            pill(Say.share, on: false) { Task { if let f = await model.playbackLog() { share(f) } } }.fixedSize()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 58).background(panel, in: .rect(cornerRadius: 18)).padding(.top, 18)
         account(model.listing.who).padding(.top, 18)
     }
 

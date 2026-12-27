@@ -147,7 +147,8 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 
 **When the connection is weak or drops,** on the iPhone and Android:
 
-- The song that's playing comes first. The next one waits until this one is all here, is a minute ahead, or has 20 seconds left.
+- The song that's playing comes first. The next one waits until this one is all here, is a minute ahead, or has 5 seconds left.
+- Downloads wait while the song has little in hand, and so do covers nobody is looking at. A cover on screen waits up to 8 seconds, and then they come one at a time. A good connection never gets that far. The engine decides (`engine/src/line.rs`), on the Mac too.
 - A song that breaks off carries on where it stopped once the connection is back. It never starts over, and the queue stays as it is.
 - The engine fetches a song the server is converting, and the player reads it from a file as it grows (`engine/src/feed.rs`). Neither system's player can pick one of these up again after a break.
 - A song begun on Wi-Fi changes to the smaller version if it runs dry on mobile data.
@@ -288,5 +289,6 @@ Not confirmed:
 - **The gap between songs with the phone locked.** If nothing is ready in time, iOS could pause the app there. The next song is loaded ahead when the connection allows it. In the simulator, music came back by itself after 20 seconds with no signal in the background. That still needs trying on a real phone, locked.
 - **The key for streaming** goes to Apple's player through an option that isn't in Apple's public headers. It works on the Mac today. If it stops, the app has to fetch the sound itself.
 - **Converted songs** from Matt's real server haven't been tried, on Mac or iPhone.
+- **Smoothness on a real phone.** The playback log counts late frames when Room or the queue opens, so using the app measures it.
 - **Speed.** Colours should take under 5 ms a cover on iPhone, which hasn't been measured. The first launch prepares nearly 1,000 covers. Away from Wi-Fi it only gets the ones on Home and those you scroll to.
 - **Signing in** must show Plex's page inside the app. Sending you to Safari would pause Monorail while it waits for the answer.

@@ -254,7 +254,11 @@ import Observation
                 guard let self, self.shelf == shelf else { return }
                 for t in l where t.state == .running || t.state == .suspended {
                     guard let g = Tag(t.taskDescription), g.key == key else { continue }
-                    if self.needed.contains(g.track), self.tasks[g.track] == nil { self.tasks[g.track] = t } else { t.cancel() }
+                    if self.needed.contains(g.track), self.tasks[g.track] == nil {
+                        self.tasks[g.track] = t
+                        // The app can have ended while they waited for a song.
+                        if !self.waits { t.resume() }
+                    } else { t.cancel() }
                 }
                 if self.owner?.staysOffline == true { self.hold() }
                 self.ready = true
@@ -300,7 +304,7 @@ import Observation
             task.taskDescription = Tag(key: Self.key(shelf), track: t.id, name: Self.name(t)).text
             if let b = t.bytes { task.countOfBytesClientExpectsToReceive = Int64(b) }
             tasks[t.id] = task
-            task.resume()
+            if !waits { task.resume() }
         }
         feeding = true
         Task { try? await Task.sleep(for: .milliseconds(30)); feeding = false; feed() }
@@ -328,6 +332,13 @@ import Observation
     private func restart() {
         hold()
         retry()
+    }
+
+    @ObservationIgnored private var waits = false
+    /// The song that's playing needs the connection more.
+    func wait(_ on: Bool) {
+        waits = on
+        for t in tasks.values { if on { t.suspend() } else { t.resume() } }
     }
 
     /// Stops fetching. What's missing starts again later.

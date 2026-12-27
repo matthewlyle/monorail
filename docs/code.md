@@ -12,6 +12,7 @@ Paths are from the top of the repo.
 - `mockups/`, which the docs mention, isn't here, because the mockups are full of real album covers.
 - `tools/fake_plex.py`: a stand-in Plex server for tests.
 - `tools/bad_line.py`: puts a slow, silent or broken connection between an app and that server. The top of the file says how.
+- `tools/bad_walk.py`: takes the iPhone or Android app on walks with a bad connection, and fails if there's too much silence. It goes by the app's own playback log. The top of the file says how.
 - `tools/check.sh`: run before committing. It builds every app, tests the engine and checks the table.
 - `tools/release.sh`: makes a version for other people. `--publish` puts it on GitHub, where everyone's app finds it.
 - `tools/check_shared.sh`: checks that the files the Mac and iPhone apps share still compile for iPhone.

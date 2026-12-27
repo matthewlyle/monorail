@@ -36,13 +36,14 @@ class MainActivity : ComponentActivity() {
         music.signedIn = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
         setContent { Shell() }
         if (state == null) heed(intent)
+        Frames.of = window
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); heed(intent) }
     /** You tapped the song in the notification or on the lock screen. */
     private fun heed(i: Intent) { if (i.action == "room") wantsRoom = true }
 
-    override fun onStart() { super.onStart(); music.returned(); Updates.shown(this) }
-    override fun onStop() { super.onStop(); Updates.hidden(this) }
-    override fun onDestroy() { if (Touch.view === window.decorView) Touch.view = null; super.onDestroy() }
+    override fun onStart() { super.onStart(); music.shown = true; music.returned(); Updates.shown(this) }
+    override fun onStop() { super.onStop(); music.shown = false; Updates.hidden(this) }
+    override fun onDestroy() { if (Touch.view === window.decorView) Touch.view = null; if (Frames.of === window) Frames.of = null; super.onDestroy() }
 }

@@ -6,7 +6,7 @@
 These can't live in words.txt:
 - Siri, Shortcuts and the widgets (ios/Sources/Siri.swift, ios/Both, ios/Live): iOS reads those before the app runs.
 - What iOS and Android ask before the app may do something (the Info.plists), and the app's name under its icon.
-- Dates, and "Liked Songs" as the engine names it (engine/src/likes.rs).
+- Dates, "Liked Songs" as the engine names it (engine/src/likes.rs), and what the playback log says (engine/src/journal.rs).
 """
 import glob, os, re, sys
 os.chdir(os.path.dirname(os.path.abspath(__file__)) + '/..')

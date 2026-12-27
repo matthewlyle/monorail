@@ -351,6 +351,7 @@ A small window from the Monorail menu, or with ⌘ and comma. Built on 22 Decemb
 - A server that's off is dimmed, with the libraries it had last time. Someone else's server that has never answered isn't listed.
 - Your choice is never changed for you. If that library can't be reached, the app says so and keeps showing its saved albums.
 - Servers number their albums separately, so each library has its own folder for covers, colours and history. The first one is in the app's own folder, the others in `libraries`.
+- **Playback log,** above your email address, has Share. The app notes how long songs take to start, every silence and how it ended, changes of connection, and late frames when Room opens on a phone. It never leaves the device unless you share it, and it has no names of songs, servers or accounts. It keeps the last few thousand lines, and signing out deletes it. The engine writes it and puts it into words (`engine/src/journal.rs`). Built on 27 December 2026.
 - **Sign out** asks once, stops the music, and removes everything the app saved on the Mac, the sign-in included. Plex is told too, so the old sign-in stops working. Without a connection it's only removed here. Nothing changes on the server.
 
 ## Updates

@@ -306,6 +306,7 @@ class Deck(val motion: CoroutineScope) {
         val n = Room(r, page, this)
         n.enter(spot)
         room = n
+        Frames.watch("room opens")
     }
     fun putAway() {
         val q = music.song ?: music.queue.firstOrNull() ?: return

@@ -1,6 +1,6 @@
 //! Which music library is in use. Each has its own folder and its own `Engine`: servers number their albums
 //! separately, so two libraries' covers, colours and history must never meet.
-use crate::{Engine, Library, Request, SMALL, arrange, home, picture_file, plex::{Client, Resource, Result, Server}, read, save, sonos::Speakers, write};
+use crate::{journal::Journal, Engine, Library, Request, SMALL, arrange, home, picture_file, plex::{Client, Resource, Result, Server}, read, save, sonos::Speakers, write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicU64, Ordering}, Mutex, RwLock, mpsc}, thread, time::{Duration, Instant}};
@@ -58,6 +58,7 @@ pub struct App {
     dir: PathBuf,
     client: Client,
     speakers: Arc<Speakers>,
+    journal: Journal,
     now: RwLock<Arc<Engine>>,
     next: Mutex<HashMap<String, (Arc<Engine>, bool)>>,
     turn: AtomicU64,
@@ -93,7 +94,7 @@ impl App {
         let now = Arc::new(Engine::new(&dir.join(&folders.current), client.clone(), speakers.clone()));
         let e = now.clone();
         thread::spawn(move || e.warm());
-        App { dir: dir.into(), client, speakers, now: RwLock::new(now), next: Mutex::default(), turn: AtomicU64::new(0), outs: AtomicU64::new(0), folders: Mutex::new(folders), found: Mutex::default() }
+        App { dir: dir.into(), client, speakers, journal: Journal::new(dir.join("playback.jsonl")), now: RwLock::new(now), next: Mutex::default(), turn: AtomicU64::new(0), outs: AtomicU64::new(0), folders: Mutex::new(folders), found: Mutex::default() }
     }
 
     /// A library's engine, and its folder. The first library anyone uses gets the app's own folder.
@@ -260,6 +261,7 @@ impl App {
         self.stop_preparing();
         self.found.lock().unwrap().clear();
         self.speakers.forget();
+        self.journal.clear();
         for n in ["library.json", "palettes.json", "heard.json", "aired.json", "plays.json", "likes.json", "folders.json", "listing.json", "pile.json", "perks.json", crate::marks::FILE] { let _ = fs::remove_file(self.dir.join(n)); }
         for n in ["covers", "artists", "libraries"] { let _ = fs::remove_dir_all(self.dir.join(n)); }
         *f = Folders::default();
@@ -269,6 +271,8 @@ impl App {
     fn handle(&self, r: Request) -> Result<Value> {
         let v = |x: serde_json::Result<Value>| x.map_err(|e| e.to_string());
         match r {
+            Request::Log { entry } => { self.journal.add(&entry); Ok(Value::Null) }
+            Request::LogText { about, zone } => Ok(json!(self.journal.text(&about, zone))),
             Request::UseServer { server } => { self.adopt(&server)?; Ok(Value::Null) }
             Request::Libraries { account, ask } => v(serde_json::to_value(if ask { self.look(&account)? } else { self.seen() })),
             Request::PrepareLibrary { account, server, section } => v(serde_json::to_value(self.prepare(&account, &server, &section)?)),

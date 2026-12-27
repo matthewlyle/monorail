@@ -7,8 +7,10 @@ mod desk;
 mod feed;
 mod genre;
 pub mod home;
+mod journal;
 mod keep;
 mod likes;
+mod line;
 mod marks;
 mod libraries;
 mod lists;
@@ -153,6 +155,7 @@ pub struct Engine {
     /// Covers that can't be had, so they aren't asked for again and again.
     hopeless: Mutex<HashSet<String>>,
     preparing: Mutex<()>,
+    line: line::Line,
     /// Pictures on their way, so two places that want the same one don't both fetch it.
     coming: (Mutex<HashSet<PathBuf>>, Condvar),
     heard: RwLock<HashMap<String, Heard>>,
@@ -242,6 +245,9 @@ enum Request {
     Feed { track: String, at: f64, ms: u64 },
     /// How much of it is there.
     Fed { id: u64 },
+    /// How many seconds of the playing song are here past where it is, and whether that's to its end. The app says so once a second while it plays.
+    /// The answer is whether downloads should wait, so that the song goes first.
+    Ahead { seconds: f64, whole: bool },
     /// The phone is on another network, or the server is somewhere else.
     FeedAgain,
     FeedStop { id: u64 },
@@ -272,6 +278,10 @@ enum Request {
     Keep { #[serde(flatten)] act: keep::Act, #[serde(flatten)] here: keep::Here },
     /// Picks fifty songs of an artist's radio to keep, or others for one that's kept already. The reply is whether it did.
     KeepRadio { artist: String },
+    /// Something about how playback went, for the log on this device.
+    Log { #[serde(flatten)] entry: journal::Entry },
+    /// All of it, to share. `about` is the device and the version, and `zone` how many seconds its clock is ahead of Greenwich.
+    LogText { about: String, zone: i64 },
     /// What the account may do. Without `account` it's what Plex said last time.
     Perks { #[serde(default)] account: Option<String> },
 }
@@ -359,6 +369,7 @@ impl Engine {
             unsaved: AtomicUsize::new(0),
             hopeless: Mutex::default(),
             preparing: Mutex::new(()),
+            line: Default::default(),
             coming: Default::default(),
             live: Arc::new(live::Live::new(client.clone())),
             client,
@@ -612,7 +623,7 @@ impl Engine {
         if p.exists() { return Ok(p) }
         l.insert(p.clone());
         drop(l);
-        let got = self.server().and_then(|s| self.client.picture(&s, path, size, upscale)).and_then(|b| write(&p, &b));
+        let got = self.server().and_then(|s| self.line.seen(|| self.client.picture(&s, path, size, upscale))).and_then(|b| write(&p, &b));
         all.lock().unwrap().remove(&p);
         done.notify_all();
         got.map(|()| p)
@@ -730,7 +741,7 @@ impl Engine {
         let more = rest.len() > count;
         todo.extend(rest.into_iter().take(count));
         if todo.is_empty() { return Ok(json!({ "new": 0, "more": more })) }
-        let ok = self.together(&todo, |t| self.colour(t).is_ok());
+        let ok = self.together(&todo, |t| { self.line.unseen(); self.colour(t).is_ok() });
         let new = ok.iter().filter(|ok| **ok).count();
         // None at all is the connection, not the covers.
         if new == 0 { return Ok(json!({ "new": 0, "more": false })) }
@@ -963,6 +974,7 @@ impl Engine {
                 self.feeds.start(&self.client, &self.server, track, at, ms).map(|(id, path)| json!({ "id": id, "path": path }))
             }
             Request::Fed { id } => self.feeds.look(id).map_or(Err("gone".into()), |f| v(serde_json::to_value(f))),
+            Request::Ahead { seconds, whole } => Ok(json!(self.line.say(seconds, whole))),
             Request::FeedAgain => { self.feeds.again(); Ok(Value::Null) }
             Request::FeedStop { id } => { self.feeds.stop(id); Ok(Value::Null) }
             _ => Err("not here".into()),

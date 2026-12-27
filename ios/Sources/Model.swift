@@ -63,7 +63,7 @@ import SwiftUI
     private func pretend() {
         guard testing else { return }
         Task { [weak self] in
-            var last = "", asked = ""
+            var last = "", asked = "", did = ""
             while let self {
                 try? await Task.sleep(for: .milliseconds(200))
                 // Siri can't be spoken to in the simulator, so checks leave the words here.
@@ -72,11 +72,31 @@ import SwiftUI
                     asked = words
                     await Siri.check(words)
                 }
+                let order = (try? String(contentsOf: URL.temporaryDirectory.appending(path: "do"), encoding: .utf8)) ?? ""
+                if order != did {
+                    did = order
+                    check(order.split(separator: "_").dropFirst().map(String.init))
+                }
                 let said = (try? String(contentsOf: URL.temporaryDirectory.appending(path: "net"), encoding: .utf8)) ?? ""
                 guard said != last, let n = ["none": Net.none, "mobile": .mobile, "wifi": .wifi][said] else { continue }
                 last = said
                 pretend(n)
             }
+        }
+    }
+
+    /// What `tools/bad_walk.py` asks for.
+    private func check(_ l: [String]) {
+        guard let what = l.first else { return }
+        let r = l.count > 1 ? lists.byID[l[1]].map { Lists.record($0) } : nil
+        switch what {
+        case "play": if let r { begin([r], at: Int(l[2]) ?? 0) }
+        case "seek": player.seek(Double(l[1]) ?? 0)
+        case "next": skip(1)
+        case "toggle": toggle()
+        case "keep": if let r { downloads.keep(r) }
+        case "covers": for a in lists.library.albums.prefix(Int(l[1]) ?? 0) { Task { _ = await art.load(a, ArtStore.small); _ = await art.load(a, ArtStore.large) } }
+        default: break
         }
     }
 
@@ -390,7 +410,11 @@ import SwiftUI
         if was != .invalid { UIApplication.shared.endBackgroundTask(was) }
     }
 
-    private func pause() { if player.playing, player.room == nil { player.toggle() } }
+    private func pause() {
+        guard player.playing, player.room == nil else { return }
+        player.toggle()
+        player.log("taken")
+    }
 
     /// Calls, other apps, headphones coming out, and dragging the time on the Lock Screen.
     private func watchPhone() {

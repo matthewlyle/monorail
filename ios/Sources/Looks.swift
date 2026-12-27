@@ -192,6 +192,7 @@ final class Frames: NSObject {
         guard t > end else { return }
         link.invalidate()
         log.notice("\(self.what, privacy: .public): \(self.count) frames, \(self.late) late, longest \(Int(self.worst * 1000)) ms")
+        model.player.log("frames", ["name": what, "count": count, "late": late, "longest": Int(worst * 1000)])
         Self.running = nil
     }
 }

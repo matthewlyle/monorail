@@ -59,6 +59,14 @@ import SwiftUI
     @ObservationIgnored private var enough = 3.0
     @ObservationIgnored private var silent: ContinuousClock.Instant? { didSet { if (silent == nil) != (oldValue == nil) { starved(silent != nil) } } }
     @ObservationIgnored private var plain: Set<String> = []
+    /// The song has little in hand, so nothing else should use the connection. Said whenever it changes.
+    @ObservationIgnored var hurried: (Bool) -> Void = { _ in }
+    @ObservationIgnored private var hurry = false { didSet { if hurry != oldValue { hurried(hurry) } } }
+    /// What the device is connected to, and whether the app is out of sight, for the log.
+    @ObservationIgnored var around: () -> (net: String, away: Bool) = { ("wifi", false) }
+    /// The sound isn't there though it should be: since when, why, where in the song, and whether the log has it.
+    @ObservationIgnored private var hush: (since: ContinuousClock.Instant, why: String, second: Double, said: Bool)?
+    @ObservationIgnored private var jumped = ContinuousClock.now - .seconds(60)
     @ObservationIgnored var volume: Float { didSet { now.volume = volume; after.volume = volume; settings.set(volume, forKey: "volume") } }
     @ObservationIgnored private let engine: Engine
     @ObservationIgnored private let art: ArtStore
@@ -103,6 +111,7 @@ import SwiftUI
 
     func play(_ s: Queued, forward: Bool = true, from: Double = 0) {
         if let song, song.track.album != s.track.album { note() }
+        heardAgain("left")
         noted = from
         asked = .now
         self.forward = forward
@@ -142,7 +151,9 @@ import SwiftUI
     func toggle() {
         guard song != nil else { return }
         playing.toggle()
-        if !playing { note() }
+        // The time spent paused isn't part of the wait.
+        if playing, asked != nil { asked = .now }
+        if !playing { note(); heardAgain("left") }
         if room != nil {
             settle()
             if !playing { order("room_pause") } else if cold { send(song!, at: seconds) } else {
@@ -163,6 +174,7 @@ import SwiftUI
 
     func seek(_ to: Double) {
         seconds = to
+        jumped = .now
         if room != nil {
             settle()
             mark = (to, .now)
@@ -220,10 +232,12 @@ import SwiftUI
     }
 
     func stop() {
+        heardAgain("left")
         settle()
         if room != nil { drop(room!) } else { leave() }
         now.replaceCurrentItem(with: nil)
         feed = nil
+        hurry = false
         dropNext()
         song = nil
         playing = false
@@ -277,12 +291,15 @@ import SwiftUI
         }
         watch = [now.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] p, _ in
             let started = p.timeControlStatus == .playing
-            DispatchQueue.main.async { if started { self?.began() } }
+            DispatchQueue.main.async {
+                guard let self, self.now === p else { return }
+                if started { self.heardAgain("back"); self.began() } else { self.hushed() }
+            }
         }]
         guard feed != nil, let item = now.currentItem else { return }
         watch.append(item.observe(\.status, options: [.initial, .new]) { [weak self] i, _ in
-            let failed = i.status == .failed
-            DispatchQueue.main.async { if failed, let self, self.now.currentItem === i { self.unmake() } }
+            let failed = i.status == .failed, code = (i.error as NSError?)?.code ?? 0
+            DispatchQueue.main.async { if failed, let self, self.now.currentItem === i { self.log("failed", ["code": code]); self.unmake() } }
         })
     }
 
@@ -308,14 +325,27 @@ import SwiftUI
 
     /// Once a second. Apple's player tries a broken connection once more and then stays silent, without saying so, so this asks for the song again.
     private func mind() {
-        guard let s = song, room == nil, playing else { return silent = nil }
+        guard let s = song, room == nil, playing else {
+            hurry = false
+            return silent = nil
+        }
         prepare()
-        let to = here(now, feed, s.track.ms).to
+        let has = here(now, feed, s.track.ms)
+        hurry = (try? engine.now("ahead", ["seconds": max(0, has.to - seconds), "whole": has.whole])) ?? false
+        if let h = hush, !h.said, .now - h.since > .seconds(1) {
+            hush?.said = true
+            log("quiet", ["why": h.why, "second": h.second])
+        }
+        let to = has.to
         if to != got.0 { got = (to, .now, 6) }
         if now.timeControlStatus == .playing { return silent = nil }
         let i = now.currentItem, hand = i?.status == .readyToPlay ? loaded(i!) - i!.currentTime().seconds : 0
         // Something other than this app paused it, so it isn't this app's to start again.
-        if now.timeControlStatus == .paused, hand > 1 { return silent = nil }
+        if now.timeControlStatus == .paused, hand > 1 {
+            if hush != nil { log("taken") }
+            hush = nil
+            return silent = nil
+        }
         let since = silent ?? .now
         silent = since
         // Left alone, it can wait for most of the song.
@@ -323,14 +353,42 @@ import SwiftUI
             enough = min(20, enough * 2)
             return now.playImmediately(atRate: 1)
         }
-        if .now - since > .seconds(15), stranded() { return skip(1) }
+        if .now - since > .seconds(15), stranded() {
+            heardAgain("next")
+            return skip(1)
+        }
         // Music that comes back much later would be a surprise.
-        if .now - since > .seconds(120) { return toggle() }
-        guard feed == nil, .now - since > .seconds(1.5), .now - got.when > .seconds(got.patience) else { return }
-        let patience = min(20, got.patience * 1.5), was = silent
+        if .now - since > .seconds(120) {
+            heardAgain("paused")
+            return toggle()
+        }
+        // A connection that was refused costs little to try again. One that's only slow would have to begin again.
+        let refused = i?.status == .failed
+        guard feed == nil, .now - since > .seconds(1.5), .now - got.when > .seconds(refused ? 1.5 : got.patience) else { return }
+        let patience = refused ? got.patience : min(20, got.patience * 1.5), was = silent
         load(s, at: seconds)
         got.patience = patience
         silent = was
+    }
+
+    private func hushed() {
+        guard hush == nil, playing, room == nil, song != nil else { return }
+        hush = (.now, asked != nil ? "start" : .now - jumped < .seconds(2) ? "jump" : "dry", seconds, false)
+    }
+
+    private func heardAgain(_ end: String) {
+        guard let h = hush else { return }
+        hush = nil
+        let after = (ContinuousClock.now - h.since) / .seconds(1)
+        // A start is logged by itself, and nobody hears a moment.
+        guard h.said || h.why == "dry" && after > 0.3, h.why != "start" || end != "back" else { return }
+        log("heard", ["why": h.why, "second": h.second, "after": after, "end": end])
+    }
+
+    func log(_ what: String, _ more: [String: any Sendable] = [:]) {
+        let a = around(), kind = feed != nil ? "smaller" : (now.currentItem?.asset as? AVURLAsset)?.url.isFileURL == true ? "here" : "whole"
+        let e: [String: any Sendable] = ["what": what, "at": Int(Date.now.timeIntervalSince1970 * 1000), "net": a.net, "kind": kind, "away": a.away]
+        Task { [engine] in let _: Done? = try? await engine.call("log", e.merging(more) { $1 }) }
     }
 
     /// Whether the next song is already loaded nearly to its end, so it plays without a connection.
@@ -340,6 +398,7 @@ import SwiftUI
         guard let asked else { return }
         let d = ContinuousClock.now - asked
         startTimes.append(Double(d.components.seconds) * 1e3 + Double(d.components.attoseconds) / 1e15)
+        log("began", ["after": d / .seconds(1)])
         self.asked = nil
         guard let s = song else { return }
         heard(s, seconds)
@@ -362,13 +421,14 @@ import SwiftUI
 
     /// Loads whatever comes next. Called again when the queue changes, and while a song plays.
     /// On a weak signal two at once are more than it can carry, so the song that's playing goes first.
+    /// A file can be shorter than Plex says, and never look whole, so the last seconds don't wait for that.
     func prepare() {
         guard let s = song, asked == nil else { return }
         if room != nil { return fill() }
         let t = upcoming(), (to, whole) = here(now, feed, s.track.ms), ahead = to - seconds
         if nextID != nil, t?.id != nextID || after.currentItem?.status == .failed { dropNext() }
-        if let t, nextID != nil, !whole, ahead < 10, left > 20, !here(after, nextFeed, t.ms).whole { dropNext() }
-        guard let t, nextID == nil, whole || ahead > 60 || left < 20, let (i, f) = item(t) else { return }
+        if let t, nextID != nil, !whole, ahead < 10, left > 5, !here(after, nextFeed, t.ms).whole { dropNext() }
+        guard let t, nextID == nil, whole || ahead > 60 || left < 5, let (i, f) = item(t) else { return }
         after.replaceCurrentItem(with: i)
         (nextFeed, nextID) = (f, t.id)
     }
@@ -413,6 +473,7 @@ import SwiftUI
 
     private func enter(_ r: Room?) {
         room = r
+        if r != nil { hurry = false }
         turn += 1
         aim?.cancel()
         aim = nil

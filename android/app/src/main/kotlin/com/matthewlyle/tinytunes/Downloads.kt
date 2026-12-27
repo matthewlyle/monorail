@@ -274,6 +274,7 @@ class Downloads(private val m: Music) {
         val part = File(d, "$n.part")
         var error: Throwable? = null
         try {
+            while (m.player.hurried) delay(300)
             val s = m.engine.call<Stream>("stream") { put("part", t.part) }
             withContext(Dispatchers.IO) { save(s, part, t) }
         } catch (e: Exception) { error = e }
@@ -319,6 +320,7 @@ class Downloads(private val m: Music) {
             c.inputStream.use { i -> to.outputStream().use { o ->
                 val b = ByteArray(1 shl 16)
                 while (coroutineContext.isActive) {
+                    while (m.player.hurried && coroutineContext.isActive) delay(300)
                     val n = i.read(b)
                     if (n < 0) break
                     o.write(b, 0, n)

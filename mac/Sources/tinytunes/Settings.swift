@@ -113,7 +113,7 @@ final class SettingsWindow: NSWindow {
 }
 
 @Observable final class Keys {
-    enum Spot: Hashable { case open, library(Shelfmark), offline, keep, clear, tab(Tab), popular, restart, cancel, out }
+    enum Spot: Hashable { case open, library(Shelfmark), offline, keep, clear, tab(Tab), popular, log, restart, cancel, out }
     var at: Spot?
     var asking = false
     /// It asks before it removes every download.
@@ -127,6 +127,7 @@ final class SettingsWindow: NSWindow {
     var looking = false
     var tall: CGFloat = 270
     @ObservationIgnored var turned: () -> Void = {}
+    @ObservationIgnored var sharing = CGRect.zero
 
     func turn(_ to: Bool) {
         guard to != choosing else { return }
@@ -143,7 +144,7 @@ final class SettingsWindow: NSWindow {
         // Up and down go past the tabs, which are side by side.
         if down { tabs = [at.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs[0]] }
         let libraries = model.listing.servers.filter(\.reached).flatMap { s in s.libraries.map { Spot.library(Shelfmark(server: s.id, section: $0.section)) } }
-        let all = only ? libraries : [.open] + (choosing ? libraries : []) + [.offline] + (used == 0 ? [] : clearing ? [.keep, .clear] : [.clear]) + tabs + [.popular] + (model.updates.isReady ? [.restart] : []) + (asking ? [.cancel, .out] : [.out])
+        let all = only ? libraries : [.open] + (choosing ? libraries : []) + [.offline] + (used == 0 ? [] : clearing ? [.keep, .clear] : [.clear]) + tabs + [.popular, .log] + (model.updates.isReady ? [.restart] : []) + (asking ? [.cancel, .out] : [.out])
         guard let i = at.flatMap({ all.firstIndex(of: $0) }) else { return at = by > 0 ? all.first : all.last }
         at = all[min(max(0, i + by), all.count - 1)]
     }
@@ -160,6 +161,7 @@ final class SettingsWindow: NSWindow {
             at = was ? .offline : .keep
         case .tab(let t): model.choose(t)
         case .popular: model.showsPopular.toggle()
+        case .log: share(model)
         case .restart: model.updates.restart()
         case .cancel: (asking, at) = (false, .out)
         case .out:
@@ -175,6 +177,14 @@ final class SettingsWindow: NSWindow {
         guard clearing else { return clearing = true }
         model.downloads.clear()
         (clearing, used) = (false, 0)
+    }
+
+    func share(_ model: Model) {
+        Task {
+            guard let f = await model.playbackLog(), let v = SettingsWindow.open?.contentView else { return }
+            // It opens beside the button, wherever the page has scrolled to.
+            NSSharingServicePicker(items: [f]).show(relativeTo: sharing.isEmpty ? v.bounds : sharing, of: v, preferredEdge: .minY)
+        }
     }
 
     func signOut(_ model: Model) {
@@ -236,6 +246,16 @@ private struct Choices: View {
                 Showing(name: Say.popularSongs, why: Say.onArtistPage, spot: .popular, on: Bindable(model).showsPopular)
             }
             .background(Color(white: 0.11), in: .rect(cornerRadius: 14)).id(Keys.Spot.popular)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Say.playbackLog).font(rowFont)
+                    Text(Say.playbackLogWhy).font(quietFont).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button(Say.share) { keys.share(model) }.buttonStyle(PillLook(on: false)).overlay { Ring(on: keys.at == .log, in: .capsule) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { keys.sharing = $0 }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 58).background(Color(white: 0.11), in: .rect(cornerRadius: 14)).padding(.top, 20).id(Keys.Spot.log)
             if model.updates.isReady {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {

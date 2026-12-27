@@ -178,6 +178,11 @@ private val block = RoundedCornerShape(18.dp)
             Column(Modifier.background(box, block)) {
                 Choice(Say.popularSongs, Say.onArtistPage, music.showsPopular) { music.showPopular(!music.showsPopular) }
             }
+            Column(Modifier.padding(top = 20.dp).fillMaxWidth().background(box, block).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
+                val words = @Composable { m: Modifier -> Column(m, Arrangement.spacedBy(2.dp)) { Words(Say.playbackLog, strong, lines = 3); Words(Say.playbackLogWhy, small, grey, lines = 8) } }
+                val send = { Touch.tap(); music.scope.launch { music.playbackLog()?.let { t -> runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_SUBJECT, Say.playbackLogFile).putExtra(android.content.Intent.EXTRA_TEXT, t), null)) } } }; Unit }
+                if (Type.isLarge) { words(Modifier); Pill(Say.share, false, tap = send) } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { words(Modifier.weight(1f)); Pill(Say.share, false, tap = send) }
+            }
             if (Updates.ready) Row(Modifier.padding(top = 20.dp).fillMaxWidth().background(box, block).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Words(Say.updateReady, strong, lines = 2); Words(Say.updateCloses, small, grey, lines = 6) }
                 Pill(Say.updateNow, true) { Touch.tap(); Updates.update() }

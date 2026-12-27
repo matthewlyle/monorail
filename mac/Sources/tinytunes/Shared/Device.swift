@@ -17,6 +17,15 @@ enum Device {
     /// The colours covers are kept in. On a Mac, any but the screen's own make macOS keep a second copy of each cover, converted on the main thread.
     nonisolated static let colours = Mutex(CGColorSpace(name: CGColorSpace.sRGB)!)
 
+    /// The app isn't on screen.
+    static var isAway: Bool {
+        #if os(macOS)
+        NSApp.isHidden
+        #else
+        UIApplication.shared.applicationState == .background
+        #endif
+    }
+
     /// VoiceOver takes longer to get to something.
     static var isRead: Bool {
         #if os(macOS)

@@ -32,6 +32,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
@@ -56,7 +57,7 @@ class Player(private val m: Music) {
     private val feeds = Feeds(m.engine)
     private val source = DataSource.Factory { Either(web.createDataSource(), FeedSource(m.engine, feeds)) }
     val exo: ExoPlayer = ExoPlayer.Builder(m.app).setMediaSourceFactory(DefaultMediaSourceFactory(source).setLoadErrorHandlingPolicy(Patient))
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 250, 3000).setTargetBufferBytes(48 shl 20).build())
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 1500, 3000).setTargetBufferBytes(48 shl 20).build())
         // It pauses for calls, and when headphones come out.
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build().apply {
@@ -82,6 +83,28 @@ class Player(private val m: Music) {
     private val other = HashSet<String>()
     private var broken = false
     private var tries = 0
+    private class Hush(val since: Long, val why: String, val second: Double) { var said = false }
+    /** The sound isn't there though it should be. */
+    private var hush: Hush? = null
+    private var jumped = 0L
+
+    private fun hushed() {
+        if (hush == null && playing && song != null) hush = Hush(SystemClock.elapsedRealtime(), if (asked != 0L) "start" else if (SystemClock.elapsedRealtime() - jumped < 2000) "jump" else "dry", seconds)
+    }
+    private fun heardAgain(end: String) {
+        val h = hush ?: return
+        hush = null
+        val after = (SystemClock.elapsedRealtime() - h.since) / 1000.0
+        // A start is logged by itself, and nobody hears a moment.
+        if (!h.said && (h.why != "dry" || after <= 0.3) || h.why == "start" && end == "back") return
+        log("heard") { put("why", h.why); put("second", h.second); put("after", after); put("end", end) }
+    }
+    /** Something for the log on this phone. */
+    fun log(what: String, more: JsonObjectBuilder.() -> Unit = {}) {
+        val q = song; val at = System.currentTimeMillis(); val net = m.net.name.lowercase(); val away = !m.shown
+        val kind = if (q != null && base.containsKey(q.id.toString())) "smaller" else if (q != null && m.downloads.file(q.track) != null) "here" else "whole"
+        m.scope.launch { m.engine.tell("log") { put("what", what); put("at", at); put("net", net); put("kind", kind); put("away", away); more() } }
+    }
 
     init {
         exo.addListener(object : androidx.media3.common.Player.Listener {
@@ -91,11 +114,16 @@ class Player(private val m: Music) {
             override fun onPlayWhenReadyChanged(on: Boolean, reason: Int) {
                 if (on == playing || song == null) return
                 playing = on
-                if (!on) note()
+                hurry(on)
+                if (!on) {
+                    note()
+                    heardAgain("left")
+                    if (reason == androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS || reason == androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) log("taken")
+                }
                 report()
             }
-            override fun onIsPlayingChanged(on: Boolean) { if (on) began(); tick(on) }
-            override fun onPlaybackStateChanged(state: Int) { wait(state == androidx.media3.common.Player.STATE_BUFFERING); if (state == androidx.media3.common.Player.STATE_ENDED && song != null) m.next() }
+            override fun onIsPlayingChanged(on: Boolean) { if (on) { heardAgain("back"); began() }; tick(on) }
+            override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_BUFFERING) hushed(); wait(state == androidx.media3.common.Player.STATE_BUFFERING); if (state == androidx.media3.common.Player.STATE_ENDED && song != null) m.next() }
             override fun onPlayerError(e: PlaybackException) = failed(e)
         })
     }
@@ -129,6 +157,7 @@ class Player(private val m: Music) {
         val was = song
         if (was != null && was.album.id != q.album.id) note()
         this.forward = forward
+        heardAgain("left")
         song = q
         turn++
         told = false
@@ -145,6 +174,7 @@ class Player(private val m: Music) {
             tidy()
         } else load(q, from)
         exo.play()
+        hurry(true)
         report()
         dress(q)
     }
@@ -163,6 +193,25 @@ class Player(private val m: Music) {
         tidy()
     }
 
+    /** The song has little in hand, so downloads leave the connection to it. */
+    @Volatile var hurried = false; private set
+    private var hurrying: Job? = null
+    private fun hurry(on: Boolean) {
+        hurrying?.cancel()
+        hurried = false
+        if (!on) return
+        hurrying = m.scope.launch {
+            while (true) {
+                val q = song ?: break
+                val ahead = (exo.bufferedPosition - exo.currentPosition) / 1000.0
+                val whole = m.downloads.file(q.track) != null || q.track.ms > 0 && seconds + ahead > q.track.ms / 1000.0 - 1.5
+                hurried = runCatching { m.engine.now<Boolean>("ahead") { put("seconds", ahead); put("whole", whole) } }.getOrDefault(false)
+                delay(1000)
+            }
+            hurried = false
+        }
+    }
+
     private var waiting: Job? = null
     /** It has run out of sound and waits for more. A broken connection is tried again and again meanwhile. */
     private fun wait(on: Boolean) {
@@ -173,12 +222,13 @@ class Player(private val m: Music) {
                 delay(1000)
                 val q = song ?: return@launch
                 if (!playing) continue
+                hush?.takeIf { !it.said }?.let { h -> h.said = true; log("quiet") { put("why", h.why); put("second", h.second) } }
                 // Begun on Wi-Fi, and too large for the mobile connection it's on now.
                 if (n >= 3 && !m.offline && !base.containsKey(q.id.toString()) && m.downloads.file(q.track) == null && wantsSmall(q.track) != (q.track.id in other)) load(q, seconds)
-                if (n >= 15 && m.offline && upcoming != null) { m.next(); return@launch }
+                if (n >= 15 && m.offline && upcoming != null) { heardAgain("next"); m.next(); return@launch }
             }
             // Music that comes back much later would be a surprise.
-            if (playing) exo.pause()
+            if (playing) { heardAgain("paused"); exo.pause() }
         }
     }
 
@@ -205,6 +255,8 @@ class Player(private val m: Music) {
     fun toggle() {
         if (song == null) return
         if (playing) { exo.pause() } else {
+            // The time spent paused isn't part of the wait.
+            if (asked != 0L) asked = SystemClock.elapsedRealtime()
             if (broken || exo.playerError != null) { broken = false; load(song!!, seconds) }
             PlayService.begin(m.app)
             exo.play()
@@ -218,14 +270,17 @@ class Player(private val m: Music) {
         val end = q.track.ms / 1000.0
         val at = to.coerceIn(0.0, max(0.0, end - 0.5))
         seconds = at
+        jumped = SystemClock.elapsedRealtime()
         if (base.containsKey(q.id.toString())) load(q, at) else exo.seekTo((at * 1000).toLong())
         report()
     }
 
     fun stop() {
         note()
+        heardAgain("left")
         song = null
         playing = false
+        hurry(false)
         seconds = 0.0
         exo.stop()
         exo.clearMediaItems()
@@ -282,6 +337,7 @@ class Player(private val m: Music) {
     private fun failed(e: PlaybackException) {
         val q = song ?: return
         val network = e.errorCode in 2000..2003
+        log("failed") { put("code", e.errorCode) }
         when {
             !network && tries++ < 1 -> { if (!other.add(q.track.id)) other.remove(q.track.id); load(q, seconds); exo.play() }
             m.offline && upcoming != null -> m.next()
@@ -295,7 +351,9 @@ class Player(private val m: Music) {
         val q = song ?: return
         tries = 0
         if (asked == 0L) return
-        startTimes += SystemClock.elapsedRealtime() - asked
+        val after = SystemClock.elapsedRealtime() - asked
+        startTimes += after
+        log("began") { put("after", after / 1000.0) }
         asked = 0
         m.noting(q, seconds)
         prepare()
