@@ -41,12 +41,23 @@ import SwiftUI
     @ObservationIgnored var parted: (Room) -> Void = { _ in }
     /// The Sonos app took the first room out, and another carries on: which one was it, and which is it now?
     @ObservationIgnored var heir: (Room, String) -> Room? = { _, _ in nil }
-    /// Another way to get a song than its own file on the server, from a given second. `from` is where its clock starts, for one that can only be played through.
+    /// Another way to get a song than its own file on the server, from a given second.
     /// `plain` asks for one that isn't made smaller, because that didn't work.
-    @ObservationIgnored var source: (_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, from: Double?)? = { _, _, _ in nil }
-    /// Where the song's own clock starts, when it can only be played through. To jump in it, it's asked for again.
-    @ObservationIgnored private var base: Double?
-    @ObservationIgnored private var nextBase: Double?
+    @ObservationIgnored var source: (_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, feed: Feed?)? = { _, _, _ in nil }
+    /// There has been no sound for a while. It says whether something else can play instead.
+    @ObservationIgnored var stranded: () -> Bool = { false }
+    /// The song has run out of sound and waits for more, or no longer does.
+    @ObservationIgnored var starved: (Bool) -> Void = { _ in }
+    /// The song, and the next one, when the server makes them smaller.
+    @ObservationIgnored private var feed: Feed?
+    @ObservationIgnored private var nextFeed: Feed?
+    private var base: Double? { feed?.from }
+    @ObservationIgnored private var minder: Task<Void, Never>?
+    /// How much of the song had arrived, when that last changed, and how long to wait for more before asking again.
+    @ObservationIgnored private var got = (0.0, when: ContinuousClock.now, patience: 6.0)
+    /// Seconds to have in hand before it goes on. Each time it runs out, more.
+    @ObservationIgnored private var enough = 3.0
+    @ObservationIgnored private var silent: ContinuousClock.Instant? { didSet { if (silent == nil) != (oldValue == nil) { starved(silent != nil) } } }
     @ObservationIgnored private var plain: Set<String> = []
     @ObservationIgnored var volume: Float { didSet { now.volume = volume; after.volume = volume; settings.set(volume, forKey: "volume") } }
     @ObservationIgnored private let engine: Engine
@@ -113,13 +124,12 @@ import SwiftUI
         leave()
         if nextID == s.track.id {
             swap(&now, &after)
-            base = nextBase
-        } else if let (item, from) = item(s.track) {
+            feed = nextFeed
+        } else if let (item, f) = item(s.track) {
             now.replaceCurrentItem(with: item)
-            base = from
+            feed = f
         }
-        after.replaceCurrentItem(with: nil)
-        nextID = nil
+        dropNext()
         song = s
         seconds = 0
         playing = true
@@ -178,10 +188,12 @@ import SwiftUI
     }
 
     private func jump(_ to: Double) {
-        if base != nil, let s = song { return load(s, at: to) }
+        // Past what has arrived, it's asked for again from there.
+        if let f = feed, let s = song, to < f.from || to > f.from + (f.fed?.seconds ?? 0) - 1 { return load(s, at: to) }
         jumping += 1
-        now.seek(to: CMTime(seconds: to, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            DispatchQueue.main.async { self?.jumping -= 1 }
+        let item = now.currentItem
+        now.seek(to: CMTime(seconds: to - (base ?? 0), preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async { if let self, self.now.currentItem === item { self.jumping = max(0, self.jumping - 1) } }
         }
     }
 
@@ -211,6 +223,8 @@ import SwiftUI
         settle()
         if room != nil { drop(room!) } else { leave() }
         now.replaceCurrentItem(with: nil)
+        feed = nil
+        dropNext()
         song = nil
         playing = false
         kept()
@@ -220,7 +234,7 @@ import SwiftUI
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
 
-    private func item(_ t: Track, at: Double = 0) -> (AVPlayerItem, Double?)? {
+    private func item(_ t: Track, at: Double = 0) -> (AVPlayerItem, Feed?)? {
         if let s = source(t, at, plain.contains(t.id)) { return s }
         nonisolated struct Stream: Decodable, Sendable { let url: URL, token: String }
         guard let s: Stream = try? engine.now("stream", ["part": t.part]) else { return nil }
@@ -234,7 +248,16 @@ import SwiftUI
         if let ending { NotificationCenter.default.removeObserver(ending) }
         ending = nil
         watch = []
+        minder?.cancel()
+        silent = nil
+        // One on a connection that's gone may never land.
+        jumping = 0
         now.pause()
+    }
+
+    private func dropNext() {
+        after.replaceCurrentItem(with: nil)
+        (nextFeed, nextID) = (nil, nil)
     }
 
     private func follow() {
@@ -242,38 +265,76 @@ import SwiftUI
             MainActor.assumeIsolated { if let self, self.playing, self.jumping == 0 { self.seconds = max(0, t.seconds + (self.base ?? 0)) } }
         }
         ending = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: now.currentItem, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // The server stopped sending it partway.
-                if self.base != nil, self.left > 8 { self.unmake() } else { self.skip(1) }
+            MainActor.assumeIsolated { self?.skip(1) }
+        }
+        (got, enough) = ((0, .now, 6), 3)
+        minder = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                self?.mind()
             }
         }
         watch = [now.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] p, _ in
             let started = p.timeControlStatus == .playing
             DispatchQueue.main.async { if started { self?.began() } }
         }]
-        guard base != nil, let item = now.currentItem else { return }
+        guard feed != nil, let item = now.currentItem else { return }
         watch.append(item.observe(\.status, options: [.initial, .new]) { [weak self] i, _ in
             let failed = i.status == .failed
             DispatchQueue.main.async { if failed, let self, self.now.currentItem === i { self.unmake() } }
         })
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(12))
-            guard let self, now.currentItem === item, playing, item.currentTime().seconds < 0.1 else { return }
-            unmake()
-        }
     }
 
+    /// The server couldn't make it smaller, so its own file has to do.
     private func unmake() {
         guard let s = song, plain.insert(s.track.id).inserted else { return skip(1) }
         load(s, at: seconds)
     }
 
-    /// Whether the next song is already loaded nearly to its end, so it plays without a connection.
-    func holds(_ t: Track) -> Bool {
-        guard nextID == t.id, let i = after.currentItem, let r = i.loadedTimeRanges.first?.timeRangeValue else { return false }
-        return r.end.seconds > Double(t.ms) / 1000 * 0.9
+    /// How far into a song is here, by the song's own clock, and whether that's to its end.
+    private func here(_ p: AVPlayer, _ f: Feed?, _ ms: Int) -> (to: Double, whole: Bool) {
+        if let f { return f.fed.map { (f.from + $0.seconds, $0.done) } ?? (0, false) }
+        guard let i = p.currentItem else { return (0, false) }
+        if (i.asset as? AVURLAsset)?.url.isFileURL == true { return (Double(ms) / 1000, true) }
+        let to = loaded(i)
+        return (to, to > Double(ms) / 1000 - 1)
     }
+
+    private func loaded(_ i: AVPlayerItem) -> Double {
+        let at = i.currentTime().seconds
+        return i.loadedTimeRanges.map(\.timeRangeValue).last { $0.start.seconds <= at + 1 }?.end.seconds ?? 0
+    }
+
+    /// Once a second. Apple's player tries a broken connection once more and then stays silent, without saying so, so this asks for the song again.
+    private func mind() {
+        guard let s = song, room == nil, playing else { return silent = nil }
+        prepare()
+        let to = here(now, feed, s.track.ms).to
+        if to != got.0 { got = (to, .now, 6) }
+        if now.timeControlStatus == .playing { return silent = nil }
+        let i = now.currentItem, hand = i?.status == .readyToPlay ? loaded(i!) - i!.currentTime().seconds : 0
+        // Something other than this app paused it, so it isn't this app's to start again.
+        if now.timeControlStatus == .paused, hand > 1 { return silent = nil }
+        let since = silent ?? .now
+        silent = since
+        // Left alone, it can wait for most of the song.
+        if hand > max(0.5, min(enough, left - 1)) {
+            enough = min(20, enough * 2)
+            return now.playImmediately(atRate: 1)
+        }
+        if .now - since > .seconds(15), stranded() { return skip(1) }
+        // Music that comes back much later would be a surprise.
+        if .now - since > .seconds(120) { return toggle() }
+        guard feed == nil, .now - since > .seconds(1.5), .now - got.when > .seconds(got.patience) else { return }
+        let patience = min(20, got.patience * 1.5), was = silent
+        load(s, at: seconds)
+        got.patience = patience
+        silent = was
+    }
+
+    /// Whether the next song is already loaded nearly to its end, so it plays without a connection.
+    func holds(_ t: Track) -> Bool { nextID == t.id && here(after, nextFeed, t.ms).to > Double(t.ms) / 1000 * 0.9 }
 
     private func began() {
         guard let asked else { return }
@@ -299,16 +360,17 @@ import SwiftUI
         counted(s, true)
     }
 
-    /// Loads the start of whatever comes next. Called again when the queue changes.
+    /// Loads whatever comes next. Called again when the queue changes, and while a song plays.
+    /// On a weak signal two at once are more than it can carry, so the song that's playing goes first.
     func prepare() {
-        guard song != nil, asked == nil else { return }
+        guard let s = song, asked == nil else { return }
         if room != nil { return fill() }
-        let t = upcoming()
-        guard t?.id != nextID else { return }
-        let i = t.flatMap { item($0) }
-        after.replaceCurrentItem(with: i?.0)
-        nextBase = i?.1
-        nextID = t?.id
+        let t = upcoming(), (to, whole) = here(now, feed, s.track.ms), ahead = to - seconds
+        if nextID != nil, t?.id != nextID || after.currentItem?.status == .failed { dropNext() }
+        if let t, nextID != nil, !whole, ahead < 10, left > 20, !here(after, nextFeed, t.ms).whole { dropNext() }
+        guard let t, nextID == nil, whole || ahead > 60 || left < 20, let (i, f) = item(t) else { return }
+        after.replaceCurrentItem(with: i)
+        (nextFeed, nextID) = (f, t.id)
     }
 
     /// Gives the room everything that follows. A long list goes in parts, with other orders in between.
@@ -356,7 +418,7 @@ import SwiftUI
         aim = nil
         waiting = false
         cold = true
-        nextID = nil
+        dropNext()
         given = nil
         listener?.cancel()
         if let awake { ProcessInfo.processInfo.endActivity(awake) }
@@ -369,7 +431,9 @@ import SwiftUI
         switch old {
         case .here:
             leave()
-            for p in [now, after] { p.replaceCurrentItem(with: nil) }
+            now.replaceCurrentItem(with: nil)
+            feed = nil
+            dropNext()
         case .room(let r): release(r)
         case nil: break
         }
@@ -388,16 +452,19 @@ import SwiftUI
         leave()
         let i = item(s.track, at: at)
         now.replaceCurrentItem(with: i?.0)
-        base = i?.1
-        if base == nil { jump(at) }
+        feed = i?.1
+        if feed == nil { jump(at) }
         follow()
         if playing { now.playImmediately(atRate: 1) }
         prepare()
     }
 
+    /// The server is somewhere else, or songs have to be another size.
     func moved() {
-        nextID = nil
-        if room == nil, playing, let s = song, now.timeControlStatus != .playing { load(s, at: seconds) } else { prepare() }
+        let _: Done? = try? engine.now("feed_again")
+        // One that's all here stays, whatever its size.
+        if let t = upcoming(), nextID == t.id, here(after, nextFeed, t.ms).whole {} else { dropNext() }
+        if room == nil, playing, feed == nil, let s = song, now.timeControlStatus != .playing { load(s, at: seconds) } else { prepare() }
     }
 
     /// Before quitting. A room that's playing carries on with everything that follows. One that isn't is let go of, and the key comes off it.

@@ -380,6 +380,16 @@ impl Client {
         format!("/music/:/transcode/universal/start.mp3?path=%2Flibrary%2Fmetadata%2F{track}&mediaIndex=0&partIndex=0&protocol=http&directPlay=0&directStream=0&musicBitrate=320&maxAudioBitrate=320&offset={}&session={session}&X-Plex-Client-Identifier={}&X-Plex-Product=Monorail&X-Plex-Platform=Chrome&X-Plex-Client-Profile-Extra=add-transcode-target%28type%3DmusicProfile%26context%3Dstreaming%26protocol%3Dhttp%26container%3Dmp3%26audioCodec%3Dmp3%29&", at.floor() as u64, self.id)
     }
 
+    /// A song made smaller, from the second `at` is in. `start` is how long the server may take over the beginning, and `long` over all of it.
+    pub fn smaller(&self, s: &Server, track: &str, at: f64, start: Duration, long: Duration) -> Result<impl std::io::Read + Send + use<>> {
+        if !track.bytes().all(|b| b.is_ascii_digit()) { return Err("status 400".into()) }
+        // Each has its own session, or asking for the next song would end this one.
+        let path = self.converted(track, at, &format!("tinytunes-{track}-{}", crate::nanos()));
+        let r = self.agent.get(format!("{}{}", s.url, path.trim_end_matches('&'))).config().timeout_global(Some(long)).timeout_recv_response(Some(start)).build()
+            .header("X-Plex-Token", &s.token).call().map_err(|e| if matches!(e, ureq::Error::TooManyRedirects) { "status 302".into() } else { fail(e) })?;
+        Ok(r.into_body().into_reader())
+    }
+
     pub fn music(&self, url: &str, token: &str) -> Result<Vec<Music>> {
         let v: Value = self.get(&format!("{url}/library/sections"), Some(token))?;
         v["MediaContainer"]["Directory"].as_array().into_iter().flatten().filter(|d| d["type"] == "artist")

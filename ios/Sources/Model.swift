@@ -36,6 +36,7 @@ import SwiftUI
             announce(Say.downloadedThing(t.title))
         }
         speakers.stays = true
+        player.starved = { [weak self] in self?.stayAwake($0) }
         player.kept = { [kept = player.kept, weak self] in kept(); self?.lock?.changed(); self?.widgets.changed() }
         speakers.places = { [weak self] in self?.net == .wifi ? await Nearby.look() : [] }
         pretend()
@@ -79,15 +80,12 @@ import SwiftUI
         }
     }
 
-    private nonisolated struct Stream: Decodable, Sendable { let url: URL, token: String }
-
     /// On mobile data, a smaller song than the server's own file.
-    override func source(_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, from: Double?)? {
+    override func source(_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, feed: Feed?)? {
         if let here = super.source(t, at, plain) { return here }
         // Songs that are already that small are sent as they are.
-        guard net == .mobile, savesData, !plain, t.kbps.map({ $0 > 330 }) ?? (lists.byID[t.album]?.lossless == true),
-              let s: Stream = try? engine.now("small_stream", ["track": t.id, "at": at]) else { return nil }
-        return (AVPlayerItem(asset: AVURLAsset(url: s.url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["X-Plex-Token": s.token]])), at.rounded(.down))
+        guard net == .mobile, savesData, !plain, t.kbps.map({ $0 > 330 }) ?? (lists.byID[t.album]?.lossless == true), let f = Feed(t, at: at, engine) else { return nil }
+        return (AVPlayerItem(asset: f.asset), f)
     }
 
     func refuse(_ v: UIView?) {
@@ -379,6 +377,17 @@ import SwiftUI
             guard let i = await art.load(s.album, ArtStore.large), player.song?.album.id == s.album.id else { return }
             MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork] = Device.picture(i)
         }
+    }
+
+    @ObservationIgnored private var task = UIBackgroundTaskIdentifier.invalid
+    /// iOS only leaves the app running out of sight while there's sound. This buys about half a minute to get more of it.
+    private func stayAwake(_ on: Bool) {
+        let was = task
+        task = .invalid
+        if on {
+            task = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.stayAwake(false) } }
+        }
+        if was != .invalid { UIApplication.shared.endBackgroundTask(was) }
     }
 
     private func pause() { if player.playing, player.room == nil { player.toggle() } }

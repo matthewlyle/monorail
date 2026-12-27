@@ -24,6 +24,7 @@ Status: agreed by Matt, 22 December 2026, who asked for it to be built the same 
 - For Matt and a few friends. **Decided.** They get a file to install, not a store page.
 - A recent Pixel first. Other phones get support when a tester needs it. **Decided.**
 - Upright only on phones. Lyrics are left out, as elsewhere. Android's player joins songs without a gap by itself.
+- A weak or broken connection is handled as on the iPhone ([iphone.md](iphone.md#streaming)).
 
 ## What stays and what becomes Android's
 

@@ -143,7 +143,16 @@ A light tap you can feel marks adding to the queue, picking up a song to move it
 
 - On Wi-Fi, the original file. On mobile data, a 320 kbps version made by the server, with a switch to turn that off. **Decided.** Songs that are already that small are sent as they are.
 - A downloaded song always plays from the phone.
-- You can't jump around freely in a song the server is converting, so it's sent again from the new place. The Mac app already does this for Sonos.
+- You can't jump around freely in a song the server is converting, so it's sent again from the new place, unless that part is already here. The Mac app already does this for Sonos.
+
+**When the connection is weak or drops,** on the iPhone and Android:
+
+- The song that's playing comes first. The next one waits until this one is all here, is a minute ahead, or has 20 seconds left.
+- A song that breaks off carries on where it stopped once the connection is back. It never starts over, and the queue stays as it is.
+- The engine fetches a song the server is converting, and the player reads it from a file as it grows (`engine/src/feed.rs`). Neither system's player can pick one of these up again after a break.
+- A song begun on Wi-Fi changes to the smaller version if it runs dry on mobile data.
+- After 15 seconds of silence with no connection, a downloaded song plays if there's one to go to. After 2 minutes of silence the music pauses, so it doesn't start by surprise much later.
+- If the server won't convert a song, the original plays.
 
 ## Listening shared with the Mac
 
@@ -276,7 +285,7 @@ Not confirmed:
 
 - **The zoom may not match the Mac's.** Apple's grows a whole page out of the cover. Lined up on the cover it should look right, but swiping to another record and then closing has to land on the new cover. If it doesn't feel right, we build our own, as on the Mac.
 - **Swipes can clash.** Down closes Room, scrolls the songs and closes the queue. Sideways changes the record, and from the left edge goes back. The mockups should settle this.
-- **The gap between songs with the phone locked.** If nothing is ready in time, iOS could pause the app there. The next song is already loaded ahead, and this needs testing on a weak signal.
+- **The gap between songs with the phone locked.** If nothing is ready in time, iOS could pause the app there. The next song is loaded ahead when the connection allows it. In the simulator, music came back by itself after 20 seconds with no signal in the background. That still needs trying on a real phone, locked.
 - **The key for streaming** goes to Apple's player through an option that isn't in Apple's public headers. It works on the Mac today. If it stops, the app has to fetch the sound itself.
 - **Converted songs** from Matt's real server haven't been tried, on Mac or iPhone.
 - **Speed.** Colours should take under 5 ms a cover on iPhone, which hasn't been measured. The first launch prepares nearly 1,000 covers. Away from Wi-Fi it only gets the ones on Home and those you scroll to.

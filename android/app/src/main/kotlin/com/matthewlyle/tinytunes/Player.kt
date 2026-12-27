@@ -17,6 +17,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -44,12 +45,18 @@ class Player(private val m: Music) {
     /** The key for each server address. It goes in a header, never in the address, and only to that server. */
     private val keys = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun place(u: Uri) = "${u.scheme}://${u.authority}"
-    private val source = ResolvingDataSource.Factory(DefaultDataSource.Factory(m.app, http)) { d: DataSpec ->
-        val k = keys[place(d.uri)]
-        if (k == null) d else d.withAdditionalHeaders(mapOf("X-Plex-Token" to k, "X-Plex-Product" to Say.app))
+    /** Where the server is now. A song that was begun at another address carries on from this one. */
+    @Volatile private var here: String? = null
+    private val web = ResolvingDataSource.Factory(DefaultDataSource.Factory(m.app, http)) { d: DataSpec ->
+        val was = place(d.uri)
+        val at = here?.takeIf { keys.containsKey(was) } ?: was
+        val k = keys[at]
+        if (k == null) d else d.withUri(Uri.parse(at + d.uri.toString().removePrefix(was))).withAdditionalHeaders(mapOf("X-Plex-Token" to k, "X-Plex-Product" to Say.app))
     }
-    val exo: ExoPlayer = ExoPlayer.Builder(m.app).setMediaSourceFactory(DefaultMediaSourceFactory(source))
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 250, 1500).setTargetBufferBytes(48 shl 20).build())
+    private val feeds = Feeds(m.engine)
+    private val source = DataSource.Factory { Either(web.createDataSource(), FeedSource(m.engine, feeds)) }
+    val exo: ExoPlayer = ExoPlayer.Builder(m.app).setMediaSourceFactory(DefaultMediaSourceFactory(source).setLoadErrorHandlingPolicy(Patient))
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 120_000, 250, 3000).setTargetBufferBytes(48 shl 20).build())
         // It pauses for calls, and when headphones come out.
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build().apply {
@@ -88,7 +95,7 @@ class Player(private val m: Music) {
                 report()
             }
             override fun onIsPlayingChanged(on: Boolean) { if (on) began(); tick(on) }
-            override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_ENDED && song != null) m.next() }
+            override fun onPlaybackStateChanged(state: Int) { wait(state == androidx.media3.common.Player.STATE_BUFFERING); if (state == androidx.media3.common.Player.STATE_ENDED && song != null) m.next() }
             override fun onPlayerError(e: PlaybackException) = failed(e)
         })
     }
@@ -99,14 +106,17 @@ class Player(private val m: Music) {
             .setDurationMs(t.ms).setArtworkUri(m.art.file(q.album, Art.LARGE)?.let(Uri::fromFile)).build())
         base.remove(q.id.toString())
         m.downloads.file(t)?.let { return b.setUri(Uri.fromFile(it)).build() }
-        val small = wantsSmall(t) != (t.id in other)
-        val s = runCatching {
-            if (small) m.engine.now<Stream>("small_stream") { put("track", t.id); put("at", at) } else m.engine.now("stream") { put("part", t.part) }
-        }.getOrElse { Stream("https://127.0.0.1/none", "") }
-        if (s.token.isNotEmpty()) keys[place(Uri.parse(s.url))] = s.token
-        if (small) base[q.id.toString()] = kotlin.math.floor(at)
+        if (wantsSmall(t) != (t.id in other)) {
+            base[q.id.toString()] = kotlin.math.floor(at)
+            return b.setUri(Feeds.uri(t, at)).build()
+        }
+        val s = runCatching { m.engine.now<Stream>("stream") { put("part", t.part) } }.getOrElse { Stream("https://127.0.0.1/none", "") }
+        if (s.token.isNotEmpty()) place(Uri.parse(s.url)).let { keys[it] = s.token; here = it }
         return b.setUri(s.url).build()
     }
+
+    /** Gives up the ones that aren't in the player any more. */
+    private fun tidy() = feeds.keep((0 until exo.mediaItemCount).mapNotNull { exo.getMediaItemAt(it).localConfiguration?.uri }.toSet())
 
     /** On mobile data, unless the song is already that small. Android can't play Apple Lossless either. */
     private fun wantsSmall(t: Track): Boolean {
@@ -132,6 +142,7 @@ class Player(private val m: Music) {
         if (from == 0.0 && n?.mediaId == q.id.toString() && exo.playerError == null) {
             exo.seekToNextMediaItem()
             exo.removeMediaItems(0, exo.currentMediaItemIndex)
+            tidy()
         } else load(q, from)
         exo.play()
         report()
@@ -149,6 +160,26 @@ class Player(private val m: Music) {
         val i = item(q, at)
         exo.setMediaItem(i, if (base.containsKey(i.mediaId)) 0L else (at * 1000).toLong())
         exo.prepare()
+        tidy()
+    }
+
+    private var waiting: Job? = null
+    /** It has run out of sound and waits for more. A broken connection is tried again and again meanwhile. */
+    private fun wait(on: Boolean) {
+        waiting?.cancel()
+        if (!on) return
+        waiting = m.scope.launch {
+            for (n in 1..120) {
+                delay(1000)
+                val q = song ?: return@launch
+                if (!playing) continue
+                // Begun on Wi-Fi, and too large for the mobile connection it's on now.
+                if (n >= 3 && !m.offline && !base.containsKey(q.id.toString()) && m.downloads.file(q.track) == null && wantsSmall(q.track) != (q.track.id in other)) load(q, seconds)
+                if (n >= 15 && m.offline && upcoming != null) { m.next(); return@launch }
+            }
+            // Music that comes back much later would be a surprise.
+            if (playing) exo.pause()
+        }
     }
 
     private fun moveOn(item: MediaItem?) {
@@ -165,6 +196,7 @@ class Player(private val m: Music) {
         forward = true
         asked = SystemClock.elapsedRealtime()
         if (exo.currentMediaItemIndex > 0) exo.removeMediaItems(0, exo.currentMediaItemIndex)
+        tidy()
         began()
         report()
         dress(q)
@@ -176,6 +208,7 @@ class Player(private val m: Music) {
             if (broken || exo.playerError != null) { broken = false; load(song!!, seconds) }
             PlayService.begin(m.app)
             exo.play()
+            wait(exo.playbackState == androidx.media3.common.Player.STATE_BUFFERING)
         }
     }
     fun pause() { exo.pause() }
@@ -196,8 +229,10 @@ class Player(private val m: Music) {
         seconds = 0.0
         exo.stop()
         exo.clearMediaItems()
+        tidy()
         base.clear()
         keys.clear()
+        here = null
         report()
     }
 
@@ -227,11 +262,14 @@ class Player(private val m: Music) {
         if (has == u?.id?.toString() || exo.mediaItemCount == 0 || q !== m.song) return
         if (has != null) exo.removeMediaItems(i, exo.mediaItemCount)
         if (u != null) exo.addMediaItem(item(u))
+        tidy()
     }
 
     /** The server is somewhere else, or the next song has to be another size. */
     fun moved() {
         if (song == null) return
+        m.engine.now<Boolean?>("feed_again")
+        runCatching { m.engine.now<Stream>("stream") { put("part", "/") } }.getOrNull()?.let { s -> place(Uri.parse(s.url)).let { keys[it] = s.token; here = it } }
         val i = exo.currentMediaItemIndex + 1
         if (exo.mediaItemCount > i) exo.removeMediaItems(i, exo.mediaItemCount)
         prepare()

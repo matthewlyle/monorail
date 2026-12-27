@@ -11,6 +11,7 @@ Paths are from the top of the repo.
 - `docs/`: this file, what the app does (`app.md`), how its colours work (`colour.md`), and the plans for iPhone (`iphone.md`) and Android (`android.md`).
 - `mockups/`, which the docs mention, isn't here, because the mockups are full of real album covers.
 - `tools/fake_plex.py`: a stand-in Plex server for tests.
+- `tools/bad_line.py`: puts a slow, silent or broken connection between an app and that server. The top of the file says how.
 - `tools/check.sh`: run before committing. It builds every app, tests the engine and checks the table.
 - `tools/release.sh`: makes a version for other people. `--publish` puts it on GitHub, where everyone's app finds it.
 - `tools/check_shared.sh`: checks that the files the Mac and iPhone apps share still compile for iPhone.

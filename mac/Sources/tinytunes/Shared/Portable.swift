@@ -22,8 +22,6 @@ import Observation
     override var mayCover: Bool { net == .wifi }
     @ObservationIgnored private let paths = NWPathMonitor()
     @ObservationIgnored private var settling: Task<Void, Never>?
-    /// The song broke off, so playing again has to load it again.
-    @ObservationIgnored private var broken = false
 
     override init() {
         super.init()
@@ -34,11 +32,8 @@ import Observation
             DispatchQueue.main.async { self?.reached(n) }
         }
         paths.start(queue: .main)
-        NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] n in
-            let code = (n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.code ?? 0
-            log.error("song broke off: \(code)")
-            MainActor.assumeIsolated { self?.brokeOff() }
-        }
+        // Without a connection, songs that are here follow.
+        player.stranded = { [weak self] in self.map { s in s.offline && (s.queue + s.after).contains { s.canPlay($0.track) } } ?? false }
     }
 
     // MARK: The connection
@@ -89,25 +84,8 @@ import Observation
     // MARK: Playing
 
     /// A song from this device. Nil for the one on the server.
-    func source(_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, from: Double?)? {
+    func source(_ t: Track, _ at: Double, _ plain: Bool) -> (item: AVPlayerItem, feed: Feed?)? {
         downloads.file(t).map { (AVPlayerItem(url: $0), nil) }
-    }
-
-    private func brokeOff() {
-        guard player.room == nil else { return }
-        if offline, (queue + after).contains(where: { canPlay($0.track) }) { return player.skip(1) }
-        if player.playing { player.toggle() }
-        broken = true
-    }
-
-    override func follow() {
-        super.follow()
-        broken = false
-    }
-
-    override func toggle() {
-        super.toggle()
-        if broken, player.playing { broken = false; player.moved() }
     }
 
     /// Without a connection, a song that has already loaded still plays. Choosing to be offline leaves that out.
@@ -259,7 +237,6 @@ import Observation
     override func perksChanged() { downloads.retry() }
 
     override func switched() {
-        broken = false
         // Signing out leaves nothing behind. Another library shows its own downloads.
         if stage == .ready { downloads.open() } else { downloads.clear(); staysOffline = false }
     }

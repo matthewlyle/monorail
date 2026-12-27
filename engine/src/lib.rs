@@ -4,6 +4,7 @@ mod album;
 mod artist;
 pub mod colour;
 mod desk;
+mod feed;
 mod genre;
 pub mod home;
 mod keep;
@@ -141,7 +142,8 @@ pub struct Engine {
     dir: PathBuf,
     client: Client,
     speakers: Arc<sonos::Speakers>,
-    server: RwLock<Option<Server>>,
+    server: Arc<RwLock<Option<Server>>>,
+    feeds: feed::Feeds,
     library: RwLock<Library>,
     /// Made when it's first needed, because a large library's takes a while. Locked after the library.
     index: RwLock<Option<search::Index>>,
@@ -235,8 +237,14 @@ enum Request {
     /// The colours of these albums, worked out now if they have to be.
     Colours { albums: HashSet<String> },
     Stream { part: String },
-    /// A song the server makes smaller as it sends it, from a given second. It can't be moved around in.
-    SmallStream { track: String, at: f64 },
+    /// A song the server makes smaller as it sends it, from a given second. It's fetched into a file, whose place and number are the reply.
+    /// Give it up with `FeedStop`, which deletes the file.
+    Feed { track: String, at: f64, ms: u64 },
+    /// How much of it is there.
+    Fed { id: u64 },
+    /// The phone is on another network, or the server is somewhere else.
+    FeedAgain,
+    FeedStop { id: u64 },
     /// The Sonos rooms at home. The calls after it are about one of them.
     /// `at` is where the app has found speakers, for a phone, which isn't allowed to ask the whole network.
     Rooms { at: Option<Vec<String>> },
@@ -355,7 +363,8 @@ impl Engine {
             live: Arc::new(live::Live::new(client.clone())),
             client,
             speakers,
-            server: RwLock::new(None),
+            server: Arc::default(),
+            feeds: feed::Feeds::new(dir.join("feeds")),
             library: RwLock::new(library),
             palettes: RwLock::new(palettes),
             heard: RwLock::new(read(&dir.join("heard.json")).unwrap_or_default()),
@@ -949,14 +958,13 @@ impl Engine {
                 if !part.starts_with('/') { return Err("bad part".into()) }
                 Ok(json!({ "url": format!("{}{part}", s.url), "token": s.token }))
             }
-            Request::SmallStream { track, at } => {
-                let s = self.server()?;
-                if !track.bytes().all(|b| b.is_ascii_digit()) { return Err("bad track".into()) }
-                // Each has its own session, or asking for the next song would end this one.
-                let session = format!("tinytunes-{track}-{}", SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
-                let path = self.client.converted(&track, at.max(0.0), &session);
-                Ok(json!({ "url": format!("{}{}", s.url, path.trim_end_matches('&')), "token": s.token }))
+            Request::Feed { track, at, ms } => {
+                self.server()?;
+                self.feeds.start(&self.client, &self.server, track, at, ms).map(|(id, path)| json!({ "id": id, "path": path }))
             }
+            Request::Fed { id } => self.feeds.look(id).map_or(Err("gone".into()), |f| v(serde_json::to_value(f))),
+            Request::FeedAgain => { self.feeds.again(); Ok(Value::Null) }
+            Request::FeedStop { id } => { self.feeds.stop(id); Ok(Value::Null) }
             _ => Err("not here".into()),
         }
     }
