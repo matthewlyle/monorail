@@ -395,7 +395,7 @@ The server is reached at its home address whenever that answers, and at one that
 - **AppKit and Core Animation:** the window, the grid, and every cover and colour that moves. macOS draws these itself, so they stay smooth while the app is busy. SwiftUI alone was tried first, and about a quarter of the frames came late when opening an album.
 - **SwiftUI:** words, buttons and glass.
 - Covers are prepared in the background in the screen's own pixel layout and colours. Without that, macOS converts each one as it appears, so scrolling stutters, and keeps both copies, which more than doubles the memory.
-- When an album opens or changes, the cover sets off first. The words are built while they're hidden.
+- When an album opens or changes, the cover sets off first. The words are built while they're hidden. The old list of songs keeps its own colours as it goes: recolouring every row on every frame made the rest stutter.
 
 Measured on Matt's Mac on 21 December 2026, against a stand-in server on the same machine:
 

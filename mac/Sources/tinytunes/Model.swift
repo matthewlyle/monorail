@@ -13,6 +13,8 @@ import SwiftUI
     private(set) var keys: [Int] = []
     /// The album whose cover and colours fill Room. In a playlist it changes with the song.
     private(set) var face: Album?
+    /// Whose colours the list of songs is in. It lags behind `face`, so a list on its way out keeps its own.
+    private(set) var lead: Album?
     private(set) var pick = 0
     var size = CGSize(width: 1100, height: 740)
 
@@ -337,7 +339,7 @@ import SwiftUI
     override func switched() {
         super.switched()
         words?.cancel()
-        (shown, reading, face, tracks, pick) = (nil, nil, nil, [], 0)
+        (shown, reading, face, lead, tracks, pick) = (nil, nil, nil, nil, [], 0)
         (isOpen, hushed, queueOpen, searching, query, hits) = (false, false, false, false, "", [])
         (nowRecord, flying, fromBar, titleFlying) = (nil, nil, false, false)
         speakers.show(false)
@@ -585,6 +587,7 @@ import SwiftUI
             self.shown = nil
             self.reading = nil
             self.face = nil
+            self.lead = nil
             self.tracks = []
         }
         if origin == nil, !fromBar { origin = v.pages.current.find(r) }
@@ -630,6 +633,7 @@ import SwiftUI
         words?.cancel()
         guard let r = shown, reading != r || hushed else { return }
         reading = r
+        lead = face
         hushed = false
         tracks = songs(r)
         keys = fresh(tracks.count)
@@ -642,6 +646,7 @@ import SwiftUI
         guard isOpen, let r = shown, tracks.indices.contains(pick), let a = lists.byID[tracks[pick].album], a != face else { return }
         view?.change(to: picture(r, a), wash: a, side: side)
         face = a
+        lead = a
     }
 
     func choose(_ i: Int) {

@@ -21,12 +21,8 @@ struct Words: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let r = model.reading, let a = model.face {
-                ZStack(alignment: .topLeading) {
-                    Transport(album: a, place: place)
-                    Songs(record: r, album: a, place: place)
-                }
-                .foregroundStyle(model.colours(a).ink)
-                .animation(.easeOut(duration: 0.2), value: a.id)
+                Transport(album: a, place: place).foregroundStyle(model.colours(a).ink).animation(.easeOut(duration: 0.2), value: a.id)
+                Songs(record: r, album: model.lead ?? a, place: place)
             }
         }
     }
@@ -72,6 +68,7 @@ private struct Songs: View {
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { hand.scrolled = $1; hand.follow(model.tracks.count) }
             .scrollIndicators(.never)
             .mask(LinearGradient(stops: [.init(color: .clear, location: clear * 0.2), .init(color: .black, location: clear), .init(color: .black, location: 0.78), .init(color: .clear, location: 0.94)], startPoint: .top, endPoint: .bottom))
+            .foregroundStyle(c.ink).animation(.easeOut(duration: 0.2), value: album.id)
             .onChange(of: model.pick) { _, i in
                 guard model.keys.indices.contains(i), hand.key == nil, !model.isEditing else { return }
                 withAnimation(.smooth42) { proxy.scrollTo(model.keys[i], anchor: i < 3 ? .bottom : nil) }
