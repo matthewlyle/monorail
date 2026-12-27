@@ -70,8 +70,8 @@ final class ArtStore {
     @concurrent static func decode(_ path: String) async -> CGImage? {
         guard let s = CGImageSourceCreateWithURL(URL(filePath: path) as CFURL, nil) else { return nil }
         guard let i = CGImageSourceCreateImageAtIndex(s, 0, nil) else { return nil }
-        // Redrawn in the screen's own pixel layout, or macOS converts it on the main thread as it appears and scrolling stutters.
-        guard let c = CGContext(data: nil, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        // Redrawn in the screen's own pixel layout and colours, or macOS converts it on the main thread as it appears and scrolling stutters.
+        guard let c = CGContext(data: nil, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: 0, space: Device.colours.withLock { $0 },
                                 bitmapInfo: Pixels.solid.rawValue) else { return i }
         c.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
         return c.makeImage()

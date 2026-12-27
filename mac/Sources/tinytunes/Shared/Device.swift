@@ -1,5 +1,6 @@
 import MediaPlayer
 import SwiftUI
+import Synchronization
 
 /// The few things that differ between the Mac, iPhone and iPad in the files they share.
 enum Device {
@@ -12,6 +13,9 @@ enum Device {
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
     static let name = isPad ? "iPad" : "iPhone", icon = isPad ? "ipad" : "iphone"
     #endif
+
+    /// The colours covers are kept in. On a Mac, any but the screen's own make macOS keep a second copy of each cover, converted on the main thread.
+    nonisolated static let colours = Mutex(CGColorSpace(name: CGColorSpace.sRGB)!)
 
     /// VoiceOver takes longer to get to something.
     static var isRead: Bool {

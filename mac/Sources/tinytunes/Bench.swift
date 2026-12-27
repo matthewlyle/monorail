@@ -8,9 +8,24 @@ final class Bench: NSObject {
     private var last = 0.0, gaps: [Double] = [], due = 0.0
 
     @objc private func tick(_ l: CADisplayLink) {
-        if last > 0 { gaps.append((l.timestamp - last) * 1000) }
+        if last > 0 { gaps.append((l.timestamp - last) * 1000) } else { Bench.note("first frame") }
         last = l.timestamp
         due = l.duration * 1000
+    }
+
+    /// When things happened while the app opened, in ms since macOS started it.
+    private static var notes: [(String, Double)] = []
+    static func note(_ n: String) {
+        guard ProcessInfo.processInfo.environment["TINYTUNES_BENCH"] != nil else { return }
+        var i = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&mib, 4, &i, &size, nil, 0) == 0 else { return }
+        let t = i.kp_proc.p_starttime
+        notes.append((n, (Date.now.timeIntervalSince1970 - Double(t.tv_sec) - Double(t.tv_usec) / 1e6) * 1000))
+    }
+    private static func memory() -> Int {
+        var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+        return Int(i.phys_footprint >> 20)
     }
 
     private func part(_ name: String, _ f: () async -> Void) async {
@@ -47,8 +62,38 @@ final class Bench: NSObject {
 
     private static func wait(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
 
+    /// How long opening takes, what it's made of, and what the main thread does while the library is checked.
+    /// Run it twice: the first run has nothing saved.
+    @_optimize(none) private static func launch(_ m: Model, _ b: Bench) async {
+        watch(); marked = CACurrentMediaTime()
+        func since(_ t: Double) -> String { String(format: "%.1f", (CACurrentMediaTime() - t) * 1000) }
+        let limit = CACurrentMediaTime() + 60
+        while m.isEmptyLibrary, CACurrentMediaTime() < limit { await wait(5) }
+        note("albums in memory")
+        let first = m.view!.pages.current.shelves.first?.entries.prefix(6).compactMap(\.covers.first).filter { $0.thumb != nil } ?? []
+        while !first.allSatisfy({ m.art.ready($0, ArtStore.small) != nil }), CACurrentMediaTime() < limit { await wait(5) }
+        note("Home's first covers")
+        await wait(500)
+        while m.isUpdating, CACurrentMediaTime() < limit { await wait(20) }
+        note("checked with the server")
+        await wait(2500)
+        for (n, t) in notes { print("  \(n): \(Int(t)) ms") }
+        print("busy after opening \(stretches.map { "\(Int($0.ms)) at \(Int($0.at))" }), late \(b.gaps.filter { $0 > b.due * 1.5 }.count) of \(b.gaps.count), memory \(memory()) MB")
+        func cost(_ n: String, _ f: () -> Void) { var l: [Double] = []; for _ in 0..<5 { let t = CACurrentMediaTime(); f(); l.append((CACurrentMediaTime() - t) * 1000) }; print("  \(n): \(String(format: "%.1f", l.sorted()[2])) ms") }
+        cost("reading the library from the engine") { _ = try? m.engine.now("library") as Library }
+        cost("indexing it") { _ = Lists(m.lists.library) }
+        cost("comparing it") { let l = m.lists.library; _ = l == (try? m.engine.now("library")) }
+        cost("colours") { _ = try? m.engine.now("palettes") as [String: Colours] }
+        cost("Home") { _ = try? m.engine.now("home") as HomeList }
+        for (n, l) in [("albums", PageList.albums), ("artists", .artists), ("playlists", .playlists), ("collections", .collections)] { cost("listing \(n)") { _ = m.entries(l, .artist) } }
+        cost("albums by last played") { _ = m.entries(.albums, .played) }
+        cost("filling every page") { m.fill() }
+        NSApp.terminate(nil)
+    }
+
     /// Not optimised: it only gives orders, and optimising something this long makes every build take minutes.
     @_optimize(none) private static func drive(_ m: Model, _ w: NSWindow, _ b: Bench) async {
+            if ProcessInfo.processInfo.environment["TINYTUNES_PART"] == "launch" { return await launch(m, b) }
             await wait(3500)
             let only = ProcessInfo.processInfo.environment["TINYTUNES_PART"] ?? "all", v = m.view!, mark = ProcessInfo.processInfo.environment["TINYTUNES_BENCH"]!
             print("albums \(m.lists.library.albums.count), trouble \(m.trouble ?? "none")")

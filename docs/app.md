@@ -394,7 +394,7 @@ The server is reached at its home address whenever that answers, and at one that
 - **Rust engine** (`../engine`): Plex, the saved library, covers and colours. The iPhone app will use the same one.
 - **AppKit and Core Animation:** the window, the grid, and every cover and colour that moves. macOS draws these itself, so they stay smooth while the app is busy. SwiftUI alone was tried first, and about a quarter of the frames came late when opening an album.
 - **SwiftUI:** words, buttons and glass.
-- Covers are prepared in the background in the screen's own pixel layout. Without that, macOS converts each one as it appears and scrolling stutters.
+- Covers are prepared in the background in the screen's own pixel layout and colours. Without that, macOS converts each one as it appears, so scrolling stutters, and keeps both copies, which more than doubles the memory.
 - When an album opens or changes, the cover sets off first. The words are built while they're hidden.
 
 Measured on Matt's Mac on 21 December 2026, against a stand-in server on the same machine:

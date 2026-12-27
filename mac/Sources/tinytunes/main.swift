@@ -9,6 +9,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var window: NSWindow!
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        Bench.note("macOS handed over")
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = Say.app
         window.titleVisibility = .hidden
@@ -16,10 +17,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.backgroundColor = .black
         window.minSize = NSSize(width: 720, height: 560)
         window.isReleasedWhenClosed = false
+        matchScreen()
+        for n in [NSWindow.didChangeScreenNotification, NSWindow.didChangeScreenProfileNotification] { NotificationCenter.default.addObserver(self, selector: #selector(matchScreen), name: n, object: window) }
         let stage = StageView(model: model)
         model.view = stage
         window.contentView = stage
         model.fill()
+        Bench.note("pages made")
         retab()
         window.center()
         if settings === UserDefaults.standard { window.setFrameAutosaveName("main") }
@@ -27,6 +31,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
         }
+        Bench.note("window shown")
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [model, window] e in
             if e.window === window { model.flight?.end() }
             // The page can't be seen well behind Settings, so a key there only closes it.
@@ -46,6 +51,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationWillTerminate(_ n: Notification) { model.player.quit() }
     func applicationDidBecomeActive(_ n: Notification) { model.returned(); model.updates.returned() }
+
+    /// Covers already loaded still look right on another screen: macOS converts those.
+    @objc private func matchScreen() {
+        guard let c = (window.screen ?? NSScreen.main)?.colorSpace?.cgColorSpace, c.model == .rgb else { return }
+        Device.colours.withLock { $0 = c }
+    }
 
     @objc func checkForUpdates() { if model.updates.isReady { showSettings(nil) } else { model.updates.check() } }
     @objc func showSettings(_ s: Any?) { SettingsWindow.show(model, quiet: quiet) }
@@ -95,7 +106,9 @@ func menu() -> NSMenu {
 }
 
 let app = NSApplication.shared
+Bench.note("code starts")
 let delegate = Delegate()
+Bench.note("library read")
 app.delegate = delegate
 app.mainMenu = menu()
 app.setActivationPolicy(quiet ? .accessory : .regular)
