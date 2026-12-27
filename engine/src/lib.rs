@@ -452,6 +452,9 @@ impl Engine {
         }
     }
 
+    /// Ask before reading the library: what's read is sure to know about these, but not about one sent while it's being read.
+    fn sent_likes(&self) -> Vec<likes::Like> { self.likes.lock().unwrap().iter().filter(|x| x.sent).cloned().collect() }
+
     fn sync(&self) -> Result<()> {
         let turn = self.turn.load(Ordering::Relaxed);
         if self.fresh.swap(false, Ordering::Relaxed) { return self.fetch_lists(turn) }
@@ -476,7 +479,7 @@ impl Engine {
 
     /// Reads the whole library, or all but its playlists and collections, which `fetch_lists` brings.
     fn read_all(&self, turn: u64, lists: bool) -> Result<()> {
-        let begun = now();
+        let (begun, had) = (now(), self.sent_likes());
         let s = self.server()?;
         self.reached.store(0, Ordering::Relaxed);
         let wanted = |_, _| self.wanted(turn).is_ok();
@@ -508,7 +511,7 @@ impl Engine {
         save(&self.dir.join(marks::FILE), &marks)?;
         let mut index = search::Index::new(&l);
         let mut mine = self.likes.lock().unwrap();
-        mine.retain(|x| !x.sent || x.at >= begun);
+        mine.retain(|x| !had.contains(x));
         let _ = save(&self.dir.join("likes.json"), &*mine);
         likes::over(&mut l, &mine);
         likes::index(&mut index, &l);
