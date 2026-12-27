@@ -13,7 +13,7 @@ pub(crate) struct Like {
     pub track: String,
     pub on: bool,
     pub at: u64,
-    /// The server has it. It's kept until the library has been read again, because one that's on its way may be from before.
+    /// The server has it. It's kept until a reading that began after it was sent, because one that's on its way may be from before.
     pub sent: bool,
 }
 

@@ -28,7 +28,7 @@ impl Engine {
         let file = self.dir.join(FILE);
         let Some(m) = read::<Marks>(&file).filter(|m| m.at <= now() && now() < m.at + TRUST) else { return Ok(false) };
         if self.library.read().unwrap().albums.is_empty() { return Ok(false) }
-        let begun = now();
+        let had = self.sent_likes();
         let s = self.server()?;
         let same = |i: usize| -> Result<bool> {
             let (l, count) = self.client.latest(&s, 8 + i as u8, "updatedAt", 0, 1)?;
@@ -76,11 +76,11 @@ impl Engine {
         new |= json!([was, l.collections]) != json!([playlists, collections]);
         drop(was);
         // A like that has been sent is only saved with the library from now on.
-        new |= mine.iter().any(|x| x.sent && x.at < begun);
+        new |= mine.iter().any(|x| had.contains(x));
         if new {
             (l.playlists, l.collections) = (playlists, collections);
             save(&self.dir.join("library.json"), &*l)?;
-            mine.retain(|x| !x.sent || x.at >= begun);
+            mine.retain(|x| !had.contains(x));
             let _ = save(&self.dir.join("likes.json"), &*mine);
             likes::over(&mut l, &mine);
             *self.index.write().unwrap() = Some(search::Index::new(&l));
@@ -115,7 +115,7 @@ fn settle(x: Result<bool>) -> Result<bool> { match x { Err(e) if !["unreachable"
 mod tests {
     use crate::App;
     use serde_json::{Value, json};
-    use std::{fs, io::{BufRead, BufReader, Write}, path::PathBuf, sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex}, thread};
+    use std::{fs, io::{BufRead, BufReader, Write}, path::PathBuf, sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc, Mutex}, thread};
 
     fn cover() -> Vec<u8> {
         let mut b = std::io::Cursor::new(Vec::new());
@@ -125,24 +125,37 @@ mod tests {
 
     /// A server whose library can change. It writes down which questions were for everything, and the pictures and artists it was asked for.
     #[derive(Clone, Default)]
-    struct Plex(Arc<Mutex<(Vec<Value>, Vec<Value>, usize, bool)>>, Arc<Mutex<Vec<String>>>, Arc<AtomicUsize>);
+    struct Plex(Arc<Mutex<(Vec<Value>, Vec<Value>, usize, bool)>>, Arc<Mutex<Vec<String>>>, Arc<AtomicUsize>, Arc<Late>);
+    /// Whether stars are refused, and what happens once the songs have been read but not yet the collections.
+    #[derive(Default)]
+    struct Late { refuses: AtomicBool, then: Mutex<Option<Box<dyn FnOnce() + Send>>> }
     impl Plex {
         fn start(&self) -> String {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let (url, me) = (format!("http://{}", l.local_addr().unwrap()), self.clone());
-            thread::spawn(move || for c in l.incoming().flatten() {
-                let mut r = BufReader::new(c);
-                let mut first = String::new();
-                let _ = r.read_line(&mut first);
-                let mut line = String::new();
-                while r.read_line(&mut line).is_ok_and(|n| n > 2) { line.clear() }
-                let b = if first.contains("/photo") { me.1.lock().unwrap().push(first.clone()); if first.contains("bad") { vec![] } else { cover() } } else {
-                    if first.contains("/library/metadata/") { me.1.lock().unwrap().push(first.clone()) }
-                    me.answer(&first).to_string().into_bytes()
-                };
-                let _ = write!(r.get_mut(), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", b.len()).and_then(|()| r.get_mut().write_all(&b));
-            });
+            thread::spawn(move || for c in l.incoming().flatten() { let me = me.clone(); thread::spawn(move || me.serve(c)); });
             url
+        }
+        fn serve(&self, c: std::net::TcpStream) {
+            let mut r = BufReader::new(c);
+            let mut first = String::new();
+            let _ = r.read_line(&mut first);
+            let mut line = String::new();
+            while r.read_line(&mut line).is_ok_and(|n| n > 2) { line.clear() }
+            let rates = first.contains("/:/rate");
+            let status = if rates && self.3.refuses.load(Ordering::SeqCst) { "500 No" } else { "200 OK" };
+            let b = if rates { if status == "200 OK" { self.rate(&first) } vec![] } else if first.contains("/photo") { self.1.lock().unwrap().push(first.clone()); if first.contains("bad") { vec![] } else { cover() } } else {
+                if first.contains("/library/metadata/") { self.1.lock().unwrap().push(first.clone()) }
+                if first.contains("/collections?") || first.contains("/collections ") { let f = self.3.then.lock().unwrap().take(); if let Some(f) = f { f() } }
+                self.answer(&first).to_string().into_bytes()
+            };
+            let _ = write!(r.get_mut(), "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", b.len()).and_then(|()| r.get_mut().write_all(&b));
+        }
+        fn rate(&self, q: &str) {
+            let n = |k: &str| q.split(k).nth(1).unwrap().split(['&', ' ']).next().unwrap().parse::<f64>().unwrap();
+            let (i, stars) = (n("key=") as usize - 1, n("rating="));
+            self.song(i, "userRating", if stars < 0.0 { Value::Null } else { json!(stars) });
+            self.song(i, "lastRatedAt", json!(70));
         }
         fn answer(&self, q: &str) -> Value {
             let mut x = self.0.lock().unwrap();
@@ -287,5 +300,30 @@ mod tests {
         for _ in 0..2 { ask(&a, json!({ "op": "sync" })); }
         assert_eq!((p.whole(), liked(&a)), (1, vec!["9".to_string()]));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_like_that_arrives_during_reading_isnt_undone() {
+        for whole in [false, true] {
+            let (p, a, dir) = open(if whole { "lateall" } else { "latefew" });
+            drop(a);
+            // Taken back long ago, while the server couldn't be told.
+            fs::write(dir.join("likes.json"), json!([{ "server": "home", "track": "2", "on": false, "at": 1, "sent": false }]).to_string()).unwrap();
+            if whole { fs::remove_file(dir.join(super::FILE)).unwrap() }
+            let a = Arc::new(App::open(&dir, "test"));
+            ask(&a, json!({ "op": "use_server", "server": { "id": "home", "name": "", "url": p.start(), "token": "t", "section": "5" } }));
+            p.3.refuses.store(true, Ordering::SeqCst);
+            let (late, app) = (p.3.clone(), a.clone());
+            *p.3.then.lock().unwrap() = Some(Box::new(move || {
+                late.refuses.store(false, Ordering::SeqCst);
+                ask(&app, json!({ "op": "send_likes" }));
+            }));
+            ask(&a, json!({ "op": "sync" }));
+            assert!(p.3.then.lock().unwrap().is_none() && p.0.lock().unwrap().1[1]["userRating"].is_null());
+            assert!(liked(&a).is_empty(), "whole: {whole}");
+            ask(&a, json!({ "op": "sync" }));
+            assert_eq!((p.whole(), liked(&a)), (1 + whole as usize, vec![]));
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }
