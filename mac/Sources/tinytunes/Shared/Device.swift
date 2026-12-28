@@ -8,10 +8,13 @@ enum Device {
     static let name = "Mac", icon = "laptopcomputer"
     /// Whether it has mobile data, and how many seconds without a connection count as none. A Mac takes a few to find its Wi-Fi after sleeping.
     static let roams = false, wait = 4.0
+    /// The most covers a row on Home has room for.
+    static let across = 16
     #else
     static let roams = true, wait = 1.0
     static let isPad = UIDevice.current.userInterfaceIdiom == .pad
     static let name = isPad ? "iPad" : "iPhone", icon = isPad ? "ipad" : "iphone"
+    static let across = isPad ? 10 : 6
     #endif
 
     /// The colours covers are kept in. On a Mac, any but the screen's own make macOS keep a second copy of each cover, converted on the main thread.

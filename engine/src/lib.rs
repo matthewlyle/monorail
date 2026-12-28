@@ -199,6 +199,10 @@ enum Request {
     /// The covers Home would show first in a library that isn't open, the first one on top. Without `ask` it's what was there last time.
     Pile { server: String, section: String, ask: bool },
     PileCover { server: String, section: String, thumb: String },
+    /// Every picture on Home as it opens, for a library that's ready to open, the nearest first. `rows` are the lists it has under its own two, and `across` is how many fit beside each other.
+    HomeCovers { server: String, section: String, rows: Vec<String>, across: usize },
+    /// One of them. A cover brings its colours.
+    HomeCover { server: String, section: String, thumb: String, photo: bool },
     Progress,
     StopPreparing,
     OpenLibrary { server: String, section: String },
@@ -614,6 +618,8 @@ impl Engine {
         self.picture(thumb, (size, size), size.to_string(), true)
     }
 
+    fn photo(&self, path: &str, width: u32, height: u32) -> Result<PathBuf> { self.picture(path, (width, height), format!("{width}x{height}"), false) }
+
     fn picture(&self, path: &str, size: (u32, u32), name: String, upscale: bool) -> Result<PathBuf> {
         let p = picture_file(&self.dir, path, &name);
         if p.exists() { return Ok(p) }
@@ -740,7 +746,11 @@ impl Engine {
         let (mut todo, rest) = left();
         let more = rest.len() > count;
         todo.extend(rest.into_iter().take(count));
-        if todo.is_empty() { return Ok(json!({ "new": 0, "more": more })) }
+        if todo.is_empty() {
+            // Some may have been worked out before the library was opened.
+            self.save_colours(1)?;
+            return Ok(json!({ "new": 0, "more": more }));
+        }
         let ok = self.together(&todo, |t| { self.line.unseen(); self.colour(t).is_ok() });
         let new = ok.iter().filter(|ok| **ok).count();
         // None at all is the connection, not the covers.
@@ -950,7 +960,7 @@ impl Engine {
             Request::PrepareArtists => { self.prepare_artists(); Ok(Value::Null) }
             Request::Picture { path, width, height } => {
                 if !path.starts_with('/') { return Err("bad picture".into()) }
-                Ok(json!(self.picture(&path, (width, height), format!("{width}x{height}"), false)?))
+                Ok(json!(self.photo(&path, width, height)?))
             }
             Request::Cover { album, size } => {
                 let thumb = self.library.read().unwrap().albums.iter().find(|a| a.id == album).and_then(|a| a.thumb.clone()).ok_or("no cover")?;

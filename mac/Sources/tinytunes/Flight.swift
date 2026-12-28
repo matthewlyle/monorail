@@ -115,6 +115,7 @@ final class Flight {
         l.addSublayer(box.layer)
         sky.layer!.addSublayer(l)
         boxes.append(box)
+        if s.album.thumb != nil, box.layer.contents == nil { bare += 1 }
 
         let lean = Piles.angle(card?.lean ?? up) * .pi / 180, size = from.map { $0.width / side } ?? 0.3, start = from.map { CGPoint(x: $0.midX, y: $0.midY) } ?? mid
         let high = CGPoint(x: mid.x + Piles.angle(up) * 0.8, y: mid.y - CGFloat(up) * 1.2), end = CGPoint(x: s.rect.midX + origin.x, y: s.rect.midY + origin.y)
@@ -132,6 +133,8 @@ final class Flight {
         s.wait(base, go)
     }
     private var boxes: [CoverBox] = []
+    /// How many set off before their cover was ready.
+    private(set) var bare = 0
 
     func end() {
         guard !isOver else { return }

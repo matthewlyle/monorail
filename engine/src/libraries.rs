@@ -1,9 +1,9 @@
 //! Which music library is in use. Each has its own folder and its own `Engine`: servers number their albums
 //! separately, so two libraries' covers, colours and history must never meet.
-use crate::{journal::Journal, Engine, Library, Request, SMALL, arrange, home, picture_file, plex::{Client, Resource, Result, Server}, read, save, sonos::Speakers, write};
+use crate::{journal::Journal, Album, Engine, Library, Request, SMALL, arrange, home, lists, picture_file, plex::{Client, Resource, Result, Server}, read, save, sonos::Speakers, write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicU64, Ordering}, Mutex, RwLock, mpsc}, thread, time::{Duration, Instant}};
+use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicU64, Ordering}, Mutex, RwLock, mpsc}, thread, time::{Duration, Instant}};
 
 const PATIENCE: Duration = Duration::from_secs(6);
 
@@ -47,6 +47,10 @@ struct Card {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     place: Option<usize>,
 }
+
+/// A picture Home needs as it opens. `id` is how the apps keep it: by album, or a photo by its path.
+#[derive(Serialize)]
+struct Early { id: String, thumb: String, photo: bool }
 
 /// How long a new library waits for its playlists and collections. Some have thousands, and each is a question of its own.
 const LISTS: Duration = Duration::from_secs(4);
@@ -239,6 +243,54 @@ impl App {
         Ok(p)
     }
 
+    fn ready(&self, k: &str) -> Result<Arc<Engine>> {
+        self.next.lock().unwrap().get(k).filter(|n| n.1).map(|n| n.0.clone()).ok_or_else(|| "not ready".into())
+    }
+
+    fn home_covers(&self, k: &str, rows: &[String], across: usize) -> Result<Vec<Early>> {
+        let e = self.ready(k)?;
+        let (l, heard) = (e.library.read().unwrap(), e.heard.read().unwrap());
+        let h = home::home(&l, &heard, &e.aired.read().unwrap(), None);
+        let known: HashMap<&str, &Album> = l.albums.iter().map(|a| (a.id.as_str(), a)).collect();
+        let cover = |id: &str| known.get(id).and_then(|a| Some(Early { id: a.id.clone(), thumb: a.thumb.clone()?, photo: false }));
+        let covers = |ids: &[String], most: usize| -> Vec<Early> { ids.iter().take(most).filter_map(|id| cover(id)).collect() };
+        // A stack shows three covers, and a playlist four.
+        let mut all: Vec<Vec<Vec<Early>>> = vec![h.again.into_iter().map(|a| covers(&[a.album], 1)).collect(), h.new.into_iter().map(|n| covers(&n.albums, 3)).collect()];
+        for r in rows {
+            let Ok(ask) = serde_json::from_value(json!({ "of": r, "sort": "played" })) else { continue };
+            let list = lists::list(&l, &|a| home::last_played(a, &heard), &ask);
+            let one = |id: &str| -> Vec<Early> {
+                match r.as_str() {
+                    "artists" => {
+                        let photo = l.artists.iter().find(|p| p.name == id).and_then(|p| p.photo.clone()).map(|p| Early { id: p.clone(), thumb: p, photo: true });
+                        // With several from one year, the apps show the first.
+                        let newest = l.albums.iter().rev().filter(|a| a.artist == id).max_by_key(|a| a.year.unwrap_or(0)).and_then(|a| cover(&a.id));
+                        photo.into_iter().chain(newest).collect()
+                    }
+                    "playlists" => l.playlists.iter().find(|p| p.id == id).map(|p| {
+                        let mut some: Vec<String> = vec![];
+                        for t in &p.tracks { if some.len() < 4 && !some.contains(&t.album) { some.push(t.album.clone()) } }
+                        covers(&some, 4)
+                    }).unwrap_or_default(),
+                    "collections" => l.collections.iter().find(|c| c.id == id).map(|c| covers(&c.albums, 3)).unwrap_or_default(),
+                    _ => cover(id).into_iter().collect(),
+                }
+            };
+            all.push(list["ids"].as_array().into_iter().flatten().take(across).filter_map(|v| v.as_str()).map(one).collect());
+        }
+        let mut seen = HashSet::new();
+        let mut rows: Vec<_> = all.into_iter().map(Vec::into_iter).collect();
+        Ok((0..across).flat_map(|_| rows.iter_mut().filter_map(Iterator::next).flatten().collect::<Vec<_>>()).filter(|c| seen.insert(c.id.clone())).collect())
+    }
+
+    fn home_cover(&self, k: &str, thumb: &str, photo: bool) -> Result<PathBuf> {
+        let e = self.ready(k)?;
+        if photo { return e.photo(thumb, SMALL, SMALL) }
+        let p = e.cover(thumb, SMALL)?;
+        let _ = e.colour(thumb);
+        Ok(p)
+    }
+
     fn progress(&self) -> f64 {
         self.next.lock().unwrap().values().map(|(e, ready)| if *ready { 1.0 } else { e.reached.load(Ordering::Relaxed) as f64 / 1000.0 }).fold(0.0, f64::max)
     }
@@ -285,6 +337,8 @@ impl App {
             }
             Request::Pile { server, section, ask } => v(serde_json::to_value(self.pile(&key(&server, &section), ask)?)),
             Request::PileCover { server, section, thumb } => Ok(json!(self.pile_cover(&key(&server, &section), &thumb)?)),
+            Request::HomeCovers { server, section, rows, across } => v(serde_json::to_value(self.home_covers(&key(&server, &section), &rows, across)?)),
+            Request::HomeCover { server, section, thumb, photo } => Ok(json!(self.home_cover(&key(&server, &section), &thumb, photo)?)),
             Request::Progress => Ok(json!(self.progress())),
             Request::StopPreparing => { self.stop_preparing(); Ok(Value::Null) }
             Request::Forget { account } => {
@@ -373,7 +427,8 @@ mod tests {
                     thread::sleep(slow);
                     json!([{ "ratingKey": "7" }])
                 } else if first.contains("/collections") { (100..112).map(|i| json!({ "ratingKey": i.to_string(), "title": format!("Collection {i}") })).collect() }
-                else if first.contains("type=9") { json!([{ "ratingKey": "7", "title": "Album", "parentTitle": "Someone", "parentRatingKey": "1" }]) }
+                else if first.contains("type=9") { json!([{ "ratingKey": "7", "title": "Album", "parentTitle": "Someone", "parentRatingKey": "1", "thumb": "/thumb/7" }]) }
+                else if first.contains("type=8") { json!([{ "ratingKey": "1", "title": "Someone", "thumb": "/photo/1" }]) }
                 else if first.contains("type=10") { json!([{ "ratingKey": "8", "title": "Song", "parentRatingKey": "7", "Media": [{ "Part": [{ "key": "/p" }] }] }]) }
                 else { json!([]) };
                 let b = json!({ "MediaContainer": { "totalSize": all.as_array().unwrap().len(), "Metadata": all } }).to_string();
@@ -402,6 +457,23 @@ mod tests {
         assert!(a.call(r#"{"op":"sync"}"#).contains("ok"));
         assert_eq!(sizes(&a), (1, 12));
         assert_eq!(sizes(&App::open(&dir, "test")), (1, 12));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn homes_covers_are_there_before_the_library_opens() {
+        let (s, _) = plex(Duration::ZERO);
+        let (a, dir) = found("covers-first", &s);
+        let k = key("home", "5");
+        let rows = ["artists".to_string(), "collections".to_string()];
+        assert!(a.home_covers(&k, &rows, 6).is_err());
+        a.prepare("t", "home", "5").unwrap();
+        let l = a.home_covers(&k, &rows, 6).unwrap();
+        assert_eq!(l.iter().map(|c| (c.id.as_str(), c.photo)).collect::<Vec<_>>(), [("7", false), ("/photo/1", true)]);
+        let p = a.home_cover(&k, &l[0].thumb, false).unwrap();
+        assert!(a.call(r#"{"op":"open_library","server":"home","section":"5"}"#).contains("ok"));
+        *a.now.read().unwrap().server.write().unwrap() = None;
+        assert_eq!(a.now.read().unwrap().cover("/thumb/7", SMALL).unwrap(), p);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -25,6 +25,10 @@ final class ArtStore {
         WashPicture.clear()
     }
 
+    /// Pictures from a library that isn't open yet, for after `clear`.
+    struct Early { let id: String, isPhoto: Bool, image: CGImage }
+    func keep(_ l: [Early]) { for e in l { cache.setObject(e.image, forKey: (e.isPhoto ? e.id : "\(e.id)-\(Self.small)") as NSString, cost: e.image.bytesPerRow * e.image.height) } }
+
     func ready(_ album: Album, _ size: Int) -> CGImage? { album.id == Liked.id ? Liked.picture : cache.object(forKey: "\(album.id)-\(size)" as NSString) }
 
     func load(_ album: Album, _ size: Int) async -> CGImage? {
